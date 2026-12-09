@@ -1,0 +1,151 @@
+@using Sbx.Application.Configuration
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Permisos del rol @Role.Name</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+            Estos permisos se aplican a todos los usuarios del rol. Los permisos adicionales
+            de cada usuario se suman. Los usuarios con perfil Administrador tienen acceso total.
+            Los cambios se aplican en el próximo inicio de sesión de los usuarios.
+        </MudAlert>
+        @if (Role.IsAdministrator)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+                Este rol tiene perfil Administrador. Sus usuarios tienen acceso total mientras
+                el rol mantenga ese perfil; los permisos configurados aquí no se aplican.
+            </MudAlert>
+        }
+        @if (!Role.Active)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+                El rol está inactivo. Los permisos se conservarán, pero no se aplicarán hasta reactivarlo.
+            </MudAlert>
+        }
+        <div class="d-flex align-center flex-wrap gap-2 mb-2">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.CheckBox"
+                       OnClick="SelectAll">
+                Marcar todo
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.CheckBoxOutlineBlank"
+                       OnClick="ClearAll">
+                Desmarcar todo
+            </MudButton>
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                @SelectedCount de @TotalCount permisos seleccionados
+            </MudText>
+        </div>
+        <MudTable Items="@filas" Dense="true" Hover="true" Bordered="true" Height="420px" FixedHeader="true">
+            <HeaderContent>
+                <MudTh>Menú</MudTh>
+                <MudTh>Ruta</MudTh>
+                <MudTh>Leer</MudTh>
+                <MudTh>Crear</MudTh>
+                <MudTh>Editar</MudTh>
+                <MudTh>Eliminar</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Menú">@context.MenuName</MudTd>
+                <MudTd DataLabel="Ruta">@context.MenuUrl</MudTd>
+                <MudTd DataLabel="Leer"><MudCheckBox T="bool" @bind-Value="context.CanRead" /></MudTd>
+                <MudTd DataLabel="Crear"><MudCheckBox T="bool" @bind-Value="context.CanCreate" /></MudTd>
+                <MudTd DataLabel="Editar"><MudCheckBox T="bool" @bind-Value="context.CanUpdate" /></MudTd>
+                <MudTd DataLabel="Eliminar"><MudCheckBox T="bool" @bind-Value="context.CanDelete" /></MudTd>
+            </RowTemplate>
+        </MudTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="busy" OnClick="SubmitAsync">
+            Guardar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public RoleItem Role { get; set; } = default!;
+
+    [Parameter]
+    public IReadOnlyList<MenuPermissionItem> Permisos { get; set; } = [];
+
+    private bool busy;
+    private List<PermisoFila> filas = [];
+
+    protected override void OnInitialized()
+    {
+        filas = Permisos.Select(item => new PermisoFila
+        {
+            MenuId = item.MenuId,
+            MenuName = item.MenuName,
+            MenuUrl = item.MenuUrl,
+            CanRead = item.CanRead,
+            CanCreate = item.CanCreate,
+            CanUpdate = item.CanUpdate,
+            CanDelete = item.CanDelete
+        }).ToList();
+    }
+
+    private int TotalCount => filas.Count * 4;
+
+    private int SelectedCount => filas.Sum(fila =>
+        (fila.CanRead ? 1 : 0) +
+        (fila.CanCreate ? 1 : 0) +
+        (fila.CanUpdate ? 1 : 0) +
+        (fila.CanDelete ? 1 : 0));
+
+    private void SelectAll() => SetAll(true);
+
+    private void ClearAll() => SetAll(false);
+
+    private void SetAll(bool value)
+    {
+        foreach (var fila in filas)
+        {
+            fila.CanRead = value;
+            fila.CanCreate = value;
+            fila.CanUpdate = value;
+            fila.CanDelete = value;
+        }
+    }
+
+    private void SubmitAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        var request = new RolePermissionWriteRequest(
+            Role.Id,
+            filas.Select(fila => new MenuPermissionWrite(
+                fila.MenuId,
+                fila.CanRead,
+                fila.CanCreate,
+                fila.CanUpdate,
+                fila.CanDelete)).ToList());
+        MudDialog.Close(DialogResult.Ok(request));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private sealed class PermisoFila
+    {
+        public int MenuId { get; set; }
+        public string MenuName { get; set; } = string.Empty;
+        public string MenuUrl { get; set; } = string.Empty;
+        public bool CanRead { get; set; }
+        public bool CanCreate { get; set; }
+        public bool CanUpdate { get; set; }
+        public bool CanDelete { get; set; }
+    }
+}

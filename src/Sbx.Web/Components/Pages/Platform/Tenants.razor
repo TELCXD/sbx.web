@@ -1,0 +1,265 @@
+@page "/plataforma/tenants"
+@using System.Globalization
+@using Sbx.Application.Platform
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.PlatformTenantsRead)]
+@inject ITenantAdminQueries TenantQueries
+@inject ISetTenantAdminActiveUseCase SetTenantActive
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Empresas / Tenants</PageTitle>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<MudTable Items="tenants ?? Array.Empty<TenantAdminListItem>()"
+          T="TenantAdminListItem"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="loading"
+          Class="sbx-inventory-table"
+          RowsPerPage="10"
+          Height="540px">
+    <ToolBarContent>
+        <div class="d-flex align-center w-100 gap-2 flex-wrap">
+            <AuthorizeView Policy="@MenuPolicies.PlatformTenantsCreate" Context="createTenant">
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.AddBusiness"
+                           OnClick="OpenCreateAsync"
+                           Disabled="loading">
+                    Registrar empresa
+                </MudButton>
+            </AuthorizeView>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.Refresh"
+                       OnClick="LoadAsync"
+                       Disabled="loading">
+                Actualizar
+            </MudButton>
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>Id</MudTh>
+        <MudTh>Empresa</MudTh>
+        <MudTh>Contacto</MudTh>
+        <MudTh>Plan</MudTh>
+        <MudTh Style="text-align:right;">Tiendas</MudTh>
+        <MudTh Style="text-align:right;">Usuarios</MudTh>
+        <MudTh>Creado</MudTh>
+        <MudTh>Estado</MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Id">@row.TenantId</MudTd>
+        <MudTd DataLabel="Empresa">@row.Nombre</MudTd>
+        <MudTd DataLabel="Contacto">
+            <div>@(string.IsNullOrWhiteSpace(row.CorreoContacto) ? "-" : row.CorreoContacto)</div>
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                @(string.IsNullOrWhiteSpace(row.Telefono) ? "Sin teléfono" : row.Telefono)
+            </MudText>
+        </MudTd>
+        <MudTd DataLabel="Plan">@(string.IsNullOrWhiteSpace(row.Plan) ? "-" : row.Plan)</MudTd>
+        <MudTd DataLabel="Tiendas" Style="text-align:right;">@row.StoreCount</MudTd>
+        <MudTd DataLabel="Usuarios" Style="text-align:right;">@row.UserCount</MudTd>
+        <MudTd DataLabel="Creado">@(row.CreationDate?.ToString("dd/MM/yyyy", Culture) ?? "-")</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string"
+                     Size="Size.Small"
+                     Variant="Variant.Text"
+                     Color="@(row.Activo ? Color.Success : Color.Error)">
+                @(row.Activo ? "Activa" : "Bloqueada")
+            </MudChip>
+            @if (!row.Activo && row.BloqueadoAt is DateTime blockedAt)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    @blockedAt.ToString("dd/MM/yyyy HH:mm", Culture)
+                </MudText>
+            }
+        </MudTd>
+        <MudTd DataLabel="Acciones">
+            <div class="d-flex flex-wrap gap-2">
+                <AuthorizeView Policy="@MenuPolicies.PlatformTenantsRead" Context="viewTenant">
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Visibility"
+                               OnClick="@(() => OpenDetailsAsync(row))">
+                        Ver
+                    </MudButton>
+                </AuthorizeView>
+                <AuthorizeView Policy="@MenuPolicies.PlatformTenantsUpdate" Context="updateTenant">
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Edit"
+                               OnClick="@(() => OpenEditAsync(row))">
+                        Editar
+                    </MudButton>
+                </AuthorizeView>
+                <AuthorizeView Policy="@MenuPolicies.PlatformTenantsBlock" Context="blockTenant">
+                    @if (row.Activo)
+                    {
+                        <MudButton Size="Size.Small"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.Block"
+                                   OnClick="@(() => SetActiveAsync(row, false))">
+                            Bloquear
+                        </MudButton>
+                    }
+                    else
+                    {
+                        <MudButton Size="Size.Small"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.CheckCircle"
+                                   OnClick="@(() => SetActiveAsync(row, true))">
+                            Reactivar
+                        </MudButton>
+                    }
+                </AuthorizeView>
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No hay empresas registradas.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private IReadOnlyList<TenantAdminListItem>? tenants;
+    private bool loading;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            tenants = await TenantQueries.ListAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            tenants = null;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OpenCreateAsync()
+    {
+        var dialog = await DialogService.ShowAsync<TenantProvisionDialog>(
+            "Registrar empresa",
+            new DialogOptions
+            {
+                CloseOnEscapeKey = false,
+                BackdropClick = false,
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true
+            });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        Snackbar.AddSuccess("Empresa registrada correctamente.");
+        await LoadAsync();
+    }
+
+    private async Task OpenEditAsync(TenantAdminListItem tenant)
+    {
+        var parameters = new DialogParameters
+        {
+            ["TenantId"] = tenant.TenantId
+        };
+        var dialog = await DialogService.ShowAsync<TenantEditDialog>(
+            "Editar empresa",
+            parameters,
+            new DialogOptions
+            {
+                CloseOnEscapeKey = false,
+                BackdropClick = false,
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true
+            });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        Snackbar.AddSuccess("Empresa actualizada correctamente.");
+        await LoadAsync();
+    }
+
+    private async Task OpenDetailsAsync(TenantAdminListItem tenant)
+    {
+        var parameters = new DialogParameters
+        {
+            ["TenantId"] = tenant.TenantId
+        };
+        await DialogService.ShowAsync<TenantDetailsDialog>(
+            "Detalle de empresa",
+            parameters,
+            new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Large,
+                FullWidth = true
+            });
+    }
+
+    private async Task SetActiveAsync(TenantAdminListItem tenant, bool active)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            active ? "Reactivar empresa" : "Bloquear empresa",
+            active
+                ? $"¿Reactivar el acceso de {tenant.Nombre}?"
+                : $"¿Bloquear el acceso de {tenant.Nombre}? Sus usuarios no podrán iniciar sesión.",
+            yesText: active ? "Reactivar" : "Bloquear",
+            cancelText: "Cancelar");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await SetTenantActive.ExecuteAsync(tenant.TenantId, active, CancellationToken.None);
+            Snackbar.AddSuccess(active
+                ? "Empresa reactivada."
+                : "Empresa bloqueada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+}

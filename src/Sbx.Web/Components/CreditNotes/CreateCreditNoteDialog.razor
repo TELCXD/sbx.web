@@ -1,0 +1,254 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Nueva nota crédito</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+            Esta operación anula la venta completa y devuelve sus productos al inventario.
+        </MudAlert>
+
+        @if (IdVenta is null)
+        {
+            <MudAutocomplete T="CreditNoteSaleListItem"
+                             Value="selected"
+                             ValueChanged="OnSaleSelectedAsync"
+                             SearchFunc="SearchSalesAsync"
+                             ToStringFunc="@FormatSale"
+                             Label="Buscar venta"
+                             Placeholder="Número de venta, cliente o documento..."
+                             Variant="Variant.Outlined"
+                             Margin="Margin.Dense"
+                             Clearable="true"
+                             ResetValueOnEmptyText="true"
+                             MinCharacters="0"
+                             MaxItems="20"
+                             DebounceInterval="200"
+                             ShowProgressIndicator="true"
+                             Class="mb-4" />
+        }
+
+        @if (sale is null)
+        {
+            <MudText Color="Color.Default">Seleccione una venta para continuar.</MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Class="mb-4">
+                <tbody>
+                    <tr><th>Venta</th><td>@sale.Number</td></tr>
+                    <tr><th>Fecha</th><td>@sale.CreationDate.ToString("g", Culture)</td></tr>
+                    <tr><th>Cliente</th><td>@sale.ClientName</td></tr>
+                    <tr><th>Vendedor</th><td>@sale.SellerName</td></tr>
+                    <tr><th>Usuario</th><td>@sale.UserActionName</td></tr>
+                    <tr><th>Total</th><td style="text-align:right;">@Format(sale.Total)</td></tr>
+                </tbody>
+            </MudSimpleTable>
+
+            <MudText Typo="Typo.subtitle1" Class="mb-2">Líneas a devolver</MudText>
+            <MudTable Items="sale.Lines" Dense="true" Hover="true" Striped="true" Bordered="true" Class="mb-4">
+                <HeaderContent>
+                    <MudTh>Producto</MudTh>
+                    <MudTh Style="text-align:right;">Cant.</MudTh>
+                    <MudTh Style="text-align:right;">Precio</MudTh>
+                    <MudTh Style="text-align:right;">Descuento</MudTh>
+                    <MudTh Style="text-align:right;">Impuesto</MudTh>
+                    <MudTh Style="text-align:right;">Total</MudTh>
+                    <MudTh>Inventario</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="line">
+                    <MudTd DataLabel="Producto">
+                        @line.ProductName
+                        @if (!string.IsNullOrWhiteSpace(line.PresentationName))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                @QuantityFormatting.PresentationSuffix(line.PresentationName)
+                            </MudText>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(line.Barcode))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Código: @line.Barcode</MudText>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(line.NombrePromocion))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Success">@line.NombrePromocion</MudText>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="Cant." Style="text-align:right;">
+                        @QuantityFormatting.Format(line.Quantity)
+                        @if (!string.IsNullOrWhiteSpace(line.PresentationName))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                @QuantityFormatting.BaseSuffix(line.BaseQuantity)
+                            </MudText>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="Precio" Style="text-align:right;">@Format(line.UnitPrice)</MudTd>
+                    <MudTd DataLabel="Descuento" Style="text-align:right;">@Format(line.DiscountAmount)</MudTd>
+                    <MudTd DataLabel="Impuesto" Style="text-align:right;">@Format(line.TaxAmount)</MudTd>
+                    <MudTd DataLabel="Total" Style="text-align:right;">@Format(line.Total)</MudTd>
+                    <MudTd DataLabel="Inventario">
+                        <MudChip T="string"
+                                 Size="Size.Small"
+                                 Variant="Variant.Text"
+                                 Color="@(line.IsInventoryTracked ? Color.Success : Color.Default)">
+                            @(line.IsInventoryTracked ? "Inventariable" : "No inventariable")
+                        </MudChip>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+
+            <MudTextField T="string"
+                          @bind-Value="motivo"
+                          Label="Motivo"
+                          Placeholder="Motivo de la nota crédito"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          MaxLength="255"
+                          Lines="3"
+                          Required="true" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Default"
+                   Disabled="busy || sale is null || string.IsNullOrWhiteSpace(motivo)"
+                   OnClick="SubmitAsync"
+                   StartIcon="@Icons.Material.Filled.AssignmentReturn">
+            @(busy ? "Procesando..." : "Anular venta y generar nota")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int IdTienda { get; set; }
+
+    [Parameter]
+    public int? IdVenta { get; set; }
+
+    [Inject]
+    private ICreditNoteQueries CreditNoteQueries { get; set; } = default!;
+
+    [Inject]
+    private ICreateCreditNoteUseCase CreditNoteUseCase { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar Snackbar { get; set; } = default!;
+
+    private CreditNoteSaleDto? sale;
+    private CreditNoteSaleListItem? selected;
+    private string motivo = string.Empty;
+    private string? error;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (IdVenta is int idVenta)
+        {
+            await LoadSaleAsync(idVenta);
+        }
+    }
+
+    private async Task<IEnumerable<CreditNoteSaleListItem>> SearchSalesAsync(
+        string value,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await CreditNoteQueries.SearchSalesAsync(
+                IdTienda,
+                value,
+                20,
+                cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            return [];
+        }
+    }
+
+    private async Task OnSaleSelectedAsync(CreditNoteSaleListItem? value)
+    {
+        selected = value;
+        sale = null;
+        error = null;
+        if (value is not null)
+        {
+            await LoadSaleAsync(value.IdVenta);
+        }
+    }
+
+    private async Task LoadSaleAsync(int idVenta)
+    {
+        error = null;
+        try
+        {
+            sale = await CreditNoteQueries.GetSaleAsync(IdTienda, idVenta, CancellationToken.None);
+            if (sale is null)
+            {
+                error = "La venta no existe o no está disponible.";
+                return;
+            }
+
+            if (!string.Equals(sale.Estado, "FACTURADA", StringComparison.OrdinalIgnoreCase))
+            {
+                error = "Solo se pueden anular ventas en estado FACTURADA.";
+                sale = null;
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            sale = null;
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (busy || sale is null)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await CreditNoteUseCase.ExecuteAsync(
+                new CreateCreditNoteCommand(IdTienda, sale.IdVenta, motivo.Trim()),
+                CancellationToken.None);
+            Snackbar.AddSuccess($"Nota crédito {result.Number} registrada por {Format(result.Total)}.");
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private static string FormatSale(CreditNoteSaleListItem? value)
+        => value is null
+            ? string.Empty
+            : $"{value.Number} · {value.ClientName} · {value.Total.ToString("N2", Culture)}";
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

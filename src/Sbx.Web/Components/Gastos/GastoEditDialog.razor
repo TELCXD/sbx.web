@@ -1,0 +1,365 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsEdit ? "Editar gasto" : "Registrar gasto")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (loadError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@loadError</MudAlert>
+        }
+
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudDatePicker @bind-Date="model.Fecha"
+                               Label="Fecha del gasto"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               DateFormat="dd/MM/yyyy"
+                               Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField T="decimal"
+                                 @bind-Value="model.Amount"
+                                 Label="Valor"
+                                 Min="0m"
+                                 Step="0.01m"
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Required="true" />
+            </MudItem>
+
+            <MudItem xs="12">
+                <MudSelect T="int?"
+                           Value="model.IdCategoriaGasto"
+                           ValueChanged="OnCategoriaChangedAsync"
+                           Label="Categoría"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Required="true">
+                    @foreach (var categoria in categorias)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)categoria.Id)">@categoria.Nombre</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudSelect T="int?"
+                           Value="model.IdSubcategoriaGasto"
+                           ValueChanged="OnSubcategoriaChangedAsync"
+                           Label="Subcategoría"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Required="true"
+                           Disabled="model.IdCategoriaGasto is null">
+                    @foreach (var subcategoria in subcategorias)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)subcategoria.Id)">@subcategoria.Nombre</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudSelect T="int?"
+                           Value="model.IdDetalleGasto"
+                           ValueChanged="OnDetalleChanged"
+                           Label="Detalle"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Required="true"
+                           Disabled="model.IdSubcategoriaGasto is null">
+                    @foreach (var detalle in detalles)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)detalle.Id)">@detalle.Nombre</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+
+            <MudItem xs="12">
+                <MudAutocomplete T="GastoSupplierLookupItem"
+                                 @bind-Value="model.Supplier"
+                                 SearchFunc="SearchSuppliersAsync"
+                                 ToStringFunc="@FormatSupplier"
+                                 Label="Proveedor (opcional)"
+                                 Placeholder="Documento o razón social..."
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Clearable="true"
+                                 MinCharacters="0"
+                                 MaxItems="50"
+                                 DebounceInterval="150"
+                                 ShowProgressIndicator="true" />
+            </MudItem>
+
+            <MudItem xs="12">
+                <MudTextField T="string"
+                              @bind-Value="model.Reference"
+                              Label="Referencia / comprobante"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              MaxLength="50" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Default"
+                   Variant="Variant.Filled"
+                   OnClick="SubmitAsync"
+                   Disabled="busy || loadError is not null">
+            @(busy ? "Guardando..." : "Guardar")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int IdTienda { get; set; }
+
+    [Parameter]
+    public int? GastoId { get; set; }
+
+    [Inject]
+    private IGastoService GastoService { get; set; } = default!;
+
+    [Inject]
+    private IGastoCatalogoService GastoCatalogoService { get; set; } = default!;
+
+    [Inject]
+    private IClock Clock { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar Snackbar { get; set; } = default!;
+
+    private readonly GastoModel model = new();
+    private IReadOnlyList<GastoCategoriaDto> categorias = [];
+    private IReadOnlyList<GastoSubcategoriaDto> subcategorias = [];
+    private IReadOnlyList<GastoDetalleDto> detalles = [];
+    private string? loadError;
+    private bool busy;
+
+    private bool IsEdit => GastoId is > 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var today = await Clock.TodayAsync(CancellationToken.None);
+            model.Fecha = today.ToDateTime(TimeOnly.MinValue);
+            categorias = await GastoCatalogoService.GetCategoriasAsync(
+                includeInactive: false,
+                CancellationToken.None);
+
+            if (GastoId is int id)
+            {
+                var existing = await GastoService.GetByIdAsync(IdTienda, id, CancellationToken.None);
+                if (existing is null)
+                {
+                    loadError = "El gasto no está disponible.";
+                    return;
+                }
+
+                model.Fecha = existing.Fecha;
+                model.Amount = existing.Amount;
+                model.Reference = existing.Reference;
+                model.Supplier = existing.IdProveedor is int supplierId
+                    ? new GastoSupplierLookupItem(
+                        supplierId,
+                        string.Empty,
+                        existing.SupplierName ?? string.Empty)
+                    : null;
+
+                model.IdCategoriaGasto = existing.IdCategoriaGasto;
+                if (existing.IdCategoriaGasto is int categoriaId)
+                {
+                    subcategorias = await GastoCatalogoService.GetSubcategoriasAsync(
+                        categoriaId,
+                        includeInactive: false,
+                        CancellationToken.None);
+                }
+
+                model.IdSubcategoriaGasto = existing.IdSubcategoriaGasto;
+                if (existing.IdSubcategoriaGasto is int subcategoriaId)
+                {
+                    detalles = await GastoCatalogoService.GetDetallesAsync(
+                        subcategoriaId,
+                        includeInactive: false,
+                        CancellationToken.None);
+                }
+
+                model.IdDetalleGasto = existing.IdDetalleGasto;
+            }
+        }
+        catch (Exception exception)
+        {
+            loadError = exception.Message;
+        }
+    }
+
+    private async Task OnCategoriaChangedAsync(int? value)
+    {
+        model.IdCategoriaGasto = value;
+        model.IdSubcategoriaGasto = null;
+        model.IdDetalleGasto = null;
+        subcategorias = [];
+        detalles = [];
+
+        if (value is not null)
+        {
+            try
+            {
+                subcategorias = await GastoCatalogoService.GetSubcategoriasAsync(
+                    value.Value,
+                    includeInactive: false,
+                    CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                Snackbar.Add(exception.Message, Severity.Error);
+            }
+        }
+    }
+
+    private async Task OnSubcategoriaChangedAsync(int? value)
+    {
+        model.IdSubcategoriaGasto = value;
+        model.IdDetalleGasto = null;
+        detalles = [];
+
+        if (value is not null)
+        {
+            try
+            {
+                detalles = await GastoCatalogoService.GetDetallesAsync(
+                    value.Value,
+                    includeInactive: false,
+                    CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                Snackbar.Add(exception.Message, Severity.Error);
+            }
+        }
+    }
+
+    private void OnDetalleChanged(int? value)
+        => model.IdDetalleGasto = value;
+
+    private async Task<IEnumerable<GastoSupplierLookupItem>> SearchSuppliersAsync(
+        string? value,
+        CancellationToken token)
+    {
+        try
+        {
+            return await GastoService.SearchSuppliersAsync(IdTienda, value, 50, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            return [];
+        }
+    }
+
+    private static string FormatSupplier(GastoSupplierLookupItem? supplier)
+        => supplier is null
+            ? string.Empty
+            : string.IsNullOrWhiteSpace(supplier.Document)
+                ? supplier.Name
+                : $"{supplier.Document} - {supplier.Name}";
+
+    private async Task SubmitAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        if (model.Fecha is null)
+        {
+            Snackbar.Add("Seleccione la fecha del gasto.", Severity.Warning);
+            return;
+        }
+
+        if (model.IdCategoriaGasto is null)
+        {
+            Snackbar.Add("Seleccione la categoría del gasto.", Severity.Warning);
+            return;
+        }
+
+        if (model.IdSubcategoriaGasto is null)
+        {
+            Snackbar.Add("Seleccione la subcategoría del gasto.", Severity.Warning);
+            return;
+        }
+
+        if (model.IdDetalleGasto is null)
+        {
+            Snackbar.Add("Seleccione el detalle del gasto.", Severity.Warning);
+            return;
+        }
+
+        if (model.Amount <= 0)
+        {
+            Snackbar.Add("Ingrese un valor mayor que cero.", Severity.Warning);
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var request = new GastoWriteRequest(
+                IdTienda,
+                model.Fecha.Value,
+                model.IdCategoriaGasto.Value,
+                model.IdSubcategoriaGasto.Value,
+                model.IdDetalleGasto.Value,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                model.Amount,
+                model.Supplier?.Id,
+                model.Reference);
+
+            if (IsEdit)
+            {
+                await GastoService.UpdateAsync(GastoId!.Value, request, CancellationToken.None);
+                Snackbar.AddSuccess("Gasto actualizado correctamente.");
+            }
+            else
+            {
+                await GastoService.CreateAsync(request, CancellationToken.None);
+                Snackbar.AddSuccess("Gasto registrado correctamente.");
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private sealed class GastoModel
+    {
+        public DateTime? Fecha { get; set; }
+        public int? IdCategoriaGasto { get; set; }
+        public int? IdSubcategoriaGasto { get; set; }
+        public int? IdDetalleGasto { get; set; }
+        public decimal Amount { get; set; }
+        public GastoSupplierLookupItem? Supplier { get; set; }
+        public string? Reference { get; set; }
+    }
+}

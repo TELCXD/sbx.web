@@ -1,0 +1,171 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Ventas suspendidas</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        <MudTable Items="sales"
+                  T="SuspendedSaleListItem"
+                  Dense="true"
+                  Hover="true"
+                  Striped="true"
+                  Bordered="true"
+                  Loading="loading"
+                  RowsPerPage="10"
+                  Height="420px">
+            <HeaderContent>
+                <MudTh>Id</MudTh>
+                <MudTh>Fecha</MudTh>
+                <MudTh>Cliente</MudTh>
+                <MudTh>Vendedor</MudTh>
+                <MudTh Style="text-align: right;">Ítems</MudTh>
+                <MudTh Style="text-align: right;">Total</MudTh>
+                <MudTh>Usuario</MudTh>
+                <MudTh>Acciones</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="row">
+                <MudTd DataLabel="Id">@row.Id</MudTd>
+                <MudTd DataLabel="Fecha">@row.CreatedAt.ToString("g", Culture)</MudTd>
+                <MudTd DataLabel="Cliente">@row.ClientName</MudTd>
+                <MudTd DataLabel="Vendedor">@row.SellerName</MudTd>
+                <MudTd DataLabel="Ítems" Style="text-align: right;">@row.Items.ToString("0.####", Culture)</MudTd>
+                <MudTd DataLabel="Total" Style="text-align: right;">@Format(row.Total)</MudTd>
+                <MudTd DataLabel="Usuario">@row.UserName</MudTd>
+                <MudTd DataLabel="Acciones">
+                    <div class="d-flex">
+                        <AuthorizeView Policy="@MenuPolicies.VentasCreate">
+                            <MudIconButton Icon="@Icons.Material.Filled.Restore"
+                                           Color="Color.Default"
+                                           Size="Size.Small"
+                                           OnClick="@(() => RecoverAsync(row))"
+                                           title="Recuperar venta" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Cancel"
+                                           Color="Color.Default"
+                                           Size="Size.Small"
+                                           OnClick="@(() => CancelAsync(row))"
+                                           title="Anular venta suspendida" />
+                        </AuthorizeView>
+                    </div>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Class="pa-4">No hay ventas suspendidas.</MudText>
+            </NoRecordsContent>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+            </PagerContent>
+        </MudTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">Cerrar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int IdTienda { get; set; }
+
+    [Inject]
+    private ISuspendedSaleService SuspendedSaleService { get; set; } = default!;
+
+    [Inject]
+    private IDialogService DialogService { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar Snackbar { get; set; } = default!;
+
+    private IReadOnlyList<SuspendedSaleListItem> sales = [];
+    private bool loading;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        try
+        {
+            error = null;
+            sales = await SuspendedSaleService.ListAsync(IdTienda, 200, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            sales = [];
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task RecoverAsync(SuspendedSaleListItem row)
+    {
+        try
+        {
+            var sale = await SuspendedSaleService.RecoverAsync(
+                IdTienda,
+                row.Id,
+                CancellationToken.None);
+            MudDialog.Close(DialogResult.Ok(sale));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            await LoadAsync();
+        }
+    }
+
+    private async Task CancelAsync(SuspendedSaleListItem row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Title"] = "Anular venta suspendida",
+            ["Message"] = $"¿Anular la venta suspendida del {row.CreatedAt:g} por {Format(row.Total)}?",
+            ["ConfirmText"] = "Anular"
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>(
+            "Anular venta suspendida",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false })
+        {
+            return;
+        }
+
+        try
+        {
+            await SuspendedSaleService.CancelAsync(IdTienda, row.Id, CancellationToken.None);
+            Snackbar.AddSuccess("Venta suspendida anulada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private void Close() => MudDialog.Close();
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

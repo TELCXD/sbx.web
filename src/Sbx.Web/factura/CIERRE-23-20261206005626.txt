@@ -1,0 +1,37 @@
+                      sbx                       
+                   1113528027                   
+            calle 14c #20b oeste 166            
+                Tel: 3137450103                 
+================================================
+CIERRE DE CAJA                               #23
+Fecha                           06/12/2026 00:56
+Usuario                            Ruben Cordoba
+Apertura                        05/12/2026 03:43
+Cierre                          06/12/2026 00:56
+------------------------------------------------
+Monto inicial                               0.00
+Monto final                                 0.00
+------------------------------------------------
+TOTALES
+Ventas                                 184200.00
+Efectivo                               165200.00
+Nequi                                   10000.00
+DaviPlata                                9000.00
+Bancolombia QR                              0.00
+Transferencia                               0.00
+Tarjeta crédito                             0.00
+Tarjeta débito                              0.00
+Salidas efectivo                         1000.00
+------------------------------------------------
+Efectivo esperado                      164200.00
+Diferencia                            -164200.00
+================================================
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,31 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Producto creado</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Class="mb-4">El producto fue creado correctamente. Copie el IdProducto para usarlo en la búsqueda:</MudText>
+        <MudTextField T="int"
+                      Value="ProductId"
+                      Label="IdProducto"
+                       ReadOnly="true"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Default"
+                   Variant="Variant.Filled"
+                   OnClick="Close">
+            Cerrar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int ProductId { get; set; }
+
+    private void Close() => MudDialog.Close();
+}

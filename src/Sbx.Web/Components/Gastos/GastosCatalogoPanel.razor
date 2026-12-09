@@ -1,0 +1,390 @@
+@inject IGastoCatalogoService GastoCatalogoService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<div class="mt-3">
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<MudGrid>
+    <MudItem xs="12" md="4">
+        <MudCard>
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">Categorías</MudText>
+                </CardHeaderContent>
+                <CardHeaderActions>
+                    <AuthorizeView Policy="@MenuPolicies.GastosCategoriasCreate">
+                        <MudIconButton Icon="@Icons.Material.Filled.Add"
+                                       Color="Color.Default"
+                                       OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Categoria, null, null))"
+                                       title="Nueva categoría" />
+                    </AuthorizeView>
+                </CardHeaderActions>
+            </MudCardHeader>
+            <MudCardContent>
+                <MudTable Items="categorias"
+                          T="GastoCategoriaDto"
+                          Dense="true"
+                          Hover="true"
+                          Loading="loading"
+                          Elevation="0">
+                    <HeaderContent>
+                        <MudTh>Nombre</MudTh>
+                        <MudTh>Orden</MudTh>
+                        <MudTh>Estado</MudTh>
+                        <MudTh></MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="row">
+                        <MudTd DataLabel="Nombre">
+                            <span style="cursor: pointer;" @onclick="@(() => SelectCategoriaAsync(row.Id))">
+                                @row.Nombre
+                            </span>
+                        </MudTd>
+                        <MudTd DataLabel="Orden">@row.Orden</MudTd>
+                        <MudTd DataLabel="Estado">
+                            <MudChip T="string" Size="Size.Small"
+                                     Color="@(row.Activo ? Color.Success : Color.Default)">
+                                @(row.Activo ? "Activo" : "Inactivo")
+                            </MudChip>
+                        </MudTd>
+                        <MudTd>
+                            <AuthorizeView Policy="@MenuPolicies.GastosCategoriasUpdate">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                               Size="Size.Small"
+                                               Color="Color.Default"
+                                               OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Categoria, row.Id, null))"
+                                               title="Editar categoría" />
+                            </AuthorizeView>
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText Class="pa-4">No hay categorías.</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+
+    <MudItem xs="12" md="4">
+        <MudCard>
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">
+                        Subcategorías
+                        @if (SelectedCategoria is not null)
+                        {
+                            <MudText Typo="Typo.caption" Class="d-block">@SelectedCategoria.Nombre</MudText>
+                        }
+                    </MudText>
+                </CardHeaderContent>
+                <CardHeaderActions>
+                    <AuthorizeView Policy="@MenuPolicies.GastosCategoriasCreate">
+                        <MudIconButton Icon="@Icons.Material.Filled.Add"
+                                       Color="Color.Default"
+                                       Disabled="SelectedCategoria is null"
+                                       OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Subcategoria, null, SelectedCategoria?.Id))"
+                                       title="Nueva subcategoría" />
+                    </AuthorizeView>
+                </CardHeaderActions>
+            </MudCardHeader>
+            <MudCardContent>
+                @if (SelectedCategoria is null)
+                {
+                    <MudText Class="pa-4">Seleccione una categoría.</MudText>
+                }
+                else
+                {
+                    <MudTable Items="subcategorias"
+                              T="GastoSubcategoriaDto"
+                              Dense="true"
+                              Hover="true"
+                              Loading="loading"
+                              Elevation="0">
+                        <HeaderContent>
+                            <MudTh>Nombre</MudTh>
+                            <MudTh>Orden</MudTh>
+                            <MudTh>Estado</MudTh>
+                            <MudTh></MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="row">
+                            <MudTd DataLabel="Nombre">
+                                <span style="cursor: pointer;" @onclick="@(() => SelectSubcategoriaAsync(row.Id))">
+                                    @row.Nombre
+                                </span>
+                            </MudTd>
+                            <MudTd DataLabel="Orden">@row.Orden</MudTd>
+                            <MudTd DataLabel="Estado">
+                                <MudChip T="string" Size="Size.Small"
+                                         Color="@(row.Activo ? Color.Success : Color.Default)">
+                                    @(row.Activo ? "Activo" : "Inactivo")
+                                </MudChip>
+                            </MudTd>
+                            <MudTd>
+                                <AuthorizeView Policy="@MenuPolicies.GastosCategoriasUpdate">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                                   Size="Size.Small"
+                                                   Color="Color.Default"
+                                                   OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Subcategoria, row.Id, null))"
+                                                   title="Editar subcategoría" />
+                                </AuthorizeView>
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent>
+                            <MudText Class="pa-4">No hay subcategorías.</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+
+    <MudItem xs="12" md="4">
+        <MudCard>
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">
+                        Detalles
+                        @if (SelectedSubcategoria is not null)
+                        {
+                            <MudText Typo="Typo.caption" Class="d-block">@SelectedSubcategoria.Nombre</MudText>
+                        }
+                    </MudText>
+                </CardHeaderContent>
+                <CardHeaderActions>
+                    <AuthorizeView Policy="@MenuPolicies.GastosCategoriasCreate">
+                        <MudIconButton Icon="@Icons.Material.Filled.Add"
+                                       Color="Color.Default"
+                                       Disabled="SelectedSubcategoria is null"
+                                       OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Detalle, null, SelectedSubcategoria?.Id))"
+                                       title="Nuevo detalle" />
+                    </AuthorizeView>
+                </CardHeaderActions>
+            </MudCardHeader>
+            <MudCardContent>
+                @if (SelectedSubcategoria is null)
+                {
+                    <MudText Class="pa-4">Seleccione una subcategoría.</MudText>
+                }
+                else
+                {
+                    <MudTable Items="detalles"
+                              T="GastoDetalleDto"
+                              Dense="true"
+                              Hover="true"
+                              Loading="loading"
+                              Elevation="0">
+                        <HeaderContent>
+                            <MudTh>Nombre</MudTh>
+                            <MudTh>Orden</MudTh>
+                            <MudTh>Estado</MudTh>
+                            <MudTh></MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="row">
+                            <MudTd DataLabel="Nombre">@row.Nombre</MudTd>
+                            <MudTd DataLabel="Orden">@row.Orden</MudTd>
+                            <MudTd DataLabel="Estado">
+                                <MudChip T="string" Size="Size.Small"
+                                         Color="@(row.Activo ? Color.Success : Color.Default)">
+                                    @(row.Activo ? "Activo" : "Inactivo")
+                                </MudChip>
+                            </MudTd>
+                            <MudTd>
+                                <AuthorizeView Policy="@MenuPolicies.GastosCategoriasUpdate">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                                   Size="Size.Small"
+                                                   Color="Color.Default"
+                                                   OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Detalle, row.Id, null))"
+                                                   title="Editar detalle" />
+                                </AuthorizeView>
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent>
+                            <MudText Class="pa-4">No hay detalles.</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+</div>
+
+@code {
+    private IReadOnlyList<GastoCategoriaDto> categorias = [];
+    private IReadOnlyList<GastoSubcategoriaDto> subcategorias = [];
+    private IReadOnlyList<GastoDetalleDto> detalles = [];
+    private int? selectedCategoriaId;
+    private int? selectedSubcategoriaId;
+    private bool loading;
+    private string? error;
+
+    private GastoCategoriaDto? SelectedCategoria
+        => categorias.FirstOrDefault(item => item.Id == selectedCategoriaId);
+
+    private GastoSubcategoriaDto? SelectedSubcategoria
+        => subcategorias.FirstOrDefault(item => item.Id == selectedSubcategoriaId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategoriasAsync();
+    }
+
+    private async Task LoadCategoriasAsync()
+    {
+        loading = true;
+        try
+        {
+            error = null;
+            categorias = await GastoCatalogoService.GetCategoriasAsync(
+                includeInactive: true,
+                CancellationToken.None);
+
+            if (selectedCategoriaId is int id
+                && categorias.All(item => item.Id != id))
+            {
+                selectedCategoriaId = null;
+                subcategorias = [];
+                selectedSubcategoriaId = null;
+                detalles = [];
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            categorias = [];
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task SelectCategoriaAsync(int idCategoriaGasto)
+    {
+        selectedCategoriaId = idCategoriaGasto;
+        selectedSubcategoriaId = null;
+        subcategorias = [];
+        detalles = [];
+        await LoadSubcategoriasAsync(idCategoriaGasto);
+    }
+
+    private async Task LoadSubcategoriasAsync(int idCategoriaGasto)
+    {
+        loading = true;
+        try
+        {
+            error = null;
+            subcategorias = await GastoCatalogoService.GetSubcategoriasAsync(
+                idCategoriaGasto,
+                includeInactive: true,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            subcategorias = [];
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task SelectSubcategoriaAsync(int idSubcategoriaGasto)
+    {
+        selectedSubcategoriaId = idSubcategoriaGasto;
+        detalles = [];
+        await LoadDetallesAsync(idSubcategoriaGasto);
+    }
+
+    private async Task LoadDetallesAsync(int idSubcategoriaGasto)
+    {
+        loading = true;
+        try
+        {
+            error = null;
+            detalles = await GastoCatalogoService.GetDetallesAsync(
+                idSubcategoriaGasto,
+                includeInactive: true,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            detalles = [];
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OpenDialogAsync(
+        GastoCatalogoTipo tipo,
+        int? itemId,
+        int? parentId)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Tipo"] = tipo,
+            ["ItemId"] = itemId,
+            ["ParentId"] = parentId
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<GastoCatalogoItemDialog>(
+            tipo switch
+            {
+                GastoCatalogoTipo.Categoria => "Categoría de gasto",
+                GastoCatalogoTipo.Subcategoria => "Subcategoría de gasto",
+                _ => "Detalle de gasto"
+            },
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false })
+        {
+            return;
+        }
+
+        await ReloadForAsync(tipo);
+    }
+
+    private async Task ReloadForAsync(GastoCatalogoTipo tipo)
+    {
+        switch (tipo)
+        {
+            case GastoCatalogoTipo.Categoria:
+                await LoadCategoriasAsync();
+                if (selectedCategoriaId is int categoriaId)
+                {
+                    await LoadSubcategoriasAsync(categoriaId);
+                }
+                break;
+            case GastoCatalogoTipo.Subcategoria:
+                if (selectedCategoriaId is int categoryId)
+                {
+                    await LoadSubcategoriasAsync(categoryId);
+                }
+                if (selectedSubcategoriaId is int subcategoriaId)
+                {
+                    await LoadDetallesAsync(subcategoriaId);
+                }
+                break;
+            case GastoCatalogoTipo.Detalle:
+                if (selectedSubcategoriaId is int detailParentId)
+                {
+                    await LoadDetallesAsync(detailParentId);
+                }
+                break;
+        }
+    }
+}

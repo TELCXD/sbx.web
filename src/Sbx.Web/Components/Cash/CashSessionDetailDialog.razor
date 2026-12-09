@@ -1,0 +1,149 @@
+@using Sbx.Application.Receipts
+@inject ICashClosureReceiptService CashClosureReceipt
+@inject ISnackbar Snackbar
+@inject CajaSelection CajaSelection
+@inject PrintStatusWaiter PrintStatusWaiter
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Detalle de caja #@Session.Id</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudSimpleTable Dense="true" Class="mb-4">
+            <tbody>
+                <tr><th>Estado</th><td>@Session.State</td></tr>
+                <tr><th>Usuario</th><td>@Session.UserName</td></tr>
+                <tr><th>Apertura</th><td>@Session.OpenedAt.ToString("g", Culture)</td></tr>
+                <tr><th>Cierre</th><td>@(Session.ClosedAt?.ToString("g", Culture) ?? "-")</td></tr>
+                <tr><th>Monto inicial</th><td>@Format(Session.DeclaredOpeningAmount)</td></tr>
+                <tr><th>Monto final declarado</th><td>@Format(Session.DeclaredClosingAmount)</td></tr>
+                <tr><th>Ventas</th><td>@Format(Session.Sales)</td></tr>
+                <tr><th>Diferencia</th><td>@Format(Session.Difference)</td></tr>
+            </tbody>
+        </MudSimpleTable>
+
+        <MudText Typo="Typo.subtitle1" Class="mb-2">Totales por método</MudText>
+        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+            <thead>
+                <tr>
+                    <th>Método</th>
+                    <th style="text-align: right;">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><th>Ventas</th><td style="text-align: right;">@Format(Session.Totals.Sales)</td></tr>
+                <tr><th>Efectivo</th><td style="text-align: right;">@Format(Session.Totals.Cash)</td></tr>
+                <tr><th>Nequi</th><td style="text-align: right;">@Format(Session.Totals.Nequi)</td></tr>
+                <tr><th>DaviPlata</th><td style="text-align: right;">@Format(Session.Totals.DaviPlata)</td></tr>
+                <tr><th>Bancolombia QR</th><td style="text-align: right;">@Format(Session.Totals.BancolombiaQr)</td></tr>
+                <tr><th>Transferencia</th><td style="text-align: right;">@Format(Session.Totals.Transferencia)</td></tr>
+                <tr><th>Tarjeta crédito</th><td style="text-align: right;">@Format(Session.Totals.TarjetaCredito)</td></tr>
+                <tr><th>Tarjeta débito</th><td style="text-align: right;">@Format(Session.Totals.TarjetaDebito)</td></tr>
+                <tr><th>Salidas de efectivo</th><td style="text-align: right;">@Format(Session.Totals.CashOut)</td></tr>
+                <tr><th>Efectivo esperado</th><td style="text-align: right;">@Format(ExpectedCash)</td></tr>
+            </tbody>
+        </MudSimpleTable>
+
+        <MudText Typo="Typo.subtitle1" Class="mb-2">Salidas de efectivo</MudText>
+        <MudTable Items="Payments"
+                  T="CashPaymentDto"
+                  Dense="true"
+                  Hover="true"
+                  Striped="true"
+                  RowsPerPage="10">
+            <HeaderContent>
+                <MudTh>Fecha</MudTh>
+                <MudTh>Proveedor</MudTh>
+                <MudTh>Categoría</MudTh>
+                <MudTh>Descripción</MudTh>
+                <MudTh Style="text-align: right;">Valor</MudTh>
+                <MudTh>Estado</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="payment">
+                <MudTd DataLabel="Fecha">@payment.CreatedAt.ToString("g", Culture)</MudTd>
+                <MudTd DataLabel="Proveedor">@(payment.SupplierName ?? "-")</MudTd>
+                <MudTd DataLabel="Categoría">@CashPaymentCategories.GetLabel(payment.Category)</MudTd>
+                <MudTd DataLabel="Descripción">@payment.Description</MudTd>
+                <MudTd DataLabel="Valor" Style="text-align: right;">@Format(payment.Amount)</MudTd>
+                <MudTd DataLabel="Estado">
+                    <MudChip T="string"
+                             Size="Size.Small"
+                             Color="@(payment.State == "ANULADO" ? Color.Error : Color.Success)"
+                             Variant="Variant.Text">
+                        @payment.State
+                    </MudChip>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Class="pa-4">No hay salidas de efectivo en esta sesión.</MudText>
+            </NoRecordsContent>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+            </PagerContent>
+        </MudTable>
+    </DialogContent>
+    <DialogActions>
+        @if (Session.ClosedAt is not null)
+        {
+            <MudButton Color="Color.Default"
+                       Variant="Variant.Outlined"
+                       StartIcon="@Icons.Material.Filled.Print"
+                       OnClick="ReprintAsync">
+                Reimprimir ticket
+            </MudButton>
+        }
+        <MudButton Color="Color.Default" Variant="Variant.Filled" OnClick="Close">Cerrar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public CashSessionDetailDto Session { get; set; } = default!;
+
+    [Parameter]
+    public IReadOnlyList<CashPaymentDto> Payments { get; set; } = [];
+
+    private decimal ExpectedCash
+        => Session.DeclaredOpeningAmount + Session.Totals.Cash - Session.Totals.CashOut;
+
+    private void Close() => MudDialog.Close();
+
+    private async Task ReprintAsync()
+    {
+        try
+        {
+            var result = await CashClosureReceipt.GenerateAndPrintAsync(
+                Session.Id,
+                CajaSelection.Code,
+                CancellationToken.None);
+            if (result.Queued && result.PrintJobId is long jobId)
+            {
+                var status = await PrintStatusWaiter.WaitAsync(jobId);
+                PrintFeedback.Show(Snackbar, status, "Ticket de cierre impreso.");
+            }
+            else if (result.Printed)
+            {
+                Snackbar.AddSuccess("Ticket de cierre reenviado a la impresora.");
+            }
+            else
+            {
+                Snackbar.Add(
+                    $"No se pudo imprimir el ticket de cierre: {result.PrintError ?? result.TxtError ?? "revise la impresora."}",
+                    Severity.Warning);
+            }
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(
+                $"No se pudo imprimir el ticket de cierre: {exception.Message}",
+                Severity.Warning);
+        }
+    }
+
+    private static string Format(decimal? value) => value.HasValue ? value.Value.ToString("N2", Culture) : "-";
+}

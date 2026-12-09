@@ -1,0 +1,333 @@
+@using System.ComponentModel.DataAnnotations
+@using Sbx.Application.Auth
+@using Sbx.Application.Configuration
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Usuario is null ? "Nuevo usuario" : "Editar usuario")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        @if (suggestedUserName is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+                <div class="d-flex align-center justify-space-between flex-wrap gap-2">
+                    <span>
+                        Sugerencia de usuario: <strong>@suggestedUserName</strong>
+                    </span>
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="UseSuggestedUserName">
+                        Usar
+                    </MudButton>
+                </div>
+            </MudAlert>
+        }
+
+        <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string"
+                                  Value="model.UserName"
+                                  ValueChanged="OnUserNameChanged"
+                                  Immediate="true"
+                                  Label="Usuario"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense"
+                                  MaxLength="50"
+                                  Required="true"
+                                  Adornment="Adornment.End"
+                                  AdornmentIcon="@Icons.Material.Filled.Autorenew"
+                                  OnAdornmentClick="RegenerateUserName"
+                                  Error="@(userNameError is not null)"
+                                  ErrorText="@userNameError"
+                                  HelperText="Debe ser único en toda la plataforma." />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string"
+                                  Value="model.Password"
+                                  ValueChanged="OnPasswordChanged"
+                                  Immediate="true"
+                                  Label="@(Usuario is null ? "Contraseña" : "Nueva contraseña (opcional)")"
+                                  InputType="InputType.Password"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense"
+                                  MaxLength="200"
+                                  Error="@(passwordError is not null)"
+                                  ErrorText="@passwordError" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string" @bind-Value="model.FirstName" Label="Nombre"
+                                  Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense"
+                                  MaxLength="50" Required="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string" @bind-Value="model.LastName" Label="Apellido"
+                                  Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense"
+                                  MaxLength="50" Required="true" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string"
+                                  Value="model.Email"
+                                  ValueChanged="OnEmailChanged"
+                                  Immediate="true"
+                                  Label="Correo"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense"
+                                  MaxLength="50"
+                                  Error="@(emailError is not null)"
+                                  ErrorText="@emailError"
+                                  HelperText="Debe ser único en toda la plataforma." />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int?" @bind-Value="model.IdRole" Label="Rol"
+                               Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense">
+                        @foreach (var option in Roles)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int" @bind-Value="model.IdTienda" Label="Tienda"
+                               Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense">
+                        @foreach (var option in Tiendas)
+                        {
+                            <MudSelectItem T="int" Value="@option.Id">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6" Class="d-flex align-center">
+                    <MudCheckBox T="bool" @bind-Value="model.Active" Label="Usuario activo" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Default" Disabled="busy || !isValid"
+                   OnClick="SubmitAsync">
+            @(busy ? "Guardando..." : "Guardar")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public UsuarioItem? Usuario { get; set; }
+
+    [Parameter]
+    public ConfigurationFormOptions? Options { get; set; }
+
+    [Inject]
+    private IConfigurationCommands ConfigurationCommands { get; set; } = default!;
+
+    private MudForm? form;
+    private bool isValid;
+    private bool busy;
+    private string? error;
+    private string? passwordError;
+    private string? userNameError;
+    private string? emailError;
+    private string? suggestedUserName;
+    private UsuarioModel model = new();
+
+    private IReadOnlyList<LookupOption> Roles => Options?.Roles ?? [];
+    private IReadOnlyList<LookupOption> Tiendas => Options?.Tiendas ?? [];
+
+    protected override void OnInitialized()
+    {
+        model = new UsuarioModel
+        {
+            UserName = Usuario?.UserName ?? string.Empty,
+            FirstName = Usuario?.FirstName ?? string.Empty,
+            LastName = Usuario?.LastName ?? string.Empty,
+            Email = Usuario?.Email,
+            IdRole = Usuario?.IdRole
+                ?? Options?.DefaultRoleId
+                ?? Options?.Roles.FirstOrDefault()?.Id,
+            IdTienda = Usuario?.IdTienda
+                ?? Options?.DefaultStoreId
+                ?? Options?.Tiendas.FirstOrDefault()?.Id
+                ?? 0,
+            Active = Usuario?.Active ?? true
+        };
+    }
+
+    private void OnPasswordChanged(string? value)
+    {
+        model.Password = value;
+        passwordError = null;
+    }
+
+    private void OnUserNameChanged(string? value)
+    {
+        model.UserName = value ?? string.Empty;
+        userNameError = null;
+        suggestedUserName = null;
+    }
+
+    private void OnEmailChanged(string? value)
+    {
+        model.Email = value;
+        emailError = null;
+    }
+
+    private void RegenerateUserName(Microsoft.AspNetCore.Components.Web.MouseEventArgs _)
+    {
+        var source = string.IsNullOrWhiteSpace(model.UserName)
+            ? $"{model.FirstName} {model.LastName}".Trim()
+            : model.UserName;
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            source = "usuario";
+        }
+
+        model.UserName = UserNameSuggester.Suggest(source);
+        userNameError = null;
+        suggestedUserName = null;
+    }
+
+    private void UseSuggestedUserName()
+    {
+        if (string.IsNullOrWhiteSpace(suggestedUserName))
+        {
+            return;
+        }
+
+        model.UserName = suggestedUserName;
+        suggestedUserName = null;
+        userNameError = null;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (form is null || busy || Options is null)
+        {
+            return;
+        }
+
+        error = null;
+        passwordError = null;
+        userNameError = null;
+        emailError = null;
+        suggestedUserName = null;
+
+        await form.ValidateAsync();
+        if (!isValid)
+        {
+            return;
+        }
+
+        var password = string.IsNullOrWhiteSpace(model.Password) ? null : model.Password;
+        if (Usuario is null && password is null)
+        {
+            passwordError = "La contraseña es obligatoria.";
+            return;
+        }
+
+        if (password is { Length: < 6 })
+        {
+            passwordError = "La contraseña debe tener al menos 6 caracteres.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var request = new UsuarioWriteRequest(
+                model.IdTienda,
+                model.UserName,
+                password,
+                model.FirstName,
+                model.LastName,
+                model.Email,
+                model.IdRole,
+                model.Active);
+
+            if (Usuario is null)
+            {
+                await ConfigurationCommands.CreateUsuarioAsync(request, CancellationToken.None);
+            }
+            else
+            {
+                await ConfigurationCommands.UpdateUsuarioAsync(
+                    Usuario.Id,
+                    request,
+                    CancellationToken.None);
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (UserConflictException conflict)
+        {
+            if (conflict.Field == UserConflictField.UserName)
+            {
+                userNameError = conflict.Message;
+                suggestedUserName = UserNameSuggester.Suggest(model.UserName);
+            }
+            else if (conflict.Field == UserConflictField.Email)
+            {
+                emailError = conflict.Message;
+            }
+            else
+            {
+                error = conflict.Message;
+            }
+        }
+        catch (Exception exception)
+        {
+            error = CleanMessage(exception);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private static string CleanMessage(Exception exception)
+    {
+        var message = exception.Message;
+        var index = message.IndexOf(" (Parameter '", StringComparison.Ordinal);
+        return index > 0 ? message[..index] : message;
+    }
+
+    private sealed class UsuarioModel
+    {
+        [Required(ErrorMessage = "El usuario es obligatorio.")]
+        [StringLength(50, ErrorMessage = "El usuario no puede superar 50 caracteres.")]
+        public string UserName { get; set; } = string.Empty;
+
+        [StringLength(200, ErrorMessage = "La contraseña no puede superar 200 caracteres.")]
+        public string? Password { get; set; }
+
+        [Required(ErrorMessage = "El nombre es obligatorio.")]
+        [StringLength(50, ErrorMessage = "El nombre no puede superar 50 caracteres.")]
+        public string FirstName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "El apellido es obligatorio.")]
+        [StringLength(50, ErrorMessage = "El apellido no puede superar 50 caracteres.")]
+        public string LastName { get; set; } = string.Empty;
+
+        [EmailAddress(ErrorMessage = "El correo no es válido.")]
+        [StringLength(50, ErrorMessage = "El correo no puede superar 50 caracteres.")]
+        public string? Email { get; set; }
+
+        public int? IdRole { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Seleccione la tienda.")]
+        public int IdTienda { get; set; }
+
+        public bool Active { get; set; }
+    }
+}

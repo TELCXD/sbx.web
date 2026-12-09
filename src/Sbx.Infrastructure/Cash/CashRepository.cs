@@ -1,0 +1,331 @@
+using Dapper;
+using Sbx.Application.Abstractions;
+using Sbx.Application.Cash;
+using Sbx.Infrastructure.Data;
+
+namespace Sbx.Infrastructure.Cash;
+
+public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepository
+{
+    public async Task<CashSessionDto?> GetOpenAsync(
+        int idTienda,
+        int idUser,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT TOP (1)
+                IdApertura_Cierre_caja AS Id,
+                IdTienda,
+                IdUserAction AS IdUser,
+                FechaHoraApertura AS OpenedAt,
+                MontoInicialDeclarado AS DeclaredOpeningAmount,
+                FechaHoraCierre AS ClosedAt,
+                MontoFinalDeclarado AS DeclaredClosingAmount,
+                Estado AS State
+            FROM dbo.T_AperturaCierreCaja
+            WHERE TenantId = @TenantId
+              AND IdTienda = @idTienda
+              AND IdUserAction = @idUser
+              AND Estado = N'ABIERTA'
+            ORDER BY FechaHoraApertura DESC
+            """;
+
+        return await session.Connection.QuerySingleOrDefaultAsync<CashSessionDto>(
+            session.Command(sql, new { idTienda, idUser }, cancellationToken));
+    }
+
+    public async Task<int> OpenAsync(OpenCashCommand command, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            INSERT INTO dbo.T_AperturaCierreCaja
+                (TenantId, IdTienda, IdUserAction, FechaHoraApertura, MontoInicialDeclarado, Estado)
+            VALUES
+                (@TenantId, @IdTienda, @IdUser, @Now, @InitialAmount, N'ABIERTA');
+            SELECT CAST(SCOPE_IDENTITY() AS INT);
+            """;
+
+        var now = await clock.NowAsync(cancellationToken);
+        return await session.Connection.QuerySingleAsync<int>(
+            session.Command(sql, new
+            {
+                command.IdTienda,
+                IdUser = command.IdUser,
+                command.InitialAmount,
+                Now = now
+            }, cancellationToken));
+    }
+
+    public async Task<CashTotals> GetTotalsAsync(
+        int idTienda,
+        int sessionId,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT
+                (SELECT ISNULL(SUM(dv.PrecioUnitario * dv.Cantidad - ISNULL(dv.Descuento, 0) + ISNULL(dv.Impuesto, 0)), 0)
+                 FROM dbo.T_DetalleVenta dv
+                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = dv.IdVenta
+                  WHERE v.TenantId = @TenantId
+                    AND v.IdTienda = @idTienda
+                    AND v.IdAperturaCierreCaja = @sessionId
+                   AND v.Estado <> N'ANULADA') AS Sales,
+                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'EF' THEN pv.Monto ELSE 0 END), 0)
+                 FROM dbo.T_PagosVenta pv
+                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
+                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
+                  WHERE v.TenantId = @TenantId
+                    AND v.IdTienda = @idTienda
+                    AND v.IdAperturaCierreCaja = @sessionId
+                   AND v.Estado <> N'ANULADA') AS Cash,
+                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'NQ' THEN pv.Monto ELSE 0 END), 0)
+                 FROM dbo.T_PagosVenta pv
+                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
+                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
+                  WHERE v.TenantId = @TenantId
+                    AND v.IdTienda = @idTienda
+                    AND v.IdAperturaCierreCaja = @sessionId
+                   AND v.Estado <> N'ANULADA') AS Nequi,
+                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'DV' THEN pv.Monto ELSE 0 END), 0)
+                 FROM dbo.T_PagosVenta pv
+                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
+                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
+                  WHERE v.TenantId = @TenantId
+                    AND v.IdTienda = @idTienda
+                    AND v.IdAperturaCierreCaja = @sessionId
+                   AND v.Estado <> N'ANULADA') AS DaviPlata,
+                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'BN' THEN pv.Monto ELSE 0 END), 0)
+                 FROM dbo.T_PagosVenta pv
+                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
+                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
+                  WHERE v.TenantId = @TenantId
+                    AND v.IdTienda = @idTienda
+                    AND v.IdAperturaCierreCaja = @sessionId
+                   AND v.Estado <> N'ANULADA') AS BancolombiaQr,
+                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'TR' THEN pv.Monto ELSE 0 END), 0)
+                 FROM dbo.T_PagosVenta pv
+                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
+                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
+                  WHERE v.TenantId = @TenantId
+                    AND v.IdTienda = @idTienda
+                    AND v.IdAperturaCierreCaja = @sessionId
+                   AND v.Estado <> N'ANULADA') AS Transferencia,
+                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'TC' THEN pv.Monto ELSE 0 END), 0)
+                 FROM dbo.T_PagosVenta pv
+                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
+                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
+                  WHERE v.TenantId = @TenantId
+                    AND v.IdTienda = @idTienda
+                    AND v.IdAperturaCierreCaja = @sessionId
+                   AND v.Estado <> N'ANULADA') AS TarjetaCredito,
+                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'TD' THEN pv.Monto ELSE 0 END), 0)
+                 FROM dbo.T_PagosVenta pv
+                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
+                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
+                  WHERE v.TenantId = @TenantId
+                    AND v.IdTienda = @idTienda
+                    AND v.IdAperturaCierreCaja = @sessionId
+                   AND v.Estado <> N'ANULADA') AS TarjetaDebito,
+                (SELECT ISNULL(SUM(CASE WHEN p.Estado = N'REGISTRADO' THEN p.ValorPago ELSE 0 END), 0)
+                 FROM dbo.T_Pagos p
+                  WHERE p.TenantId = @TenantId
+                    AND p.IdTienda = @idTienda
+                    AND p.IdAperturaCierreCaja = @sessionId) AS CashOut;
+            """;
+
+        return await session.Connection.QuerySingleAsync<CashTotals>(
+            session.Command(sql, new { idTienda, sessionId }, cancellationToken));
+    }
+
+    public async Task<IReadOnlyList<CashSessionListItem>> ListAsync(
+        int idTienda,
+        int? idUser,
+        int take,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT TOP (@take)
+                c.IdApertura_Cierre_caja AS Id,
+                c.IdTienda,
+                c.IdUserAction AS IdUser,
+                COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(ISNULL(u.Name, N''), N' ', ISNULL(u.LastName, N'')))), N''), u.UserName, N'') AS UserName,
+                c.FechaHoraApertura AS OpenedAt,
+                c.FechaHoraCierre AS ClosedAt,
+                c.MontoInicialDeclarado AS DeclaredOpeningAmount,
+                c.MontoFinalDeclarado AS DeclaredClosingAmount,
+                c.VentasTotales AS Sales,
+                c.Diferencia AS Difference,
+                COALESCE(
+                    c.SalidasEfectivo,
+                    (SELECT ISNULL(SUM(CASE WHEN p.Estado = N'REGISTRADO' THEN p.ValorPago ELSE 0 END), 0)
+                     FROM dbo.T_Pagos p
+                     WHERE p.TenantId = c.TenantId
+                       AND p.IdTienda = c.IdTienda
+                       AND p.IdAperturaCierreCaja = c.IdApertura_Cierre_caja)) AS CashOut,
+                c.Estado AS State
+            FROM dbo.T_AperturaCierreCaja c
+            LEFT JOIN dbo.T_User u
+              ON u.IdUser = c.IdUserAction
+             AND u.TenantId = c.TenantId
+            WHERE c.TenantId = @TenantId
+              AND c.IdTienda = @idTienda
+              AND (@idUser IS NULL OR c.IdUserAction = @idUser)
+            ORDER BY c.FechaHoraApertura DESC
+            """;
+
+        var rows = await session.Connection.QueryAsync<CashSessionListItem>(
+            session.Command(sql, new { idTienda, idUser, take }, cancellationToken));
+        return rows.ToList();
+    }
+
+    public async Task<CashSessionDetailDto?> GetByIdAsync(
+        int idTienda,
+        int sessionId,
+        int? idUser,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT
+                c.IdApertura_Cierre_caja AS Id,
+                c.IdTienda,
+                c.IdUserAction AS IdUser,
+                COALESCE(NULLIF(LTRIM(RTRIM(CONCAT(ISNULL(u.Name, N''), N' ', ISNULL(u.LastName, N'')))), N''), u.UserName, N'') AS UserName,
+                c.FechaHoraApertura AS OpenedAt,
+                c.FechaHoraCierre AS ClosedAt,
+                c.MontoInicialDeclarado AS DeclaredOpeningAmount,
+                c.MontoFinalDeclarado AS DeclaredClosingAmount,
+                c.VentasTotales AS Sales,
+                c.Diferencia AS Difference,
+                c.Estado AS State,
+                ISNULL(c.PagosEnEfectivo, 0) AS Cash,
+                ISNULL(c.PagosEnNequi, 0) AS Nequi,
+                ISNULL(c.PagosEnDaviPlata, 0) AS DaviPlata,
+                ISNULL(c.PagosEnBancolombiaQR, 0) AS BancolombiaQr,
+                ISNULL(c.PagosEnTransferencia, 0) AS Transferencia,
+                ISNULL(c.PagosEnTarjetaCredito, 0) AS TarjetaCredito,
+                ISNULL(c.PagosEnTarjetaDebito, 0) AS TarjetaDebito,
+                ISNULL(c.SalidasEfectivo, 0) AS CashOut
+            FROM dbo.T_AperturaCierreCaja c
+            LEFT JOIN dbo.T_User u
+              ON u.IdUser = c.IdUserAction
+             AND u.TenantId = c.TenantId
+            WHERE c.TenantId = @TenantId
+              AND c.IdTienda = @idTienda
+              AND c.IdApertura_Cierre_caja = @sessionId
+              AND (@idUser IS NULL OR c.IdUserAction = @idUser)
+            """;
+
+        var row = await session.Connection.QuerySingleOrDefaultAsync<CashSessionDetailRow>(
+            session.Command(sql, new { idTienda, sessionId, idUser }, cancellationToken));
+        if (row is null)
+        {
+            return null;
+        }
+
+        var totals = row.State == "ABIERTA"
+            ? await GetTotalsAsync(idTienda, sessionId, cancellationToken)
+            : new CashTotals(
+                row.Sales ?? 0m,
+                row.Cash,
+                row.Nequi,
+                row.DaviPlata,
+                row.BancolombiaQr,
+                row.Transferencia,
+                row.TarjetaCredito,
+                row.TarjetaDebito,
+                row.CashOut);
+
+        var sales = row.State == "ABIERTA" ? totals.Sales : row.Sales;
+        var difference = row.State == "ABIERTA" && row.DeclaredClosingAmount.HasValue
+            ? row.DeclaredClosingAmount.Value - (row.DeclaredOpeningAmount + totals.Cash - totals.CashOut)
+            : row.Difference;
+
+        return new CashSessionDetailDto(
+            row.Id,
+            row.IdTienda,
+            row.IdUser,
+            row.UserName,
+            row.OpenedAt,
+            row.ClosedAt,
+            row.DeclaredOpeningAmount,
+            row.DeclaredClosingAmount,
+            sales,
+            difference,
+            row.State,
+            totals);
+    }
+
+    private sealed record CashSessionDetailRow(
+        int Id,
+        int IdTienda,
+        int IdUser,
+        string UserName,
+        DateTime OpenedAt,
+        DateTime? ClosedAt,
+        decimal DeclaredOpeningAmount,
+        decimal? DeclaredClosingAmount,
+        decimal? Sales,
+        decimal? Difference,
+        string State,
+        decimal Cash,
+        decimal Nequi,
+        decimal DaviPlata,
+        decimal BancolombiaQr,
+        decimal Transferencia,
+        decimal TarjetaCredito,
+        decimal TarjetaDebito,
+        decimal CashOut);
+
+    public async Task CloseAsync(
+        CloseCashCommand command,
+        int sessionId,
+        CashTotals totals,
+        decimal difference,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            UPDATE dbo.T_AperturaCierreCaja
+            SET FechaHoraCierre = @Now,
+                MontoFinalDeclarado = @FinalAmount,
+                VentasTotales = @Sales,
+                PagosEnEfectivo = @Cash,
+                Diferencia = @Difference,
+                Estado = N'CERRADA',
+                PagosEnNequi = @Nequi,
+                PagosEnDaviPlata = @DaviPlata,
+                PagosEnBancolombiaQR = @BancolombiaQr,
+                PagosEnTransferencia = @Transferencia,
+                PagosEnTarjetaCredito = @TarjetaCredito,
+                PagosEnTarjetaDebito = @TarjetaDebito,
+                SalidasEfectivo = @CashOut
+            WHERE TenantId = @TenantId
+              AND IdApertura_Cierre_caja = @sessionId
+              AND IdTienda = @IdTienda
+              AND Estado = N'ABIERTA';
+            """;
+
+        var now = await clock.NowAsync(cancellationToken);
+        var affected = await session.Connection.ExecuteAsync(
+            session.Command(sql, new
+            {
+                Now = now,
+                command.FinalAmount,
+                difference,
+                totals.Sales,
+                totals.Cash,
+                totals.Nequi,
+                totals.DaviPlata,
+                totals.BancolombiaQr,
+                totals.Transferencia,
+                totals.TarjetaCredito,
+                totals.TarjetaDebito,
+                totals.CashOut,
+                sessionId,
+                command.IdTienda
+            }, cancellationToken));
+
+        if (affected != 1)
+        {
+            throw new InvalidOperationException("No se pudo cerrar la sesión de caja.");
+        }
+    }
+}

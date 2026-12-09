@@ -1,0 +1,671 @@
+@page "/cotizaciones/nueva"
+@page "/cotizaciones/{Id:int}/editar"
+@using System.Globalization
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.CotizacionesRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject IQuotationQueries QuotationQueries
+@inject ICreateQuotationUseCase CreateQuotation
+@inject IUpdateQuotationUseCase UpdateQuotation
+@inject ISaleQueries SaleData
+@inject IProductQueries Products
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>@Title</PageTitle>
+
+<div class="d-flex align-center gap-2 mb-4">
+    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack"
+                   Color="Color.Default"
+                   OnClick="Cancel"
+                   title="Volver" />
+    <MudText Typo="Typo.h5">@Title</MudText>
+</div>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<MudGrid Class="mb-4">
+    <MudItem xs="12" sm="6" lg="4">
+        <MudAutocomplete T="ClientListItem"
+                         Value="selectedClient"
+                         ValueChanged="OnClientSelected"
+                         SearchFunc="SearchClientsAsync"
+                         ToStringFunc="@FormatClient"
+                         Label="Cliente"
+                         Placeholder="Documento o nombre..."
+                         Variant="Variant.Outlined"
+                         Margin="Margin.Dense"
+                         Clearable="true"
+                         ResetValueOnEmptyText="true"
+                         MinCharacters="0"
+                         MaxItems="50"
+                         DebounceInterval="200"
+                         ShowProgressIndicator="true" />
+    </MudItem>
+    <MudItem xs="12" sm="6" lg="4">
+        <MudSelect T="int?"
+                   @bind-Value="idVendedor"
+                   Label="Vendedor"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   Clearable="true">
+            @foreach (var seller in sellers)
+            {
+                <MudSelectItem T="int?" Value="@((int?)seller.IdVendedor)">@seller.Name</MudSelectItem>
+            }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" sm="6" lg="4">
+        <MudNumericField T="int"
+                         @bind-Value="diasVencimiento"
+                         Label="Días de validez"
+                         Min="1"
+                         Max="365"
+                         Variant="Variant.Outlined"
+                         Margin="Margin.Dense" />
+    </MudItem>
+</MudGrid>
+
+<MudText Typo="Typo.subtitle1" Class="mb-2">Agregar producto</MudText>
+<ProductBarcodeScanner OnScanned="OnBarcodeScannedAsync"
+                       Disabled="busy"
+                       Class="mb-4" />
+<MudAutocomplete T="ProductListItem"
+                 Value="selectedProduct"
+                 ValueChanged="OnProductSelected"
+                 SearchFunc="SearchProductsAsync"
+                 ToStringFunc="@FormatProduct"
+                 Label="Buscar producto"
+                 Placeholder="IdProducto, nombre, SKU o código de barras..."
+                 Variant="Variant.Outlined"
+                 Margin="Margin.Dense"
+                 Clearable="true"
+                 ResetValueOnEmptyText="true"
+                 MinCharacters="0"
+                 MaxItems="20"
+                 DebounceInterval="150"
+                 ShowProgressIndicator="true"
+                 Class="mb-4" />
+
+@if (lines.Count == 0)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+        Agregue al menos un producto a la cotización.
+    </MudAlert>
+}
+else
+{
+    <MudTable Items="lines"
+              T="EditorLine"
+              Dense="true"
+              Hover="true"
+              Bordered="true"
+              Class="mb-4">
+        <HeaderContent>
+            <MudTh>Producto</MudTh>
+            <MudTh Style="width:170px;">Presentación</MudTh>
+            <MudTh Style="width:140px;">Cantidad</MudTh>
+            <MudTh Style="width:170px;">Precio unitario</MudTh>
+            <MudTh Style="width:170px;">Descuento</MudTh>
+            <MudTh Style="text-align:right;">Impuesto</MudTh>
+            <MudTh Style="text-align:right;">Total</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate Context="line">
+            <MudTd DataLabel="Producto">
+                <MudText Typo="Typo.body2">@line.Product.Name</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Default">@line.Product.Sku</MudText>
+                @if (!string.IsNullOrWhiteSpace(line.PromotionName))
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Success">@line.PromotionName</MudText>
+                }
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Disponible: @FormatQuantity(line.AvailableInPresentation)
+                </MudText>
+            </MudTd>
+            <MudTd DataLabel="Presentación">
+                <MudSelect T="ProductPresentationDto"
+                           Value="line.SelectedPresentation"
+                           ValueChanged="@(value => OnPresentationChanged(line, value))"
+                           ToStringFunc="@(presentation => presentation.Nombre)"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Dense="true">
+                    @foreach (var presentation in line.Presentations)
+                    {
+                        <MudSelectItem T="ProductPresentationDto" Value="@presentation">@presentation.Nombre</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudTd>
+            <MudTd DataLabel="Cantidad">
+                <MudNumericField T="decimal"
+                                 @bind-Value="line.Quantity"
+                                 Min="@(line.AllowsDecimal ? 0.001m : 0.01m)"
+                                 Step="@(line.AllowsDecimal ? 0.001m : 1m)"
+                                 Format="0.####"
+                                 HideSpinButtons="true"
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense" />
+            </MudTd>
+            <MudTd DataLabel="Precio">
+                <MudNumericField T="decimal"
+                                 Value="line.UnitPrice"
+                                 ValueChanged="@(value => OnUnitPriceChanged(line, value))"
+                                 Min="0m"
+                                 Step="0.01m"
+                                 HideSpinButtons="true"
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense" />
+            </MudTd>
+            <MudTd DataLabel="Descuento">
+                <MudNumericField T="decimal"
+                                 @bind-Value="line.DiscountAmount"
+                                 Min="0m"
+                                 Step="0.01m"
+                                 HideSpinButtons="true"
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense" />
+            </MudTd>
+            <MudTd DataLabel="Impuesto" Style="text-align:right;">@Format(line.TaxAmount)</MudTd>
+            <MudTd DataLabel="Total" Style="text-align:right;">@Format(line.Total)</MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                               Color="Color.Default"
+                               Size="Size.Small"
+                               OnClick="@(() => lines.Remove(line))"
+                               title="Quitar producto" />
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+
+    <MudPaper Outlined="true" Class="pa-4 mb-4" Style="max-width: 420px; margin-left: auto;">
+        <div class="d-flex justify-space-between mb-1">
+            <MudText Typo="Typo.body2">Subtotal</MudText>
+            <MudText Typo="Typo.body2">@Format(Subtotal)</MudText>
+        </div>
+        <div class="d-flex justify-space-between mb-1">
+            <MudText Typo="Typo.body2">Descuento</MudText>
+            <MudText Typo="Typo.body2">@Format(DiscountAmount)</MudText>
+        </div>
+        <div class="d-flex justify-space-between mb-1">
+            <MudText Typo="Typo.body2">Impuesto</MudText>
+            <MudText Typo="Typo.body2">@Format(TaxAmount)</MudText>
+        </div>
+        <MudDivider Class="my-2" />
+        <div class="d-flex justify-space-between align-center">
+            <MudText Typo="Typo.h6"><strong>TOTAL</strong></MudText>
+            <MudText Typo="Typo.h6" Color="Color.Primary"><strong>@Format(Total)</strong></MudText>
+        </div>
+    </MudPaper>
+}
+
+<div class="d-flex justify-end gap-2">
+    <MudButton Variant="Variant.Outlined" OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
+    <AuthorizeView Policy="@SavePolicy" Context="saveQuotation">
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Default"
+                   StartIcon="@Icons.Material.Filled.Save"
+                   OnClick="SaveAsync"
+                   Disabled="busy || lines.Count == 0">
+            @(busy ? "Guardando..." : "Guardar cotización")
+        </MudButton>
+    </AuthorizeView>
+</div>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [Parameter]
+    public int? Id { get; set; }
+
+    private QuotationDetailDto? existing;
+    private ClientListItem? selectedClient;
+    private ProductListItem? selectedProduct;
+    private IReadOnlyList<SellerListItem> sellers = [];
+    private int? idVendedor;
+    private int diasVencimiento = 15;
+    private readonly List<EditorLine> lines = [];
+    private bool busy;
+    private string? error;
+
+    private string Title => Id is null ? "Nueva cotización" : "Editar cotización";
+    private string SavePolicy => Id is null
+        ? MenuPolicies.CotizacionesCreate
+        : MenuPolicies.CotizacionesUpdate;
+    private decimal Subtotal => decimal.Round(
+        lines.Sum(line => line.GrossSubtotal),
+        2,
+        MidpointRounding.AwayFromZero);
+    private decimal DiscountAmount => decimal.Round(
+        lines.Sum(line => line.Discount),
+        2,
+        MidpointRounding.AwayFromZero);
+    private decimal TaxAmount => decimal.Round(
+        lines.Sum(line => line.TaxAmount),
+        2,
+        MidpointRounding.AwayFromZero);
+    private decimal Total => decimal.Round(
+        Subtotal - DiscountAmount + TaxAmount,
+        2,
+        MidpointRounding.AwayFromZero);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        try
+        {
+            sellers = await SaleData.GetSellersAsync(CancellationToken.None);
+            idVendedor = sellers.FirstOrDefault()?.IdVendedor;
+
+            if (Id is int id)
+            {
+                existing = await QuotationQueries.GetByIdAsync(IdTienda, id, CancellationToken.None);
+                if (existing is null)
+                {
+                    error = "La cotización no existe o no está disponible.";
+                    return;
+                }
+
+                if (!string.Equals(existing.Estado, "PENDIENTE", StringComparison.OrdinalIgnoreCase))
+                {
+                    error = "Solo se pueden editar cotizaciones pendientes.";
+                    return;
+                }
+
+                selectedClient = existing.IdCliente is int idCliente
+                    ? new ClientListItem(idCliente, string.Empty, existing.ClientName)
+                    : null;
+                idVendedor = existing.IdVendedor ?? idVendedor;
+                diasVencimiento = existing.DiasVencimiento > 0 ? existing.DiasVencimiento : 15;
+
+                var productIds = existing.Lines
+                    .Select(line => line.IdProducto)
+                    .Distinct()
+                    .ToArray();
+                var products = await Products.GetByIdsAsync(productIds, CancellationToken.None);
+                var productsById = products.ToDictionary(product => product.Id);
+                foreach (var line in existing.Lines)
+                {
+                    if (!productsById.TryGetValue(line.IdProducto, out var product))
+                    {
+                        Snackbar.Add(
+                            $"El producto {line.IdProducto} ya no está disponible y se omitió.",
+                            Severity.Warning);
+                        continue;
+                    }
+
+                    var presentations = await Products.GetPresentationsAsync(
+                        product.Id,
+                        includeInactive: false,
+                        CancellationToken.None);
+                    if (presentations.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var selected = line.IdPresentacion is int presentationId
+                        ? presentations.FirstOrDefault(item => item.Id == presentationId)
+                            ?? SelectPrincipal(presentations)
+                        : SelectPrincipal(presentations);
+
+                    lines.Add(new EditorLine(product, presentations, selected)
+                    {
+                        Quantity = line.Quantity,
+                        UnitPrice = line.UnitPrice,
+                        DiscountInput = line.DiscountAmount,
+                        ScannedBarcode = line.Barcode,
+                        ApplyPromotion = false,
+                        PriceOverridden = true,
+                        IdPromocion = line.IdPromocion,
+                        PromotionName = line.NombrePromocion,
+                        PromotionType = line.TipoPromocion,
+                        PromotionValue = line.ValorPromocion,
+                        PromotionEndDate = line.FinPromocion
+                    });
+                }
+            }
+            else
+            {
+                selectedClient = await SaleData.GetDefaultClientAsync(CancellationToken.None);
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task<IEnumerable<ClientListItem>> SearchClientsAsync(
+        string value,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await SaleData.SearchClientsAsync(value, 50, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            return [];
+        }
+    }
+
+    private void OnClientSelected(ClientListItem? client) => selectedClient = client;
+
+    private static string FormatClient(ClientListItem? client)
+        => client is null
+            ? string.Empty
+            : string.IsNullOrWhiteSpace(client.Document)
+                ? client.Name
+                : $"{client.Document} - {client.Name}";
+
+    private async Task<IEnumerable<ProductListItem>> SearchProductsAsync(
+        string value,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Products.SearchAsync(value, 20, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            return [];
+        }
+    }
+
+    private async Task OnProductSelected(ProductListItem? product)
+    {
+        if (product is null)
+        {
+            return;
+        }
+
+        await AddProductAsync(product);
+        selectedProduct = null;
+    }
+
+    private async Task OnBarcodeScannedAsync(ProductBarcodeMatchDto match)
+    {
+        if (match.Presentation is null)
+        {
+            Snackbar.Add(
+                $"{match.Product.Name} no tiene presentaciones configuradas.",
+                Severity.Warning);
+            return;
+        }
+
+        await AddProductAsync(match.Product, match.Presentation.Id, match.Barcode);
+    }
+
+    private async Task AddProductAsync(
+        ProductListItem product,
+        int? idPresentacion = null,
+        string? scannedBarcode = null)
+    {
+        try
+        {
+            var presentations = await Products.GetPresentationsAsync(
+                product.Id,
+                includeInactive: false,
+                CancellationToken.None);
+            if (presentations.Count == 0)
+            {
+                Snackbar.Add("El producto no tiene presentaciones configuradas.", Severity.Warning);
+                return;
+            }
+
+            var selected = idPresentacion is int presentationId
+                ? presentations.FirstOrDefault(item => item.Id == presentationId)
+                    ?? SelectPrincipal(presentations)
+                : SelectPrincipal(presentations);
+
+            var existing = lines.FirstOrDefault(line =>
+                line.Product.Id == product.Id
+                && line.SelectedPresentation.Id == selected.Id);
+            if (existing is not null)
+            {
+                existing.Quantity += 1m;
+                existing.ScannedBarcode = scannedBarcode ?? selected.CodigoBarras;
+                existing.ApplyPromotion = true;
+                existing.IdPromocion = selected.IdPromotion;
+                existing.PromotionName = selected.PromotionName;
+                existing.PromotionType = selected.PromotionType;
+                existing.PromotionValue = selected.PromotionValue;
+                existing.PromotionEndDate = selected.PromotionEndDate is DateTime existingEnd
+                    ? DateOnly.FromDateTime(existingEnd)
+                    : null;
+                existing.UnitPrice = selected.ResolverPrecio(DateOnly.FromDateTime(DateTime.Today));
+                existing.PriceOverridden = false;
+                Snackbar.AddSuccess($"{product.Name} actualizado en la cotización.");
+                return;
+            }
+
+            lines.Add(new EditorLine(product, presentations, selected)
+            {
+                ScannedBarcode = scannedBarcode ?? selected.CodigoBarras,
+                ApplyPromotion = true,
+                IdPromocion = selected.IdPromotion,
+                PromotionName = selected.PromotionName,
+                PromotionType = selected.PromotionType,
+                PromotionValue = selected.PromotionValue,
+                PromotionEndDate = selected.PromotionEndDate is DateTime selectedEnd
+                    ? DateOnly.FromDateTime(selectedEnd)
+                    : null
+            });
+            Snackbar.AddSuccess($"{product.Name} agregado a la cotización.");
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private static string FormatProduct(ProductListItem? product)
+        => product is null
+            ? string.Empty
+            : $"{product.Id} - {product.Name}"
+              + (string.IsNullOrWhiteSpace(product.Barcode) ? string.Empty : $" [{product.Barcode}]")
+              + $" - Stock {FormatProductStock(product)}";
+
+    private static string FormatProductStock(ProductListItem product)
+    {
+        if (product.PrincipalFactor > 1m
+            && !string.IsNullOrWhiteSpace(product.PrincipalPresentationName))
+        {
+            return $"{product.StockPrincipalEquivalent:0.####} {product.PrincipalPresentationName} "
+                   + $"({product.Stock:0.####} base)";
+        }
+
+        return $"{product.Stock:0.####}";
+    }
+
+    private static string FormatQuantity(decimal value) => value.ToString("0.####", Culture);
+
+    private static ProductPresentationDto SelectPrincipal(
+        IReadOnlyList<ProductPresentationDto> presentations)
+        => presentations.FirstOrDefault(item => item.EsPrincipal)
+            ?? presentations.FirstOrDefault(item => item.EsBase)
+            ?? presentations[0];
+
+    private static void OnUnitPriceChanged(EditorLine line, decimal value)
+    {
+        line.UnitPrice = value;
+        line.PriceOverridden = true;
+        line.ApplyPromotion = false;
+    }
+
+    private void OnPresentationChanged(EditorLine line, ProductPresentationDto presentation)
+    {
+        line.SelectedPresentation = presentation;
+        line.ScannedBarcode = presentation.CodigoBarras;
+        line.ApplyPromotion = true;
+        line.PriceOverridden = false;
+        line.IdPromocion = presentation.IdPromotion;
+        line.PromotionName = presentation.PromotionName;
+        line.PromotionType = presentation.PromotionType;
+        line.PromotionValue = presentation.PromotionValue;
+        line.PromotionEndDate = presentation.PromotionEndDate is DateTime endDate
+            ? DateOnly.FromDateTime(endDate)
+            : null;
+        line.UnitPrice = presentation.ResolverPrecio(DateOnly.FromDateTime(DateTime.Today));
+        if (line.Quantity < (line.AllowsDecimal ? 0.001m : 1m))
+        {
+            line.Quantity = line.AllowsDecimal ? 0.001m : 1m;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        if (lines.Count == 0)
+        {
+            error = "Agregue al menos un producto.";
+            return;
+        }
+
+        if (diasVencimiento is < 1 or > 365)
+        {
+            error = "Los días de validez deben estar entre 1 y 365.";
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var inputs = lines.Select(line => new QuotationLineInput(
+                line.Product.Id,
+                line.Quantity,
+                line.UnitPrice,
+                line.Discount,
+                line.SelectedPresentation.Id,
+                line.ResolvedBarcode,
+                line.ApplyPromotion,
+                line.IdPromocion,
+                line.PromotionName,
+                line.PromotionType,
+                line.PromotionValue,
+                line.PromotionEndDate)).ToList();
+
+            if (Id is int id)
+            {
+                var result = await UpdateQuotation.ExecuteAsync(
+                    new UpdateQuotationCommand(
+                        IdTienda,
+                        id,
+                        selectedClient?.IdCliente,
+                        idVendedor,
+                        diasVencimiento,
+                        inputs),
+                    CancellationToken.None);
+                Snackbar.AddSuccess($"Cotización {result.Number} actualizada.");
+            }
+            else
+            {
+                var result = await CreateQuotation.ExecuteAsync(
+                    new CreateQuotationCommand(
+                        IdTienda,
+                        selectedClient?.IdCliente,
+                        idVendedor,
+                        diasVencimiento,
+                        inputs),
+                    CancellationToken.None);
+                Snackbar.AddSuccess($"Cotización {result.Number} creada.");
+            }
+
+            Navigation.NavigateTo("/cotizaciones");
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => Navigation.NavigateTo("/cotizaciones");
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private sealed class EditorLine(
+        ProductListItem product,
+        IReadOnlyList<ProductPresentationDto> presentations,
+        ProductPresentationDto selectedPresentation)
+    {
+        public ProductListItem Product { get; } = product;
+        public string? ScannedBarcode { get; set; }
+        public int? IdPromocion { get; set; }
+        public string? PromotionName { get; set; }
+        public string? PromotionType { get; set; }
+        public decimal? PromotionValue { get; set; }
+        public DateOnly? PromotionEndDate { get; set; }
+        public bool ApplyPromotion { get; set; } = true;
+        public bool PriceOverridden { get; set; }
+        public string? ResolvedBarcode => ScannedBarcode
+            ?? SelectedPresentation.CodigoBarras
+            ?? Product.Barcode;
+        public IReadOnlyList<ProductPresentationDto> Presentations { get; } = presentations;
+        public ProductPresentationDto SelectedPresentation { get; set; } = selectedPresentation;
+        public bool AllowsDecimal => SelectedPresentation.PermiteCantidadDecimal
+            || string.Equals(Product.SaleType, "PESO", StringComparison.Ordinal);
+        public decimal FactorBase => SelectedPresentation.FactorBase;
+        public decimal AvailableInPresentation => FactorBase > 0m
+            ? decimal.Round(Product.Stock / FactorBase, 4, MidpointRounding.AwayFromZero)
+            : Product.Stock;
+        public decimal Quantity { get; set; } = 1;
+        public decimal UnitPrice { get; set; } = selectedPresentation.ResolverPrecio(
+            DateOnly.FromDateTime(DateTime.Today));
+        public decimal DiscountInput { get; set; }
+
+        public decimal GrossSubtotal => decimal.Round(
+            Quantity * UnitPrice,
+            2,
+            MidpointRounding.AwayFromZero);
+
+        public decimal Discount
+        {
+            get
+            {
+                var gross = GrossSubtotal;
+                return decimal.Clamp(
+                    decimal.Round(DiscountInput, 2, MidpointRounding.AwayFromZero),
+                    0m,
+                    gross);
+            }
+        }
+
+        public decimal TaxableAmount => decimal.Round(
+            GrossSubtotal - Discount,
+            2,
+            MidpointRounding.AwayFromZero);
+
+        public decimal TaxAmount => decimal.Round(
+            TaxableAmount * Product.TaxRate / 100m,
+            2,
+            MidpointRounding.AwayFromZero);
+
+        public decimal Total => decimal.Round(
+            TaxableAmount + TaxAmount,
+            2,
+            MidpointRounding.AwayFromZero);
+
+        // Alias para enlazar el campo de descuento en la tabla.
+        public decimal DiscountAmount
+        {
+            get => DiscountInput;
+            set => DiscountInput = value;
+        }
+    }
+}

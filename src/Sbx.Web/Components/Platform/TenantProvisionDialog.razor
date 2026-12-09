@@ -1,0 +1,252 @@
+@using Sbx.Application.Platform
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Registrar empresa / tenant</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        <MudText Typo="Typo.subtitle2" Class="mb-2">Empresa</MudText>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string"
+                              Value="nombre"
+                              ValueChanged="OnNombreChanged"
+                              Immediate="true"
+                              Label="Nombre del tenant"
+                              MaxLength="100"
+                              Required="true"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="correo" Label="Correo de contacto" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="telefono" Label="Teléfono" MaxLength="20" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="plan" Label="Plan" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField T="string" @bind-Value="notas" Label="Notas" MaxLength="500" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+        </MudGrid>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">Primera tienda</MudText>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="storeName" Label="Nombre / razón social" MaxLength="100" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="storeDocument" Label="Documento / NIT" MaxLength="11" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="storePhone" Label="Teléfono tienda" MaxLength="10" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="storeEmail" Label="Correo tienda" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField T="string" @bind-Value="storeAddress" Label="Dirección" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+        </MudGrid>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">Administrador inicial</MudText>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="adminFirstName" Label="Nombre" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="adminLastName" Label="Apellido" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string"
+                              Value="adminUserName"
+                              ValueChanged="OnUserNameChanged"
+                              Immediate="true"
+                              Label="Usuario"
+                              MaxLength="50"
+                              Required="true"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Adornment="Adornment.End"
+                              AdornmentIcon="@Icons.Material.Filled.Autorenew"
+                              OnAdornmentClick="RegenerateUserName"
+                              Error="@(userNameError is not null)"
+                              ErrorText="@userNameError"
+                              HelperText="Se sugiere un usuario único; puede editarlo." />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string"
+                              Value="adminEmail"
+                              ValueChanged="OnEmailChanged"
+                              Immediate="true"
+                              Label="Correo"
+                              MaxLength="50"
+                              Required="true"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Error="@(emailError is not null)"
+                              ErrorText="@emailError" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="adminPassword" Label="Contraseña" InputType="InputType.Password" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="SubmitAsync" Disabled="busy">
+            @(busy ? "Registrando..." : "Registrar")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Inject]
+    private ICreateTenantAdminUseCase CreateTenant { get; set; } = default!;
+
+    private string nombre = string.Empty;
+    private string? correo;
+    private string? telefono;
+    private string? plan;
+    private string? notas;
+    private string storeName = string.Empty;
+    private string? storeDocument;
+    private string? storePhone;
+    private string? storeEmail;
+    private string? storeAddress;
+    private string adminUserName = string.Empty;
+    private string adminEmail = string.Empty;
+    private string adminFirstName = string.Empty;
+    private string adminLastName = string.Empty;
+    private string adminPassword = string.Empty;
+    private string? error;
+    private string? userNameError;
+    private string? emailError;
+    private bool busy;
+    private bool userNameLocked;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void OnNombreChanged(string value)
+    {
+        nombre = value;
+        if (!userNameLocked)
+        {
+            adminUserName = string.IsNullOrWhiteSpace(value)
+                ? string.Empty
+                : UserNameSuggester.Suggest(value);
+        }
+    }
+
+    private void OnUserNameChanged(string value)
+    {
+        adminUserName = value;
+        userNameLocked = true;
+        userNameError = null;
+    }
+
+    private void OnEmailChanged(string value)
+    {
+        adminEmail = value;
+        emailError = null;
+    }
+
+    private void RegenerateUserName(Microsoft.AspNetCore.Components.Web.MouseEventArgs _)
+    {
+        var source = !string.IsNullOrWhiteSpace(nombre)
+            ? nombre
+            : !string.IsNullOrWhiteSpace(storeName)
+                ? storeName
+                : $"{adminFirstName} {adminLastName}";
+
+        adminUserName = UserNameSuggester.Suggest(source);
+        userNameLocked = true;
+        userNameError = null;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        error = null;
+        userNameError = null;
+        emailError = null;
+
+        if (string.IsNullOrWhiteSpace(nombre)
+            || string.IsNullOrWhiteSpace(storeName)
+            || string.IsNullOrWhiteSpace(adminUserName)
+            || string.IsNullOrWhiteSpace(adminEmail)
+            || string.IsNullOrWhiteSpace(adminPassword))
+        {
+            error = "Complete los campos obligatorios.";
+            return;
+        }
+
+        if (adminPassword.Length < 6)
+        {
+            error = "La contraseña debe tener al menos 6 caracteres.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var tenantId = await CreateTenant.ExecuteAsync(
+                new TenantProvisionRequest(
+                    nombre.Trim(),
+                    correo,
+                    telefono,
+                    plan,
+                    notas,
+                    storeName.Trim(),
+                    storeDocument,
+                    storePhone,
+                    storeEmail,
+                    storeAddress,
+                    adminUserName.Trim(),
+                    adminEmail.Trim(),
+                    adminFirstName,
+                    adminLastName,
+                    adminPassword),
+                CancellationToken.None);
+
+            MudDialog.Close(DialogResult.Ok(tenantId));
+        }
+        catch (TenantAdminConflictException exception)
+        {
+            if (exception.Field == TenantAdminConflictField.UserName)
+            {
+                userNameError = exception.Message;
+            }
+            else if (exception.Field == TenantAdminConflictField.Email)
+            {
+                emailError = exception.Message;
+            }
+            else
+            {
+                error = exception.Message;
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

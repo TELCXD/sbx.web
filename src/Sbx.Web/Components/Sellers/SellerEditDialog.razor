@@ -1,0 +1,250 @@
+@using System.ComponentModel.DataAnnotations
+@inject ISellerQueries SellerQueries
+@inject ICreateSellerUseCase CreateSeller
+@inject IUpdateSellerUseCase UpdateSeller
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(SellerId is null ? "Nuevo vendedor" : "Editar vendedor")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        @if (options is null)
+        {
+            <MudText>Cargando catálogos...</MudText>
+        }
+        else
+        {
+            <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
+                <MudGrid>
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="int?"
+                                   For="() => model.IdIdentificationType"
+                                   @bind-Value="model.IdIdentificationType"
+                                   Label="Tipo de identificación"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Required="true"
+                                   RequiredError="Seleccione el tipo de identificación.">
+                            @foreach (var option in options.IdentificationTypes)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string"
+                                      For="() => model.NumeroDocumento"
+                                      @bind-Value="model.NumeroDocumento"
+                                      Label="Número de documento"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Required="true" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string"
+                                      For="() => model.Nombre"
+                                      @bind-Value="model.Nombre"
+                                      Label="Nombre"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Required="true" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string"
+                                      For="() => model.Apellido"
+                                      @bind-Value="model.Apellido"
+                                      Label="Apellido"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string"
+                                      For="() => model.Telefono"
+                                      @bind-Value="model.Telefono"
+                                      Label="Teléfono"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string"
+                                      For="() => model.Email"
+                                      @bind-Value="model.Email"
+                                      Label="Email"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField T="string"
+                                      For="() => model.Direccion"
+                                      @bind-Value="model.Direccion"
+                                      Label="Dirección"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudSwitch T="bool"
+                                   @bind-Value="model.Estado"
+                                   Label="Activo"
+                                   Color="Color.Success" />
+                    </MudItem>
+                </MudGrid>
+            </MudForm>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
+        <AuthorizeView Policy="@SavePolicy" Context="saveSeller">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Default"
+                       OnClick="SaveAsync"
+                       Disabled="busy || options is null">
+                @(busy ? "Guardando..." : "Guardar")
+            </MudButton>
+        </AuthorizeView>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int? SellerId { get; set; }
+
+    private MudForm? form;
+    private bool isValid;
+    private bool busy;
+    private string? error;
+    private SellerFormOptions? options;
+    private SellerModel model = new();
+
+    private string SavePolicy => SellerId is null
+        ? MenuPolicies.VendedoresCreate
+        : MenuPolicies.VendedoresUpdate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            options = await SellerQueries.GetFormOptionsAsync(CancellationToken.None);
+
+            if (SellerId is int id)
+            {
+                var existing = await SellerQueries.GetByIdAsync(id, CancellationToken.None);
+                if (existing is null)
+                {
+                    error = "El vendedor no existe.";
+                    return;
+                }
+
+                model = new SellerModel
+                {
+                    IdIdentificationType = existing.IdIdentificationType,
+                    NumeroDocumento = existing.Document,
+                    Nombre = existing.Name,
+                    Apellido = existing.Surname,
+                    Direccion = existing.Address,
+                    Telefono = existing.Phone,
+                    Email = existing.Email,
+                    Estado = existing.Active
+                };
+            }
+            else
+            {
+                model = new SellerModel
+                {
+                    IdIdentificationType = options.IdentificationTypes.FirstOrDefault()?.Id,
+                    Estado = true
+                };
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null || busy || options is null)
+        {
+            return;
+        }
+
+        await form.ValidateAsync();
+        if (!isValid)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var request = new SellerWriteRequest(
+                model.IdIdentificationType,
+                model.NumeroDocumento,
+                model.Nombre,
+                model.Apellido,
+                model.Direccion,
+                model.Telefono,
+                model.Email,
+                model.Estado);
+
+            if (SellerId is int id)
+            {
+                await UpdateSeller.ExecuteAsync(id, request, CancellationToken.None);
+            }
+            else
+            {
+                await CreateSeller.ExecuteAsync(request, CancellationToken.None);
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private sealed class SellerModel
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "El tipo de identificación es inválido.")]
+        public int? IdIdentificationType { get; set; }
+
+        [Required(ErrorMessage = "El número de documento es obligatorio.")]
+        [StringLength(20, ErrorMessage = "El documento no puede superar 20 caracteres.")]
+        public string NumeroDocumento { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "El nombre es obligatorio.")]
+        [StringLength(100, ErrorMessage = "El nombre no puede superar 100 caracteres.")]
+        public string Nombre { get; set; } = string.Empty;
+
+        [StringLength(100, ErrorMessage = "El apellido no puede superar 100 caracteres.")]
+        public string? Apellido { get; set; }
+
+        [StringLength(150, ErrorMessage = "La dirección no puede superar 150 caracteres.")]
+        public string? Direccion { get; set; }
+
+        [StringLength(20, ErrorMessage = "El teléfono no puede superar 20 caracteres.")]
+        public string? Telefono { get; set; }
+
+        [StringLength(100, ErrorMessage = "El correo no puede superar 100 caracteres.")]
+        [EmailAddress(ErrorMessage = "El correo electrónico no es válido.")]
+        public string? Email { get; set; }
+
+        public bool Estado { get; set; } = true;
+    }
+}

@@ -1,0 +1,496 @@
+@page "/caja"
+@using Sbx.Application.Receipts
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.CajaRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject ICashSessionService CashSession
+@inject ICashRepository CashRepository
+@inject ICashPaymentService CashPaymentService
+@inject ICashClosureReceiptService CashClosureReceipt
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject CajaSelection CajaSelection
+@inject PrintStatusWaiter PrintStatusWaiter
+
+<PageTitle>Caja</PageTitle>
+
+@* <MudText Typo="Typo.h3" Class="mb-6">Sesión de caja</MudText> *@
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+@if (session is null)
+{
+    <AuthorizeView Policy="@MenuPolicies.CajaCreate">
+        <MudCard Style="max-width: 480px;">
+            <MudCardContent>
+                <MudText Typo="Typo.h5" Class="mb-4">Abrir caja</MudText>
+                <MudNumericField T="decimal"
+                                 @bind-Value="initialAmount"
+                                 Label="Monto inicial"
+                                 Min="0m"
+                                 Step="0.01m"
+                                 Variant="Variant.Outlined" />
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Default"
+                           Class="mt-4"
+                           OnClick="OpenAsync"
+                           StartIcon="@Icons.Material.Filled.LockOpen">
+                    Abrir
+                </MudButton>
+            </MudCardContent>
+        </MudCard>
+    </AuthorizeView>
+}
+else
+{
+    <MudGrid>
+        <MudItem xs="12" md="6">
+            <MudCard Class="mb-4">
+                <MudCardContent>
+                    <MudText Typo="Typo.h5" Class="mb-4">Caja abierta</MudText>
+                    <MudSimpleTable Dense="true">
+                        <tbody>
+                            <tr>
+                                <th>Sesión</th>
+                                <td>@session.Id</td>
+                            </tr>
+                            <tr>
+                                <th>Apertura</th>
+                                <td>@session.OpenedAt.ToString("g", Culture)</td>
+                            </tr>
+                            <tr>
+                                <th>Monto inicial</th>
+                                <td>@Format(session.DeclaredOpeningAmount)</td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudCardContent>
+            </MudCard>
+
+            <AuthorizeView Policy="@MenuPolicies.CajaCreate">
+                <MudCard>
+                    <MudCardContent>
+                        <MudText Typo="Typo.h5" Class="mb-4">Cerrar caja</MudText>
+                        <MudNumericField T="decimal"
+                                         @bind-Value="finalAmount"
+                                         Label="Monto final declarado"
+                                         Min="0m"
+                                         Step="0.01m"
+                                         Variant="Variant.Outlined" />
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Default"
+                                   Class="mt-4"
+                                   OnClick="CloseAsync"
+                                   StartIcon="@Icons.Material.Filled.Lock">
+                            Cerrar
+                        </MudButton>
+                    </MudCardContent>
+                </MudCard>
+            </AuthorizeView>
+        </MudItem>
+
+        @if (totals is not null)
+        {
+            <MudItem xs="12" md="6">
+                <MudCard>
+                    <MudCardContent>
+                        <MudText Typo="Typo.h5" Class="mb-4">Totales</MudText>
+                        <MudSimpleTable Dense="true" Hover="true" Striped="true">
+                            <thead>
+                                <tr>
+                                    <th>Método</th>
+                                    <th style="text-align: right;">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><th>Ventas</th><td style="text-align: right;">@Format(totals.Sales)</td></tr>
+                                <tr><th>Efectivo</th><td style="text-align: right;">@Format(totals.Cash)</td></tr>
+                                <tr><th>Nequi</th><td style="text-align: right;">@Format(totals.Nequi)</td></tr>
+                                <tr><th>DaviPlata</th><td style="text-align: right;">@Format(totals.DaviPlata)</td></tr>
+                                <tr><th>Bancolombia QR</th><td style="text-align: right;">@Format(totals.BancolombiaQr)</td></tr>
+                                <tr><th>Transferencia</th><td style="text-align: right;">@Format(totals.Transferencia)</td></tr>
+                                <tr><th>Tarjeta crédito</th><td style="text-align: right;">@Format(totals.TarjetaCredito)</td></tr>
+                                <tr><th>Tarjeta débito</th><td style="text-align: right;">@Format(totals.TarjetaDebito)</td></tr>
+                                <tr><th>Salidas de efectivo</th><td style="text-align: right;">@Format(totals.CashOut)</td></tr>
+                                <tr><th>Efectivo esperado</th><td style="text-align: right;">@Format(ExpectedCash)</td></tr>
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+        }
+
+        <MudItem xs="12">
+            <MudCard>
+                <MudCardContent>
+                    <div class="d-flex flex-wrap justify-space-between align-center mb-4 gap-2">
+                        <MudText Typo="Typo.h5">Salidas de efectivo</MudText>
+                        <AuthorizeView Policy="@MenuPolicies.CajaCreate">
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.Payments"
+                                       OnClick="OpenPaymentDialogAsync">
+                                Registrar pago
+                            </MudButton>
+                        </AuthorizeView>
+                    </div>
+
+                    <MudTable Items="payments ?? Array.Empty<CashPaymentDto>()"
+                              T="CashPaymentDto"
+                              Dense="true"
+                              Hover="true"
+                              Striped="true"
+                              Bordered="true"
+                              RowsPerPage="10">
+                        <HeaderContent>
+                            <MudTh>Fecha</MudTh>
+                            <MudTh>Proveedor</MudTh>
+                            <MudTh>Categoría</MudTh>
+                            <MudTh>Descripción</MudTh>
+                            <MudTh>Referencia</MudTh>
+                            <MudTh Style="text-align: right;">Valor</MudTh>
+                            <MudTh>Usuario</MudTh>
+                            <MudTh>Estado</MudTh>
+                            <MudTh>Acciones</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="row">
+                            <MudTd DataLabel="Fecha">@row.CreatedAt.ToString("g", Culture)</MudTd>
+                            <MudTd DataLabel="Proveedor">@(row.SupplierName ?? "-")</MudTd>
+                            <MudTd DataLabel="Categoría">@CashPaymentCategories.GetLabel(row.Category)</MudTd>
+                            <MudTd DataLabel="Descripción">@row.Description</MudTd>
+                            <MudTd DataLabel="Referencia">@(row.Reference ?? "-")</MudTd>
+                            <MudTd DataLabel="Valor" Style="text-align: right;">@Format(row.Amount)</MudTd>
+                            <MudTd DataLabel="Usuario">@row.UserName</MudTd>
+                            <MudTd DataLabel="Estado">
+                                <MudChip T="string"
+                                         Size="Size.Small"
+                                         Color="@(row.State == "ANULADO" ? Color.Error : Color.Success)"
+                                         Variant="Variant.Text">
+                                    @row.State
+                                </MudChip>
+                            </MudTd>
+                            <MudTd DataLabel="Acciones">
+                                @if (row.State == "REGISTRADO" && row.SessionState == "ABIERTA")
+                                {
+                                    <AuthorizeView Policy="@MenuPolicies.CajaCreate">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Undo"
+                                                       Color="Color.Default"
+                                                       Size="Size.Small"
+                                                       OnClick="@(() => VoidPaymentAsync(row))"
+                                                       title="Anular pago" />
+                                    </AuthorizeView>
+                                }
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent>
+                            <MudText Class="pa-4">No hay salidas de efectivo registradas en esta sesión.</MudText>
+                        </NoRecordsContent>
+                        <PagerContent>
+                            <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+                        </PagerContent>
+                    </MudTable>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+}
+
+<MudText Typo="Typo.h5" Class="mt-6 mb-4">Aperturas y cierres</MudText>
+
+<MudTable Items="history ?? Array.Empty<CashSessionListItem>()"
+          T="CashSessionListItem"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="historyLoading"
+          RowsPerPage="10"
+          Height="300px">
+    <HeaderContent>
+        <MudTh><MudTableSortLabel T="CashSessionListItem" SortBy="x => x.Id" InitialDirection="SortDirection.Descending">Sesión</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CashSessionListItem" SortBy="x => x.OpenedAt">Apertura</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CashSessionListItem" SortBy="x => x.ClosedAt">Cierre</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CashSessionListItem" SortBy="x => x.UserName">Usuario</MudTableSortLabel></MudTh>
+        <MudTh Style="text-align: right;"><MudTableSortLabel T="CashSessionListItem" SortBy="x => x.DeclaredOpeningAmount">Inicial</MudTableSortLabel></MudTh>
+        <MudTh Style="text-align: right;"><MudTableSortLabel T="CashSessionListItem" SortBy="x => x.DeclaredClosingAmount">Final</MudTableSortLabel></MudTh>
+        <MudTh Style="text-align: right;"><MudTableSortLabel T="CashSessionListItem" SortBy="x => x.Sales">Ventas</MudTableSortLabel></MudTh>
+        <MudTh Style="text-align: right;"><MudTableSortLabel T="CashSessionListItem" SortBy="x => x.CashOut">Salidas</MudTableSortLabel></MudTh>
+        <MudTh Style="text-align: right;"><MudTableSortLabel T="CashSessionListItem" SortBy="x => x.Difference">Diferencia</MudTableSortLabel></MudTh>
+        <MudTh>Estado</MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Sesión">@row.Id</MudTd>
+        <MudTd DataLabel="Apertura">@row.OpenedAt.ToString("g", Culture)</MudTd>
+        <MudTd DataLabel="Cierre">@(row.ClosedAt?.ToString("g", Culture) ?? "-")</MudTd>
+        <MudTd DataLabel="Usuario">@row.UserName</MudTd>
+        <MudTd DataLabel="Inicial" Style="text-align: right;">@Format(row.DeclaredOpeningAmount)</MudTd>
+        <MudTd DataLabel="Final" Style="text-align: right;">@Format(row.DeclaredClosingAmount)</MudTd>
+        <MudTd DataLabel="Ventas" Style="text-align: right;">@Format(row.Sales)</MudTd>
+        <MudTd DataLabel="Salidas" Style="text-align: right;">@Format(row.CashOut)</MudTd>
+        <MudTd DataLabel="Diferencia" Style="text-align: right;">@Format(row.Difference)</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string"
+                     Size="Size.Small"
+                     Color="@(row.State == "ABIERTA" ? Color.Success : Color.Default)"
+                     Variant="Variant.Text">
+                @row.State
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Acciones">
+            <div class="d-flex align-center gap-2">
+                <MudButton Size="Size.Small"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.Visibility"
+                           OnClick="@(() => OpenDetailAsync(row))">
+                    Ver detalle
+                </MudButton>
+                @if (row.State == "CERRADA")
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Print"
+                                   Color="Color.Default"
+                                   Size="Size.Small"
+                                   OnClick="@(() => ReprintClosureAsync(row))"
+                                   title="Reimprimir cierre" />
+                }
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No se encontraron sesiones de caja.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private CashSessionDto? session;
+    private CashTotals? totals;
+    private IReadOnlyList<CashPaymentDto>? payments;
+    private IReadOnlyList<CashSessionListItem>? history;
+    private string? error;
+    private decimal initialAmount;
+    private decimal finalAmount;
+    private bool historyLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        error = null;
+        historyLoading = true;
+        try
+        {
+            session = await CashSession.GetOpenAsync(IdTienda, CancellationToken.None);
+            totals = session is null
+                ? null
+                : await CashRepository.GetTotalsAsync(IdTienda, session.Id, CancellationToken.None);
+            payments = session is null
+                ? Array.Empty<CashPaymentDto>()
+                : await CashPaymentService.ListBySessionAsync(IdTienda, session.Id, CancellationToken.None);
+            history = await CashSession.ListAsync(IdTienda, 100, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            payments ??= Array.Empty<CashPaymentDto>();
+            history ??= Array.Empty<CashSessionListItem>();
+        }
+        finally
+        {
+            historyLoading = false;
+        }
+    }
+
+    private async Task OpenAsync()
+    {
+        error = null;
+        try
+        {
+            session = await CashSession.OpenAsync(
+                new OpenCashCommand(IdTienda, IdUser, initialAmount),
+                CancellationToken.None);
+            await LoadAsync();
+            Snackbar.AddSuccess("Caja abierta correctamente.");
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        error = null;
+        try
+        {
+            var closed = await CashSession.CloseAsync(
+                new CloseCashCommand(IdTienda, IdUser, finalAmount),
+                CancellationToken.None);
+            await LoadAsync();
+            Snackbar.AddSuccess("Caja cerrada correctamente.");
+            await PrintClosureAsync(closed.Id);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task ReprintClosureAsync(CashSessionListItem row)
+    {
+        await PrintClosureAsync(row.Id);
+    }
+
+    private async Task PrintClosureAsync(int sessionId)
+    {
+        try
+        {
+            var result = await CashClosureReceipt.GenerateAndPrintAsync(
+                sessionId,
+                CajaSelection.Code,
+                CancellationToken.None);
+            if (result.Queued && result.PrintJobId is long jobId)
+            {
+                var status = await PrintStatusWaiter.WaitAsync(jobId);
+                PrintFeedback.Show(Snackbar, status, "Ticket de cierre impreso.");
+            }
+            else if (result.Printed)
+            {
+                Snackbar.AddSuccess("Ticket de cierre enviado a la impresora.");
+            }
+            else
+            {
+                Snackbar.Add(
+                    $"No se pudo imprimir el ticket de cierre: {result.PrintError ?? result.TxtError ?? "revise la impresora."}",
+                    Severity.Warning);
+            }
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(
+                $"No se pudo imprimir el ticket de cierre: {exception.Message}",
+                Severity.Warning);
+        }
+    }
+
+    private async Task OpenDetailAsync(CashSessionListItem row)
+    {
+        try
+        {
+            var detail = await CashSession.GetByIdAsync(IdTienda, row.Id, CancellationToken.None);
+            if (detail is null)
+            {
+                Snackbar.Add("La sesión de caja ya no está disponible.", Severity.Warning);
+                return;
+            }
+
+            var parameters = new DialogParameters
+            {
+                ["Session"] = detail,
+                ["Payments"] = await CashPaymentService.ListBySessionAsync(
+                    IdTienda,
+                    detail.Id,
+                    CancellationToken.None)
+            };
+            var options = new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true
+            };
+
+            var dialog = await DialogService.ShowAsync<CashSessionDetailDialog>("Detalle de caja", parameters, options);
+            await dialog.Result;
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private static string Format(decimal? value) => value.HasValue ? value.Value.ToString("N2", Culture) : "-";
+
+    private decimal ExpectedCash
+        => session is null || totals is null
+            ? 0m
+            : session.DeclaredOpeningAmount + totals.Cash - totals.CashOut;
+
+    private async Task OpenPaymentDialogAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["IdTienda"] = IdTienda
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<CashPaymentDialog>(
+            "Registrar pago en efectivo",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task VoidPaymentAsync(CashPaymentDto payment)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Payment"] = payment
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<CashPaymentVoidDialog>(
+            "Anular pago",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false })
+        {
+            return;
+        }
+
+        try
+        {
+            var reason = result.Data as string;
+            await CashPaymentService.VoidAsync(
+                new VoidCashPaymentCommand(IdTienda, payment.Id, reason),
+                CancellationToken.None);
+            Snackbar.AddSuccess("Pago anulado correctamente.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+}

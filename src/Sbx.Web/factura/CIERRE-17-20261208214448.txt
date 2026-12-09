@@ -1,0 +1,37 @@
+                      sbx                       
+                   1113528027                   
+            calle 14c #20b oeste 166            
+                Tel: 3137450103                 
+================================================
+CIERRE DE CAJA                               #17
+Fecha                           08/12/2026 21:44
+Usuario                            juanito perez
+Apertura                        01/12/2026 21:42
+Cierre                          08/12/2026 21:44
+------------------------------------------------
+Monto inicial                               0.00
+Monto final                                 0.00
+------------------------------------------------
+TOTALES
+Ventas                                      0.00
+Efectivo                                    0.00
+Nequi                                       0.00
+DaviPlata                                   0.00
+Bancolombia QR                              0.00
+Transferencia                               0.00
+Tarjeta crédito                             0.00
+Tarjeta débito                              0.00
+Salidas efectivo                            0.00
+------------------------------------------------
+Efectivo esperado                           0.00
+Diferencia                                  0.00
+================================================
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,166 @@
+@using Sbx.Application.Platform
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Editar empresa / tenant</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        @if (loading)
+        {
+            <MudText>Cargando empresa...</MudText>
+        }
+        else if (details is not null)
+        {
+            <MudGrid Spacing="2">
+                <MudItem xs="12">
+                    <MudTextField T="string"
+                                  @bind-Value="nombre"
+                                  Label="Nombre del tenant"
+                                  MaxLength="100"
+                                  Required="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string"
+                                  @bind-Value="correo"
+                                  Label="Correo de contacto"
+                                  MaxLength="100"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string"
+                                  @bind-Value="telefono"
+                                  Label="Teléfono"
+                                  MaxLength="20"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string"
+                                  @bind-Value="plan"
+                                  Label="Plan"
+                                  MaxLength="50"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField T="string"
+                                  @bind-Value="notas"
+                                  Label="Notas"
+                                  MaxLength="500"
+                                  Lines="2"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+            </MudGrid>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Default"
+                   OnClick="SubmitAsync"
+                   Disabled="@(busy || loading || details is null)">
+            @(busy ? "Guardando..." : "Guardar")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int TenantId { get; set; }
+
+    [Inject]
+    private ITenantAdminQueries TenantQueries { get; set; } = default!;
+
+    [Inject]
+    private IUpdateTenantAdminUseCase UpdateTenant { get; set; } = default!;
+
+    private TenantAdminDetailsDto? details;
+    private string nombre = string.Empty;
+    private string? correo;
+    private string? telefono;
+    private string? plan;
+    private string? notas;
+    private string? error;
+    private bool loading = true;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            details = await TenantQueries.GetByIdAsync(TenantId, CancellationToken.None);
+            if (details is null)
+            {
+                error = "La empresa no existe.";
+                return;
+            }
+
+            nombre = details.Nombre;
+            correo = details.CorreoContacto;
+            telefono = details.Telefono;
+            plan = details.Plan;
+            notas = details.Notas;
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SubmitAsync()
+    {
+        if (busy || details is null)
+        {
+            return;
+        }
+
+        error = null;
+        if (string.IsNullOrWhiteSpace(nombre))
+        {
+            error = "El nombre del tenant es obligatorio.";
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await UpdateTenant.ExecuteAsync(
+                TenantId,
+                new TenantUpdateRequest(
+                    nombre.Trim(),
+                    correo,
+                    telefono,
+                    plan,
+                    notas),
+                CancellationToken.None);
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

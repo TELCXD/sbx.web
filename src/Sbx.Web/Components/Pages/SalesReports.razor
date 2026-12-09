@@ -1,0 +1,770 @@
+@page "/reportes/ventas"
+@using Sbx.Application.Reports
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.ReportesRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject ISalesReportQueries SalesReportQueries
+@inject ISalesReportExcelExporter ExcelExporter
+@inject ISalesReportPdfExporter PdfExporter
+@inject ISaleQueries SaleQueries
+@inject IProductQueries ProductQueries
+@inject ITiendaQueries TiendaQueries
+@inject IClock Clock
+@inject ISnackbar Snackbar
+@inject IJSRuntime JsRuntime
+
+<PageTitle>Reportes de ventas</PageTitle>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="4" lg="3">
+            <MudDateRangePicker DateRange="dateRange"
+                                DateRangeChanged="OnDateRangeChanged"
+                                Label="Rango de fechas"
+                                Variant="Variant.Outlined"
+                                Margin="Margin.Dense"
+                                DateFormat="dd/MM/yyyy"
+                                MaxDate="maxDate"
+                                Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" md="4" lg="3">
+            <MudSelect T="int?"
+                       @bind-Value="sellerId"
+                       Label="Vendedor"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="true"
+                       FullWidth="true">
+                @foreach (var seller in sellers)
+                {
+                    <MudSelectItem T="int?" Value="@((int?)seller.IdVendedor)">@seller.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        @if (CurrentUser.IsAdmin)
+        {
+            <MudItem xs="12" md="4" lg="3">
+                <MudSelect T="int?"
+                           @bind-Value="userId"
+                           Label="Usuario"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Clearable="true"
+                           FullWidth="true">
+                    @foreach (var user in users)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)user.Id)">@user.UserName</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+        }
+        <MudItem xs="12" md="4" lg="3">
+            <MudAutocomplete T="ClientListItem"
+                             Value="selectedClient"
+                             ValueChanged="OnClientSelected"
+                             SearchFunc="@SearchClientsAsync"
+                             ToStringFunc="@FormatClient"
+                             Label="Cliente"
+                             Placeholder="Documento o nombre..."
+                             Variant="Variant.Outlined"
+                             Margin="Margin.Dense"
+                             Clearable="true"
+                             MinCharacters="0"
+                             MaxItems="50"
+                             DebounceInterval="150"
+                             ShowProgressIndicator="true"
+                             FullWidth="true" />
+        </MudItem>
+        <MudItem xs="12" md="4" lg="3">
+            <MudSelect T="int?"
+                       @bind-Value="paymentMethodId"
+                       Label="Método de pago"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="true"
+                       FullWidth="true">
+                @foreach (var method in paymentMethods)
+                {
+                    <MudSelectItem T="int?" Value="@((int?)method.IdMetodoPago)">@method.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4" lg="3">
+            <MudAutocomplete T="ProductListItem"
+                             Value="selectedProduct"
+                             ValueChanged="OnProductSelected"
+                             SearchFunc="@SearchProductsAsync"
+                             ToStringFunc="@FormatProduct"
+                             Label="Producto"
+                             Placeholder="Id, SKU, nombre o código de barras..."
+                             Variant="Variant.Outlined"
+                             Margin="Margin.Dense"
+                             Clearable="true"
+                             MinCharacters="0"
+                             MaxItems="20"
+                             DebounceInterval="150"
+                             ShowProgressIndicator="true"
+                             FullWidth="true" />
+        </MudItem>
+        <MudItem xs="12" md="4" lg="3">
+            <MudSelect T="string"
+                       @bind-Value="estado"
+                       Label="Estado"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       FullWidth="true">
+                <MudSelectItem T="string" Value="@("FACTURADA")">Facturadas</MudSelectItem>
+                <MudSelectItem T="string" Value="@("ANULADA")">Anuladas</MudSelectItem>
+                <MudSelectItem T="string" Value="@("TODAS")">Todas</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4" lg="3">
+            <MudSelect T="SalesReportGroupBy"
+                       @bind-Value="groupBy"
+                       Label="Agrupar tendencia"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       FullWidth="true">
+                <MudSelectItem T="SalesReportGroupBy" Value="@SalesReportGroupBy.Day">Día</MudSelectItem>
+                <MudSelectItem T="SalesReportGroupBy" Value="@SalesReportGroupBy.Week">Semana</MudSelectItem>
+                <MudSelectItem T="SalesReportGroupBy" Value="@SalesReportGroupBy.Month">Mes</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4" lg="3" Class="d-flex align-center gap-2">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.FilterAlt"
+                       OnClick="LoadAsync"
+                       Disabled="loading">
+                Aplicar
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.Clear"
+                       OnClick="ClearAsync"
+                       Disabled="loading">
+                Limpiar
+            </MudButton>
+        </MudItem>
+        <MudItem xs="12" md="8" lg="6" Class="d-flex align-center gap-2">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.GridOn"
+                       OnClick="ExportExcelAsync"
+                       Disabled="@(report is null || loading)">
+                Excel
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                       OnClick="ExportPdfAsync"
+                       Disabled="@(report is null || loading)">
+                PDF
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+}
+
+@if (report is not null)
+{
+    var summary = report.Summary;
+    <MudGrid Class="mb-4" Spacing="3">
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Total vendido</MudText>
+                <MudText Typo="Typo.h5" Color="Color.Primary">@Format(summary.Total)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Ventas</MudText>
+                <MudText Typo="Typo.h5">@summary.SaleCount.ToString("N0", Culture)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Ticket promedio</MudText>
+                <MudText Typo="Typo.h5">@Format(summary.AverageTicket)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Utilidad estimada</MudText>
+                <MudText Typo="Typo.h5" Color="@(summary.EstimatedProfit >= 0 ? Color.Success : Color.Error)">
+                    @Format(summary.EstimatedProfit)
+                </MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Subtotal</MudText>
+                <MudText Typo="Typo.h6">@Format(summary.Subtotal)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Impuestos</MudText>
+                <MudText Typo="Typo.h6">@Format(summary.Tax)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Pagado</MudText>
+                <MudText Typo="Typo.h6">@Format(summary.Paid)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Saldo</MudText>
+                <MudText Typo="Typo.h6" Color="@(summary.Balance > 0 ? Color.Warning : Color.Success)">
+                    @Format(summary.Balance)
+                </MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid Class="mb-4" Spacing="3">
+        <MudItem xs="12" lg="8">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">Tendencia de ventas</MudText>
+                <MudChart T="double"
+                          ChartType="ChartType.Line"
+                          ChartSeries="@TrendSeries"
+                          ChartLabels="@TrendLabels"
+                          Width="100%"
+                          Height="320px" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">Métodos de pago</MudText>
+                @if (report.ByPaymentMethod.Count == 0)
+                {
+                    <MudText Color="Color.Secondary">Sin datos para el período seleccionado.</MudText>
+                }
+                else
+                {
+                    <MudChart T="double"
+                              ChartType="ChartType.Donut"
+                              ChartSeries="@PaymentSeries"
+                              ChartLabels="@PaymentLabels"
+                              Width="100%"
+                              Height="320px" />
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudTabs Class="mb-4">
+        <MudTabPanel Text="Usuarios">
+            <MudGrid Spacing="3" Class="pt-4">
+                <MudItem xs="12" lg="6">
+                    <MudPaper Outlined="true" Class="pa-4 h-100">
+                        <MudText Typo="Typo.subtitle1" Class="mb-3">Ventas por usuario</MudText>
+                        @if (report.ByUser.Count == 0)
+                        {
+                            <MudText Color="Color.Secondary">Sin datos para el período seleccionado.</MudText>
+                        }
+                        else
+                        {
+                            <div style="height:320px; overflow-y:auto;">
+                                @foreach (var item in report.ByUser)
+                                {
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-space-between align-center gap-2">
+                                            <MudText Typo="Typo.body2"
+                                                     Style="flex:1; min-width:0; overflow-wrap:anywhere;">
+                                                @item.Label
+                                            </MudText>
+                                            <MudText Typo="Typo.body2">
+                                                <strong>@Format(item.Total)</strong>
+                                            </MudText>
+                                        </div>
+                                        <MudProgressLinear Value="@((double)item.Participation)"
+                                                           Color="Color.Primary"
+                                                           Style="height:6px;"
+                                                           Class="my-1" />
+                                        <div class="d-flex justify-space-between gap-2">
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                @item.SaleCount ventas
+                                            </MudText>
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                @FormatPercent(item.Participation)
+                                            </MudText>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" lg="6">
+                    <MudPaper Outlined="true" Class="pa-4 h-100">
+                        <MudText Typo="Typo.subtitle1" Class="mb-3">Top productos</MudText>
+                        @if (report.TopProducts.Count == 0)
+                        {
+                            <MudText Color="Color.Secondary">Sin datos para el período seleccionado.</MudText>
+                        }
+                        else
+                        {
+                            <div style="height:320px; overflow-y:auto;">
+                                @foreach (var item in report.TopProducts)
+                                {
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-space-between align-center gap-2">
+                                            <MudText Typo="Typo.body2"
+                                                     Style="flex:1; min-width:0; overflow-wrap:anywhere;">
+                                                @item.Label
+                                            </MudText>
+                                            <MudText Typo="Typo.body2">
+                                                <strong>@Format(item.Total)</strong>
+                                            </MudText>
+                                        </div>
+                                        <MudProgressLinear Value="@((double)item.Participation)"
+                                                           Color="Color.Primary"
+                                                           Style="height:6px;"
+                                                           Class="my-1" />
+                                        <div class="d-flex justify-space-between gap-2">
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                @item.Quantity.ToString("0.####", Culture) unidades
+                                            </MudText>
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                @FormatPercent(item.Participation)
+                                            </MudText>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <MudPaper Outlined="true" Class="pa-4">
+                        <MudText Typo="Typo.subtitle1" Class="mb-3">Resumen por usuario</MudText>
+                        <MudSimpleTable Dense="true" Hover="true" Bordered="true">
+                            <thead>
+                                <tr>
+                                    <th>Usuario</th>
+                                    <th style="text-align:right;">Ventas</th>
+                                    <th style="text-align:right;">Total</th>
+                                    <th style="text-align:right;">Ticket promedio</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in report.ByUser)
+                                {
+                                    <tr>
+                                        <td>@item.Label</td>
+                                        <td style="text-align:right;">@item.SaleCount</td>
+                                        <td style="text-align:right;">@Format(item.Total)</td>
+                                        <td style="text-align:right;">@Format(AverageTicket(item))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Vendedores">
+            <MudGrid Spacing="3" Class="pt-4">
+                <MudItem xs="12">
+                    <MudPaper Outlined="true" Class="pa-4">
+                        <MudText Typo="Typo.subtitle1" Class="mb-3">Ventas por vendedor</MudText>
+                        @if (report.BySeller.Count == 0)
+                        {
+                            <MudText Color="Color.Secondary">Sin datos para el período seleccionado.</MudText>
+                        }
+                        else
+                        {
+                            <MudChart T="double"
+                                      ChartType="ChartType.Bar"
+                                      ChartSeries="@SellerSeries"
+                                      ChartLabels="@SellerLabels"
+                                      Width="100%"
+                                      Height="320px" />
+                        }
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudPaper Outlined="true" Class="pa-4">
+                        <MudText Typo="Typo.subtitle1" Class="mb-3">Resumen por vendedor</MudText>
+                        <MudSimpleTable Dense="true" Hover="true" Bordered="true">
+                            <thead>
+                                <tr>
+                                    <th>Vendedor</th>
+                                    <th style="text-align:right;">Ventas</th>
+                                    <th style="text-align:right;">Total</th>
+                                    <th style="text-align:right;">Ticket promedio</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in report.BySeller)
+                                {
+                                    <tr>
+                                        <td>@item.Label</td>
+                                        <td style="text-align:right;">@item.SaleCount</td>
+                                        <td style="text-align:right;">@Format(item.Total)</td>
+                                        <td style="text-align:right;">@Format(AverageTicket(item))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        </MudTabPanel>
+    </MudTabs>
+}
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private DateRange? dateRange;
+    private DateTime? maxDate;
+    private int? sellerId;
+    private int? userId;
+    private int? paymentMethodId;
+    private ClientListItem? selectedClient;
+    private ProductListItem? selectedProduct;
+    private string estado = "FACTURADA";
+    private SalesReportGroupBy groupBy = SalesReportGroupBy.Day;
+    private IReadOnlyList<SellerListItem> sellers = [];
+    private IReadOnlyList<SalesReportUserOption> users = [];
+    private IReadOnlyList<PaymentMethodListItem> paymentMethods = [];
+    private SalesReportResult? report;
+    private SalesReportFilter? appliedFilter;
+    private IReadOnlyList<SalesReportExportFilter> appliedFilters = [];
+    private bool loading;
+    private bool loadPending;
+    private string? error;
+
+    private List<ChartSeries<double>> TrendSeries => report is null
+        ? []
+        :
+        [
+            new ChartSeries<double>
+            {
+                Name = "Ventas",
+                Data = report.Trend.Select(point => (double)point.Total).ToArray()
+            }
+        ];
+
+    private string[] TrendLabels => report?.Trend
+        .Select(point => FormatPeriod(point.Period))
+        .ToArray() ?? [];
+
+    private List<ChartSeries<double>> SellerSeries => report is null
+        ? []
+        :
+        [
+            new ChartSeries<double>
+            {
+                Name = "Ventas",
+                Data = report.BySeller.Select(item => (double)item.Total).ToArray()
+            }
+        ];
+
+    private string[] SellerLabels => report?.BySeller
+        .Select(item => ShortLabel(item.Label))
+        .ToArray() ?? [];
+
+    private List<ChartSeries<double>> PaymentSeries => report is null
+        ? []
+        :
+        [
+            new ChartSeries<double>
+            {
+                Name = "Pagos",
+                Data = report.ByPaymentMethod.Select(item => (double)item.Total).ToArray()
+            }
+        ];
+
+    private string[] PaymentLabels => report?.ByPaymentMethod
+        .Select(item => ShortLabel(item.Label))
+        .ToArray() ?? [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        var today = (await Clock.TodayAsync(CancellationToken.None)).ToDateTime(TimeOnly.MinValue);
+        maxDate = today;
+        dateRange = new DateRange(new DateTime(today.Year, today.Month, 1), today);
+
+        try
+        {
+            sellers = await SaleQueries.GetSellersAsync(CancellationToken.None);
+            paymentMethods = await SaleQueries.GetPaymentMethodsAsync(CancellationToken.None);
+            if (CurrentUser.IsAdmin)
+            {
+                users = await SalesReportQueries.GetUsersAsync(CancellationToken.None);
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+
+        await LoadAsync();
+    }
+
+    private void OnDateRangeChanged(DateRange? value)
+    {
+        dateRange = value;
+    }
+
+    private void OnClientSelected(ClientListItem? client) => selectedClient = client;
+
+    private void OnProductSelected(ProductListItem? product) => selectedProduct = product;
+
+    private async Task<IEnumerable<ClientListItem>> SearchClientsAsync(
+        string? value,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await SaleQueries.SearchClientsAsync(value, 50, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            return [];
+        }
+    }
+
+    private async Task<IEnumerable<ProductListItem>> SearchProductsAsync(
+        string? value,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ProductQueries.SearchAsync(value, 20, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            return [];
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            loadPending = true;
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            do
+            {
+                loadPending = false;
+                error = null;
+                var today = maxDate ?? DateTime.Today;
+                var from = dateRange?.Start?.Date
+                    ?? new DateTime(today.Year, today.Month, 1);
+                var to = dateRange?.End?.Date ?? today.Date;
+                var filter = new SalesReportFilter(
+                    from,
+                    to,
+                    sellerId,
+                    selectedClient?.IdCliente,
+                    paymentMethodId,
+                    selectedProduct?.Id,
+                    string.Equals(estado, "TODAS", StringComparison.OrdinalIgnoreCase) ? null : estado,
+                    groupBy,
+                    userId);
+
+                report = await SalesReportQueries.GetAsync(IdTienda, filter, CancellationToken.None);
+                appliedFilter = filter;
+                appliedFilters = BuildExportFilters(filter);
+            }
+            while (loadPending);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task ClearAsync()
+    {
+        sellerId = null;
+        userId = null;
+        paymentMethodId = null;
+        selectedClient = null;
+        selectedProduct = null;
+        estado = "FACTURADA";
+        groupBy = SalesReportGroupBy.Day;
+        if (maxDate is DateTime today)
+        {
+            dateRange = new DateRange(new DateTime(today.Year, today.Month, 1), today);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task ExportExcelAsync()
+        => await ExportAsync(
+            "xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            model => ExcelExporter.Generate(model));
+
+    private async Task ExportPdfAsync()
+        => await ExportAsync(
+            "pdf",
+            "application/pdf",
+            model => PdfExporter.Generate(model));
+
+    private async Task ExportAsync(
+        string extension,
+        string contentType,
+        Func<SalesReportExportModel, byte[]> generate)
+    {
+        if (report is null || appliedFilter is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            var model = new SalesReportExportModel(
+                report,
+                appliedFilter,
+                tienda,
+                appliedFilters);
+            var bytes = generate(model);
+            var fileName = $"reporte-ventas-{appliedFilter.From:yyyyMMdd}-{appliedFilter.To:yyyyMMdd}.{extension}";
+
+            await JsRuntime.InvokeVoidAsync(
+                "sbx.downloadFile",
+                fileName,
+                contentType,
+                Convert.ToBase64String(bytes));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private IReadOnlyList<SalesReportExportFilter> BuildExportFilters(SalesReportFilter filter)
+    {
+        var lines = new List<SalesReportExportFilter>
+        {
+            new("Desde", filter.From.ToString("dd/MM/yyyy", Culture)),
+            new("Hasta", filter.To.ToString("dd/MM/yyyy", Culture)),
+            new("Estado", string.IsNullOrWhiteSpace(filter.Estado) ? "Todas" : filter.Estado!),
+            new("Agrupación", filter.GroupBy switch
+            {
+                SalesReportGroupBy.Month => "Mes",
+                SalesReportGroupBy.Week => "Semana",
+                _ => "Día"
+            })
+        };
+
+        if (filter.IdVendedor is int seller)
+        {
+            var name = sellers.FirstOrDefault(item => item.IdVendedor == seller)?.Name;
+            lines.Add(new("Vendedor", name ?? $"#{seller}"));
+        }
+
+        if (filter.IdUsuario is int user)
+        {
+            var name = users.FirstOrDefault(item => item.Id == user)?.UserName;
+            lines.Add(new("Usuario", name ?? $"#{user}"));
+        }
+        else if (!CurrentUser.IsAdmin)
+        {
+            lines.Add(new("Usuario", CurrentUser.UserName));
+        }
+
+        if (filter.IdCliente is int client)
+        {
+            var value = selectedClient?.IdCliente == client
+                ? FormatClient(selectedClient)
+                : $"#{client}";
+            lines.Add(new("Cliente", value));
+        }
+
+        if (filter.IdMetodoPago is int paymentMethod)
+        {
+            var name = paymentMethods.FirstOrDefault(item => item.IdMetodoPago == paymentMethod)?.Name;
+            lines.Add(new("Método de pago", name ?? $"#{paymentMethod}"));
+        }
+
+        if (filter.IdProducto is int product)
+        {
+            var value = selectedProduct?.Id == product
+                ? FormatProduct(selectedProduct)
+                : $"#{product}";
+            lines.Add(new("Producto", value));
+        }
+
+        return lines;
+    }
+
+    private string FormatPeriod(DateOnly period)
+        => groupBy switch
+        {
+            SalesReportGroupBy.Month => period.ToString("MMM yy", Culture),
+            SalesReportGroupBy.Week => $"Sem {period:dd/MM}",
+            _ => period.ToString("dd/MM", Culture)
+        };
+
+    private static string ShortLabel(string value)
+        => value.Length <= 18 ? value : $"{value[..17]}…";
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private static string FormatPercent(decimal value) => $"{value.ToString("N2", Culture)}%";
+
+    private static decimal AverageTicket(SalesReportGroupItem item)
+        => item.SaleCount > 0
+            ? decimal.Round(item.Total / item.SaleCount, 2, MidpointRounding.AwayFromZero)
+            : 0m;
+
+    private static string FormatClient(ClientListItem? client)
+        => client is null
+            ? string.Empty
+            : string.IsNullOrWhiteSpace(client.Document)
+                ? client.Name
+                : $"{client.Document} - {client.Name}";
+
+    private static string FormatProduct(ProductListItem? product)
+        => product is null
+            ? string.Empty
+            : $"{product.Id} - {product.Name}"
+              + (string.IsNullOrWhiteSpace(product.Barcode) ? string.Empty : $" [{product.Barcode}]");
+}

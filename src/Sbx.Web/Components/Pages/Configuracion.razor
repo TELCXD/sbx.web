@@ -1,0 +1,850 @@
+@page "/configuracion"
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.ConfiguracionRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject IConfigurationQueries ConfigurationQueries
+@inject IConfigurationCommands ConfigurationCommands
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IAuthorizationService AuthorizationService
+
+<PageTitle>Configuración</PageTitle>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<MudTabs Elevation="1" Rounded="true" KeepPanelsAlive="true"
+         @bind-ActivePanelIndex="activeTab">
+    <MudTabPanel Text="Rangos de numeración" Icon="@Icons.Material.Filled.ReceiptLong">
+        <MudTable Items="@Rangos" Loading="rangosLoading" Dense="true" Hover="true"
+                  Bordered="true" Class="mt-3 sbx-inventory-table">
+            <ToolBarContent>
+                <div class="d-flex justify-end w-100">
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionCreate" Context="createRango">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.Add" Disabled="busy"
+                                   OnClick="@(() => OpenRangoDialogAsync(null))">
+                            Nuevo rango
+                        </MudButton>
+                    </AuthorizeView>
+                </div>
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh>Prefijo</MudTh>
+                <MudTh>Tipo de documento</MudTh>
+                <MudTh>Desde</MudTh>
+                <MudTh>Hasta</MudTh>
+                <MudTh>Consecutivo</MudTh>
+                <MudTh>Resolución</MudTh>
+                <MudTh>Vence</MudTh>
+                <MudTh>Estados</MudTh>
+                <MudTh>Acciones</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Prefijo">@context.Prefijo</MudTd>
+                <MudTd DataLabel="Tipo de documento">@context.TipoDocumentoNombre</MudTd>
+                <MudTd DataLabel="Desde">@context.NumeroDesde</MudTd>
+                <MudTd DataLabel="Hasta">@context.NumeroHasta</MudTd>
+                <MudTd DataLabel="Consecutivo">@context.Consecutivo</MudTd>
+                <MudTd DataLabel="Resolución">@context.NumeroResolucion</MudTd>
+                <MudTd DataLabel="Vence">@(context.FechaVencimiento?.ToString("d") ?? "—")</MudTd>
+                <MudTd DataLabel="Estados">
+                    <MudChip T="string" Size="Size.Small" Color="@(context.Active ? Color.Success : Color.Default)">
+                        @(context.Active ? "Activo" : "Inactivo")
+                    </MudChip>
+                    <MudChip T="string" Size="Size.Small" Color="@(context.EnUso ? Color.Primary : Color.Default)">
+                        @(context.EnUso ? "En uso" : "Sin uso")
+                    </MudChip>
+                    @if (context.Vencido)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning">Vencido</MudChip>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Acciones">
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="editRango">
+                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                       aria-label="Editar rango" Disabled="busy"
+                                       OnClick="@(() => OpenRangoDialogAsync(context))" />
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionDelete" Context="deleteRango">
+                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
+                                       Color="Color.Default" aria-label="Eliminar rango" Disabled="busy"
+                                       OnClick="@(() => DeleteRangoAsync(context))" />
+                    </AuthorizeView>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Class="pa-4">No hay rangos configurados para la tienda.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Parámetros" Icon="@Icons.Material.Filled.Tune">
+        <MudTable Items="@Parametros" Loading="parametrosLoading" Dense="true" Hover="true"
+                  Bordered="true" Class="mt-3 sbx-inventory-table">
+            <ToolBarContent>
+                <div class="d-flex justify-end w-100">
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionCreate" Context="createParametro">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.Add" Disabled="busy"
+                                   OnClick="@(() => OpenParametroDialogAsync(null))">
+                            Nuevo parámetro
+                        </MudButton>
+                    </AuthorizeView>
+                </div>
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh>Nombre</MudTh>
+                <MudTh>Valor</MudTh>
+                <MudTh>Acciones</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Nombre">@context.Nombre</MudTd>
+                <MudTd DataLabel="Valor">@context.Value</MudTd>
+                <MudTd DataLabel="Acciones">
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="editParametro">
+                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                       aria-label="Editar parámetro" Disabled="busy"
+                                       OnClick="@(() => OpenParametroDialogAsync(context))" />
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionDelete" Context="deleteParametro">
+                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
+                                       Color="Color.Default" aria-label="Eliminar parámetro" Disabled="busy"
+                                       OnClick="@(() => DeleteParametroAsync(context))" />
+                    </AuthorizeView>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Class="pa-4">No hay parámetros configurados.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Usuarios" Icon="@Icons.Material.Filled.People">
+        <MudTable Items="@Usuarios" Loading="usuariosLoading" Dense="true" Hover="true"
+                  Bordered="true" Class="mt-3 sbx-inventory-table">
+            <ToolBarContent>
+                <div class="d-flex justify-end w-100">
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionCreate" Context="createUsuario">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.Add" Disabled="busy"
+                                   OnClick="@(() => OpenUsuarioDialogAsync(null))">
+                            Nuevo usuario
+                        </MudButton>
+                    </AuthorizeView>
+                </div>
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh>Usuario</MudTh>
+                <MudTh>Nombre</MudTh>
+                <MudTh>Correo</MudTh>
+                <MudTh>Rol</MudTh>
+                <MudTh>Tienda</MudTh>
+                <MudTh>Estado</MudTh>
+                <MudTh>Acciones</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Usuario">@context.UserName</MudTd>
+                <MudTd DataLabel="Nombre">@context.FullName</MudTd>
+                <MudTd DataLabel="Correo">@(context.Email ?? "—")</MudTd>
+                <MudTd DataLabel="Rol">@(context.RoleName ?? "—")</MudTd>
+                <MudTd DataLabel="Tienda">@context.TiendaNombre</MudTd>
+                <MudTd DataLabel="Estado">
+                    <MudChip T="string" Size="Size.Small" Color="@(context.Active ? Color.Success : Color.Default)">
+                        @(context.Active ? "Activo" : "Inactivo")
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Acciones">
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="editUsuario">
+                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                       aria-label="Editar usuario" Disabled="busy"
+                                       OnClick="@(() => OpenUsuarioDialogAsync(context))" />
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionDelete" Context="deleteUsuario">
+                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.PersonOff"
+                                       Color="Color.Default" aria-label="Desactivar usuario" Disabled="busy"
+                                       OnClick="@(() => DeleteUsuarioAsync(context))" />
+                    </AuthorizeView>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Class="pa-4">No hay usuarios registrados.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Roles" Icon="@Icons.Material.Filled.Badge">
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-3">
+            Los permisos del rol se aplican a todos sus usuarios. Los permisos adicionales de cada
+            usuario se suman a los del rol.
+        </MudAlert>
+        <MudTable Items="@Roles" Loading="rolesLoading" Dense="true" Hover="true"
+                  Bordered="true" Class="mt-3 sbx-inventory-table">
+            <ToolBarContent>
+                <div class="d-flex justify-end w-100">
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionCreate" Context="createRole">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.Add" Disabled="busy"
+                                   OnClick="@(() => OpenRoleDialogAsync(null))">
+                            Nuevo rol
+                        </MudButton>
+                    </AuthorizeView>
+                </div>
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh>Rol</MudTh>
+                <MudTh>Perfil</MudTh>
+                <MudTh>Usuarios</MudTh>
+                <MudTh>Estado</MudTh>
+                <MudTh>Acciones</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="role">
+                <MudTd DataLabel="Rol">@role.Name</MudTd>
+                <MudTd DataLabel="Perfil">
+                    @(string.IsNullOrWhiteSpace(role.ProfileName) ? "—" : role.ProfileName)
+                    @if (role.IsAdministrator)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text"
+                                 Color="Color.Primary">Administrador</MudChip>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Usuarios">@role.UserCount</MudTd>
+                <MudTd DataLabel="Estado">
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(role.Active ? Color.Success : Color.Default)">
+                        @(role.Active ? "Activo" : "Inactivo")
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Acciones">
+                    <div class="d-flex flex-wrap gap-2">
+                        <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="editRole">
+                            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                           aria-label="Editar rol" Disabled="busy"
+                                           OnClick="@(() => OpenRoleDialogAsync(role))" />
+                        </AuthorizeView>
+                        <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="rolePermissions">
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined"
+                                       StartIcon="@Icons.Material.Filled.Lock" Disabled="busy"
+                                       OnClick="@(() => OpenRolePermissionsAsync(role))">
+                                Permisos
+                            </MudButton>
+                        </AuthorizeView>
+                        <AuthorizeView Policy="@MenuPolicies.ConfiguracionDelete" Context="deleteRole">
+                            @if (role.Active)
+                            {
+                                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Block"
+                                               Color="Color.Default" aria-label="Desactivar rol" Disabled="busy"
+                                               OnClick="@(() => DeleteRoleAsync(role))" />
+                            }
+                        </AuthorizeView>
+                    </div>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Class="pa-4">No hay roles registrados.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Permisos" Icon="@Icons.Material.Filled.Lock">
+        <MudGrid Spacing="3" Class="pt-3">
+            <MudItem xs="12" md="5">
+                <MudSelect T="int?" Label="Usuario" Variant="Variant.Outlined"
+                           Value="selectedUserId" ValueChanged="OnSelectedUserChangedAsync"
+                           Disabled="busy || usuariosLoading" Margin="Margin.Dense">
+                    @foreach (var usuario in Usuarios)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)usuario.Id)">@usuario.UserName</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+        @if (SelectedUser is not null)
+        {
+            <MudText Typo="Typo.body2" Class="mt-2">
+                Rol: <strong>@(string.IsNullOrWhiteSpace(SelectedUser.RoleName) ? "Sin rol" : SelectedUser.RoleName)</strong>
+            </MudText>
+        }
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-2">
+            Los permisos del rol se aplican a todos sus usuarios. Los permisos de esta tabla se
+            suman a los del rol. Los cambios se aplican en el próximo inicio de sesión.
+        </MudAlert>
+        <MudTable Items="@Permisos" Loading="permisosLoading" Dense="true" Hover="true" Bordered="true"
+                  FixedHeader="true" Height="400px" Class="mt-4 sbx-inventory-table">
+            <ToolBarContent>
+                <div class="d-flex justify-end w-100">
+                    <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="editPermisos">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.Edit" Disabled="busy || selectedUserId is null"
+                                   OnClick="OpenPermisosDialogAsync">
+                            Editar permisos
+                        </MudButton>
+                    </AuthorizeView>
+                </div>
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh>Menú</MudTh>
+                <MudTh>Ruta</MudTh>
+                <MudTh>Leer</MudTh>
+                <MudTh>Crear</MudTh>
+                <MudTh>Editar</MudTh>
+                <MudTh>Eliminar</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Menú">@context.MenuName</MudTd>
+                <MudTd DataLabel="Ruta">@context.MenuUrl</MudTd>
+                <MudTd DataLabel="Leer"><MudIcon Icon="@BoolIcon(context.CanRead)" Color="@(context.CanRead ? Color.Success : Color.Default)" /></MudTd>
+                <MudTd DataLabel="Crear"><MudIcon Icon="@BoolIcon(context.CanCreate)" Color="@(context.CanCreate ? Color.Success : Color.Default)" /></MudTd>
+                <MudTd DataLabel="Editar"><MudIcon Icon="@BoolIcon(context.CanUpdate)" Color="@(context.CanUpdate ? Color.Success : Color.Default)" /></MudTd>
+                <MudTd DataLabel="Eliminar"><MudIcon Icon="@BoolIcon(context.CanDelete)" Color="@(context.CanDelete ? Color.Success : Color.Default)" /></MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Class="pa-4">Seleccione un usuario para ver sus permisos.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+    <MudTabPanel Text="Impresión" Icon="@Icons.Material.Filled.Print">
+        <PrintTerminalsPanel />
+    </MudTabPanel>
+    @if (CurrentUser.HasPermission("gastos-categorias", "read"))
+    {
+        <MudTabPanel Text="Categorías de gastos" Icon="@Icons.Material.Filled.Category">
+            <GastosCatalogoPanel />
+        </MudTabPanel>
+    }
+</MudTabs>
+
+@code {
+    private int activeTab;
+    private IReadOnlyList<RangoNumeracionItem>? rangos;
+    private IReadOnlyList<ParametroItem>? parametros;
+    private IReadOnlyList<UsuarioItem>? usuarios;
+    private IReadOnlyList<MenuPermissionItem>? permisos;
+    private IReadOnlyList<RoleItem>? roles;
+    private ConfigurationFormOptions? options;
+    private int? selectedUserId;
+    private string? error;
+    private bool busy;
+    private bool rangosLoading = true;
+    private bool parametrosLoading = true;
+    private bool usuariosLoading = true;
+    private bool permisosLoading;
+    private bool rolesLoading = true;
+
+    private IReadOnlyList<RangoNumeracionItem> Rangos => rangos ?? [];
+    private IReadOnlyList<ParametroItem> Parametros => parametros ?? [];
+    private IReadOnlyList<UsuarioItem> Usuarios => usuarios ?? [];
+    private IReadOnlyList<MenuPermissionItem> Permisos => permisos ?? [];
+    private IReadOnlyList<RoleItem> Roles => roles ?? [];
+    private UsuarioItem? SelectedUser => Usuarios.FirstOrDefault(item => item.Id == selectedUserId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        busy = true;
+        error = null;
+        rangosLoading = true;
+        parametrosLoading = true;
+        usuariosLoading = true;
+        rolesLoading = true;
+        try
+        {
+            options = await ConfigurationQueries.GetFormOptionsAsync(CancellationToken.None);
+            var rangosTask = ConfigurationQueries.GetRangosAsync(CancellationToken.None);
+            var parametrosTask = ConfigurationQueries.GetParametrosAsync(CancellationToken.None);
+            var usuariosTask = ConfigurationQueries.GetUsuariosAsync(CancellationToken.None);
+            var rolesTask = ConfigurationQueries.GetRolesAsync(CancellationToken.None);
+
+            rangos = await rangosTask;
+            parametros = await parametrosTask;
+            usuarios = await usuariosTask;
+            roles = await rolesTask;
+
+            if (selectedUserId is null && usuarios.Count > 0)
+            {
+                selectedUserId = usuarios[0].Id;
+            }
+
+            if (selectedUserId is not null)
+            {
+                await LoadPermissionsAsync();
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            rangosLoading = false;
+            parametrosLoading = false;
+            usuariosLoading = false;
+            rolesLoading = false;
+            permisosLoading = false;
+            busy = false;
+        }
+    }
+
+    private async Task LoadPermissionsAsync()
+    {
+        if (selectedUserId is null)
+        {
+            permisos = [];
+            return;
+        }
+
+        permisosLoading = true;
+        try
+        {
+            permisos = await ConfigurationQueries.GetPermissionsAsync(
+                selectedUserId.Value,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            permisos = [];
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            permisosLoading = false;
+        }
+    }
+
+    private async Task OnSelectedUserChangedAsync(int? id)
+    {
+        selectedUserId = id;
+        await LoadPermissionsAsync();
+    }
+
+    private async Task OpenRangoDialogAsync(RangoNumeracionItem? item)
+    {
+        var policy = item is null ? MenuPolicies.ConfiguracionCreate : MenuPolicies.ConfiguracionUpdate;
+        if (!await CanAsync(policy))
+        {
+            Snackbar.Add("No tiene permiso para realizar esta acción.", Severity.Warning);
+            return;
+        }
+
+        if (options is null)
+        {
+            Snackbar.Add("No se cargaron los catálogos de configuración.", Severity.Warning);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            ["Rango"] = item,
+            ["Options"] = options,
+            ["IdTienda"] = IdTienda
+        };
+        var dialog = await DialogService.ShowAsync<RangoNumeracionEditDialog>(
+            item is null ? "Nuevo rango de numeración" : "Editar rango de numeración",
+            parameters,
+            new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not RangoNumeracionWriteRequest request)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            if (item is null)
+            {
+                await ConfigurationCommands.CreateRangoAsync(request, CancellationToken.None);
+                Snackbar.AddSuccess("Rango creado.");
+            }
+            else
+            {
+                await ConfigurationCommands.UpdateRangoAsync(item.Id, request, CancellationToken.None);
+                Snackbar.AddSuccess("Rango actualizado.");
+            }
+
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteRangoAsync(RangoNumeracionItem item)
+    {
+        if (!await CanAsync(MenuPolicies.ConfiguracionDelete))
+        {
+            Snackbar.Add("No tiene permiso para eliminar rangos.", Severity.Warning);
+            return;
+        }
+
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Eliminar rango",
+            $"¿Eliminar el rango {item.Prefijo}?",
+            yesText: "Eliminar",
+            cancelText: "Cancelar");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        await ExecuteAsync(() => ConfigurationCommands.DeleteRangoAsync(item.Id, CancellationToken.None),
+            "Rango eliminado.");
+    }
+
+    private async Task OpenParametroDialogAsync(ParametroItem? item)
+    {
+        var policy = item is null ? MenuPolicies.ConfiguracionCreate : MenuPolicies.ConfiguracionUpdate;
+        if (!await CanAsync(policy))
+        {
+            Snackbar.Add("No tiene permiso para realizar esta acción.", Severity.Warning);
+            return;
+        }
+
+        var parameters = new DialogParameters { ["Parametro"] = item };
+        var dialog = await DialogService.ShowAsync<ParametroEditDialog>(
+            item is null ? "Nuevo parámetro" : "Editar parámetro",
+            parameters,
+            new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not ParametroWriteRequest request)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            if (item is null)
+            {
+                await ConfigurationCommands.CreateParametroAsync(request, CancellationToken.None);
+                Snackbar.AddSuccess("Parámetro creado.");
+            }
+            else
+            {
+                await ConfigurationCommands.UpdateParametroAsync(item.Id, request, CancellationToken.None);
+                Snackbar.AddSuccess("Parámetro actualizado.");
+            }
+
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteParametroAsync(ParametroItem item)
+    {
+        if (!await CanAsync(MenuPolicies.ConfiguracionDelete))
+        {
+            Snackbar.Add("No tiene permiso para eliminar parámetros.", Severity.Warning);
+            return;
+        }
+
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Eliminar parámetro",
+            $"¿Eliminar el parámetro {item.Nombre}?",
+            yesText: "Eliminar",
+            cancelText: "Cancelar");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        await ExecuteAsync(() => ConfigurationCommands.DeleteParametroAsync(item.Id, CancellationToken.None),
+            "Parámetro eliminado.");
+    }
+
+    private async Task OpenUsuarioDialogAsync(UsuarioItem? item)
+    {
+        var policy = item is null ? MenuPolicies.ConfiguracionCreate : MenuPolicies.ConfiguracionUpdate;
+        if (!await CanAsync(policy))
+        {
+            Snackbar.Add("No tiene permiso para realizar esta acción.", Severity.Warning);
+            return;
+        }
+
+        if (options is null)
+        {
+            Snackbar.Add("No se cargaron los catálogos de configuración.", Severity.Warning);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            ["Usuario"] = item,
+            ["Options"] = options
+        };
+        var dialog = await DialogService.ShowAsync<UsuarioEditDialog>(
+            item is null ? "Nuevo usuario" : "Editar usuario",
+            parameters,
+            new DialogOptions
+            {
+                CloseOnEscapeKey = false,
+                BackdropClick = false,
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true
+            });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        Snackbar.AddSuccess(item is null ? "Usuario creado." : "Usuario actualizado.");
+        await LoadAsync();
+    }
+
+    private async Task DeleteUsuarioAsync(UsuarioItem item)
+    {
+        if (!await CanAsync(MenuPolicies.ConfiguracionDelete))
+        {
+            Snackbar.Add("No tiene permiso para desactivar usuarios.", Severity.Warning);
+            return;
+        }
+
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Desactivar usuario",
+            $"¿Desactivar el usuario {item.UserName}?",
+            yesText: "Desactivar",
+            cancelText: "Cancelar");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        await ExecuteAsync(() => ConfigurationCommands.DeleteUsuarioAsync(item.Id, CancellationToken.None),
+            "Usuario desactivado.");
+    }
+
+    private async Task OpenRoleDialogAsync(RoleItem? item)
+    {
+        var policy = item is null ? MenuPolicies.ConfiguracionCreate : MenuPolicies.ConfiguracionUpdate;
+        if (!await CanAsync(policy))
+        {
+            Snackbar.Add("No tiene permiso para realizar esta acción.", Severity.Warning);
+            return;
+        }
+
+        if (options is null)
+        {
+            Snackbar.Add("No se cargaron los catálogos de configuración.", Severity.Warning);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            ["Role"] = item,
+            ["Options"] = options
+        };
+        var dialog = await DialogService.ShowAsync<RoleEditDialog>(
+            item is null ? "Nuevo rol" : "Editar rol",
+            parameters,
+            new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not RoleWriteRequest request)
+        {
+            return;
+        }
+
+        error = null;
+        busy = true;
+        try
+        {
+            if (item is null)
+            {
+                await ConfigurationCommands.CreateRoleAsync(request, CancellationToken.None);
+                Snackbar.AddSuccess("Rol creado.");
+            }
+            else
+            {
+                await ConfigurationCommands.UpdateRoleAsync(item.Id, request, CancellationToken.None);
+                Snackbar.AddSuccess("Rol actualizado.");
+            }
+
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task OpenRolePermissionsAsync(RoleItem role)
+    {
+        if (!await CanAsync(MenuPolicies.ConfiguracionUpdate))
+        {
+            Snackbar.Add("No tiene permiso para editar permisos de roles.", Severity.Warning);
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var rolePermissions = await ConfigurationQueries.GetRolePermissionsAsync(
+                role.Id,
+                CancellationToken.None);
+
+            var parameters = new DialogParameters
+            {
+                ["Role"] = role,
+                ["Permisos"] = rolePermissions
+            };
+            var dialog = await DialogService.ShowAsync<RolePermisosEditDialog>(
+                $"Permisos del rol {role.Name}",
+                parameters,
+                new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true });
+            var result = await dialog.Result;
+            if (result is null || result.Canceled || result.Data is not RolePermissionWriteRequest request)
+            {
+                return;
+            }
+
+            await ConfigurationCommands.SaveRolePermissionsAsync(request, CancellationToken.None);
+            Snackbar.AddSuccess("Permisos del rol guardados.");
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteRoleAsync(RoleItem role)
+    {
+        if (!await CanAsync(MenuPolicies.ConfiguracionDelete))
+        {
+            Snackbar.Add("No tiene permiso para desactivar roles.", Severity.Warning);
+            return;
+        }
+
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Desactivar rol",
+            $"¿Desactivar el rol {role.Name}?",
+            yesText: "Desactivar",
+            cancelText: "Cancelar");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        await ExecuteAsync(
+            () => ConfigurationCommands.DeleteRoleAsync(role.Id, CancellationToken.None),
+            "Rol desactivado.");
+    }
+
+    private async Task OpenPermisosDialogAsync()
+    {
+        if (!await CanAsync(MenuPolicies.ConfiguracionUpdate))
+        {
+            Snackbar.Add("No tiene permiso para editar permisos.", Severity.Warning);
+            return;
+        }
+
+        if (selectedUserId is null || permisos is null)
+        {
+            return;
+        }
+
+        var usuario = Usuarios.FirstOrDefault(item => item.Id == selectedUserId.Value);
+        if (usuario is null)
+        {
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            ["Usuario"] = usuario,
+            ["Permisos"] = permisos
+        };
+        var dialog = await DialogService.ShowAsync<PermisosEditDialog>(
+            $"Permisos de {usuario.UserName}",
+            parameters,
+            new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Large, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not PermissionWriteRequest request)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await ConfigurationCommands.SavePermissionsAsync(request, CancellationToken.None);
+            Snackbar.AddSuccess("Permisos guardados.");
+            await LoadPermissionsAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ExecuteAsync(Func<Task> operation, string successMessage)
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await operation();
+            Snackbar.AddSuccess(successMessage);
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task<bool> CanAsync(string policy)
+    {
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+        var result = await AuthorizationService.AuthorizeAsync(state.User, policy);
+        return result.Succeeded;
+    }
+
+    private static string BoolIcon(bool value)
+        => value
+            ? Icons.Material.Filled.CheckCircle
+            : Icons.Material.Filled.Cancel;
+}

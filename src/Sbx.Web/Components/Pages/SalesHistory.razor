@@ -1,0 +1,415 @@
+@page "/ventas/registradas"
+@using System.Globalization
+@using Sbx.Application.Abstractions
+@using Sbx.Application.Receipts
+@using Sbx.Application.Sales
+@using Sbx.Application.Tenancy
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.VentasRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject ISaleQueries SaleQueries
+@inject ISaleHistoryExcelExporter SaleHistoryExcelExporter
+@inject ISaleHistoryPdfExporter SaleHistoryPdfExporter
+@inject ISaleHistoryDetailExcelExporter SaleHistoryDetailExcelExporter
+@inject ITiendaQueries TiendaQueries
+@inject IPosReceiptService PosReceiptService
+@inject IInvoicePdfGenerator InvoicePdfGenerator
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JsRuntime
+@inject CajaSelection CajaSelection
+@inject PrintStatusWaiter PrintStatusWaiter
+@inject IClock Clock
+
+<PageTitle>Ventas registradas</PageTitle>
+
+@* <MudText Typo="Typo.h5" Class="mb-4">Ventas registradas</MudText> *@
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<MudGrid Class="mb-4">
+    <MudItem xs="12" md="6">
+        <MudTextField T="string"
+                      @bind-Value="filterTerm"
+                      Placeholder="Buscar factura, producto, SKU, código de barras o ID..."
+                      Variant="Variant.Outlined"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true"
+                      Margin="Margin.Dense"
+                      Clearable="true"
+                      OnKeyDown="OnFilterKeyDownAsync" />
+    </MudItem>
+    <MudItem xs="12" md="6" Class="d-flex align-center justify-end gap-2">
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Default"
+                   StartIcon="@Icons.Material.Filled.GridOn"
+                   OnClick="ExportExcelAsync"
+                   Disabled="@(sales is null || loading)">
+            Excel
+        </MudButton>
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Default"
+                   StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                   OnClick="ExportPdfAsync"
+                   Disabled="@(sales is null || loading)">
+            PDF
+        </MudButton>
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Default"
+                   StartIcon="@Icons.Material.Filled.Description"
+                   OnClick="ExportProductsExcelAsync"
+                   Disabled="@(sales is null || loading || exportingProducts)">
+            Excel detallado
+        </MudButton>
+    </MudItem>
+</MudGrid>
+
+<MudTable Items="sales ?? Array.Empty<SaleListItem>()"
+          T="SaleListItem"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="loading"
+          RowsPerPage="10"
+          Height="500px">
+    <ToolBarContent>
+        <div class="d-flex justify-end w-100">
+            <MudDateRangePicker DateRange="filterDateRange"
+                                DateRangeChanged="OnDateRangeChangedAsync"
+                                Label="Rango de fechas"
+                                Variant="Variant.Outlined"
+                                Margin="Margin.Dense"
+                                Clearable="true"
+                                 MaxDate="maxDate"
+                                Style="max-width: 280px;" />
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh><MudTableSortLabel T="SaleListItem" SortBy="x => x.IdVenta" InitialDirection="SortDirection.Descending">Id</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SaleListItem" SortBy="x => x.CreationDate">Fecha</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SaleListItem" SortBy="x => x.Number">Número</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SaleListItem" SortBy="x => x.ClientName">Cliente</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SaleListItem" SortBy="x => x.SellerName">Vendedor</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SaleListItem" SortBy="x => x.UserActionName">Usuario</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SaleListItem" SortBy="x => x.PaymentMethodName">Método</MudTableSortLabel></MudTh>
+        <MudTh Style="text-align:right;"><MudTableSortLabel T="SaleListItem" SortBy="x => x.Total">Total</MudTableSortLabel></MudTh>
+        <MudTh Style="text-align:right;"><MudTableSortLabel T="SaleListItem" SortBy="x => x.Paid">Pagado</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SaleListItem" SortBy="x => x.Estado">Estado</MudTableSortLabel></MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Id">@row.IdVenta</MudTd>
+        <MudTd DataLabel="Fecha">@row.CreationDate.ToString("g", Culture)</MudTd>
+        <MudTd DataLabel="Número">@row.Number</MudTd>
+        <MudTd DataLabel="Cliente">@row.ClientName</MudTd>
+        <MudTd DataLabel="Vendedor">@row.SellerName</MudTd>
+        <MudTd DataLabel="Usuario">@row.UserActionName</MudTd>
+        <MudTd DataLabel="Método">@row.PaymentMethodName</MudTd>
+        <MudTd DataLabel="Total" Style="text-align:right;">@Format(row.Total)</MudTd>
+        <MudTd DataLabel="Pagado" Style="text-align:right;">@Format(row.Paid)</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string" Size="Size.Small" Color="@(row.Estado == "ANULADA" ? Color.Error : Color.Success)" Variant="Variant.Text">
+                @row.Estado
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Acciones">
+            <div class="d-flex">
+                <MudIconButton Icon="@Icons.Material.Filled.Visibility"
+                               Color="Color.Default"
+                               Size="Size.Small"
+                               OnClick="@(() => OpenDetailAsync(row))"
+                               title="Ver detalle" />
+                <MudIconButton Icon="@Icons.Material.Filled.Print"
+                               Color="Color.Default"
+                               Size="Size.Small"
+                               OnClick="@(() => ReprintPosAsync(row))"
+                               title="Reimprimir POS (Térmica)" />
+                <MudIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                               Color="Color.Default"
+                               Size="Size.Small"
+                               OnClick="@(() => GeneratePdfAsync(row))"
+                               title="Factura Láser (PDF)" />
+                @if (row.Estado != "ANULADA")
+                {
+                    <AuthorizeView Policy="@MenuPolicies.NotasCreditoCreate">
+                        <MudIconButton Icon="@Icons.Material.Filled.NoteAlt"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => OpenCreditNoteAsync(row))"
+                                       title="Generar nota crédito" />
+                    </AuthorizeView>
+                }
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No se encontraron ventas registradas.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private const string ExcelContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private const string PdfContentType = "application/pdf";
+
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+    private IReadOnlyList<SaleListItem>? sales;
+    private bool loading;
+    private bool loadPending;
+    private bool exportingProducts;
+    private string? error;
+    private string? filterTerm;
+    private DateRange? filterDateRange;
+    private DateTime? maxDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        maxDate = (await Clock.TodayAsync(CancellationToken.None)).ToDateTime(TimeOnly.MinValue);
+        await LoadAsync();
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnDateRangeChangedAsync(DateRange? value)
+    {
+        filterDateRange = value?.Start is null && value?.End is null
+            ? null
+            : new DateRange(value?.Start?.Date, value?.End?.Date);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            loadPending = true;
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            do
+            {
+                loadPending = false;
+                error = null;
+                sales = await SaleQueries.ListAsync(
+                    IdTienda,
+                    filterTerm,
+                    filterDateRange?.Start,
+                    filterDateRange?.End,
+                    200,
+                    CancellationToken.None);
+            }
+            while (loadPending);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            sales ??= Array.Empty<SaleListItem>();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task ExportExcelAsync()
+        => await ExportAsync(
+            "xlsx",
+            ExcelContentType,
+            model => SaleHistoryExcelExporter.Generate(model));
+
+    private async Task ExportPdfAsync()
+        => await ExportAsync(
+            "pdf",
+            PdfContentType,
+            model => SaleHistoryPdfExporter.Generate(model));
+
+    private async Task ExportAsync(
+        string extension,
+        string contentType,
+        Func<SaleHistoryExportModel, byte[]> generate)
+    {
+        if (sales is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            var model = new SaleHistoryExportModel(sales, tienda, BuildFilters());
+            var bytes = generate(model);
+            var fileName = $"ventas-registradas-{DateTime.Today:yyyyMMdd}.{extension}";
+
+            await JsRuntime.InvokeVoidAsync(
+                "sbx.downloadFile",
+                fileName,
+                contentType,
+                Convert.ToBase64String(bytes));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private IReadOnlyList<SaleHistoryExportFilter> BuildFilters()
+        =>
+        [
+            new("Búsqueda", string.IsNullOrWhiteSpace(filterTerm) ? "Todas" : filterTerm!),
+            new("Desde", filterDateRange?.Start?.ToString("dd/MM/yyyy", Culture) ?? "Sin límite"),
+            new("Hasta", filterDateRange?.End?.ToString("dd/MM/yyyy", Culture) ?? "Sin límite")
+        ];
+
+    private async Task ExportProductsExcelAsync()
+    {
+        if (sales is null || exportingProducts)
+        {
+            return;
+        }
+
+        exportingProducts = true;
+        try
+        {
+            var ids = sales.Select(sale => sale.IdVenta).ToList();
+            var details = await SaleQueries.GetDetailsByIdsAsync(
+                IdTienda,
+                ids,
+                CancellationToken.None);
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            var model = new SaleHistoryDetailExportModel(details, tienda, BuildFilters());
+            var bytes = SaleHistoryDetailExcelExporter.Generate(model);
+            var fileName = $"ventas-productos-{DateTime.Today:yyyyMMdd}.xlsx";
+
+            await JsRuntime.InvokeVoidAsync(
+                "sbx.downloadFile",
+                fileName,
+                ExcelContentType,
+                Convert.ToBase64String(bytes));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            exportingProducts = false;
+        }
+    }
+
+    private async Task OpenDetailAsync(SaleListItem row)
+    {
+        try
+        {
+            var detail = await SaleQueries.GetByIdAsync(IdTienda, row.IdVenta, CancellationToken.None);
+            if (detail is null)
+            {
+                Snackbar.Add("La venta ya no está disponible.", Severity.Warning);
+                return;
+            }
+
+            var parameters = new DialogParameters { ["Session"] = detail };
+            var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+            var dialog = await DialogService.ShowAsync<SaleDetailDialog>($"Venta {detail.Number}", parameters, options);
+            await dialog.Result;
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task ReprintPosAsync(SaleListItem row)
+    {
+        try
+        {
+            var result = await PosReceiptService.GenerateAndPrintAsync(
+                row.IdVenta,
+                CajaSelection.Code,
+                CancellationToken.None);
+            if (result.Queued && result.PrintJobId is long jobId)
+            {
+                var status = await PrintStatusWaiter.WaitAsync(jobId);
+                PrintFeedback.Show(Snackbar, status, "Ticket impreso.");
+            }
+            else if (result.Printed)
+            {
+                Snackbar.AddSuccess("Impresión enviada a la térmica.");
+            }
+            else
+            {
+                Snackbar.Add($"Error al imprimir: {result.PrintError}", Severity.Warning);
+            }
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task GeneratePdfAsync(SaleListItem row)
+    {
+        try
+        {
+            var sale = await SaleQueries.GetByIdAsync(IdTienda, row.IdVenta, CancellationToken.None);
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+
+            if (sale is null || tienda is null)
+            {
+                Snackbar.Add("No se pudo obtener la información necesaria.", Severity.Warning);
+                return;
+            }
+
+            var pdf = InvoicePdfGenerator.Generate(sale, tienda);
+            await JsRuntime.InvokeVoidAsync("sbx.openPdf", pdf);
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task OpenCreditNoteAsync(SaleListItem row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["IdTienda"] = IdTienda,
+            ["IdVenta"] = row.IdVenta
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<CreateCreditNoteDialog>(
+            "Nueva nota crédito",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

@@ -1,0 +1,11 @@
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+
+IF COL_LENGTH(N'dbo.T_DetalleVenta', N'CodigoLote') IS NULL
+BEGIN
+    ALTER TABLE dbo.T_DetalleVenta
+        ADD CodigoLote NVARCHAR(40) NULL;
+END;
+GO

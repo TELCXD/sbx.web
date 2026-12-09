@@ -1,0 +1,525 @@
+@page "/gastos"
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.GastosRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject IGastoService GastoService
+@inject IGastoCatalogoService GastoCatalogoService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IClock Clock
+
+<PageTitle>Gastos</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-4">Gastos</MudText>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+@if (!CurrentUser.IsAdmin)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true" Class="mb-4">
+        Como usuario solo se muestran los gastos registrados por usted.
+    </MudAlert>
+}
+
+<MudGrid Class="mb-4">
+    <MudItem xs="12" md="4">
+        <MudCard>
+            <MudCardContent>
+                <MudText Typo="Typo.overline">Total registrado</MudText>
+                <MudText Typo="Typo.h5">@Format(TotalRegistered)</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudCard>
+            <MudCardContent>
+                <MudText Typo="Typo.overline">Total anulado</MudText>
+                <MudText Typo="Typo.h5">@Format(TotalVoided)</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudCard>
+            <MudCardContent>
+                <MudText Typo="Typo.overline">Gastos listados</MudText>
+                <MudText Typo="Typo.h5">@(gastos?.Count ?? 0)</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudGrid Class="mb-4">
+    <MudItem xs="12" md="3">
+        <MudDateRangePicker DateRange="filterDateRange"
+                            DateRangeChanged="OnDateRangeChangedAsync"
+                            Label="Rango de fechas"
+                            Variant="Variant.Outlined"
+                            Margin="Margin.Dense"
+                            Clearable="true"
+                            MaxDate="maxDate" />
+    </MudItem>
+    <MudItem xs="12" md="2">
+        <MudSelect T="int?"
+                   Value="filterCategoriaId"
+                   ValueChanged="OnCategoriaChangedAsync"
+                   Label="Categoría"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   Clearable="true">
+            <MudSelectItem T="int?" Value="@((int?)null)">Todas</MudSelectItem>
+            @foreach (var categoria in categorias)
+            {
+                <MudSelectItem T="int?" Value="@((int?)categoria.Id)">@categoria.Nombre</MudSelectItem>
+            }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" md="2">
+        <MudSelect T="int?"
+                   Value="filterSubcategoriaId"
+                   ValueChanged="OnSubcategoriaChangedAsync"
+                   Label="Subcategoría"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   Clearable="true"
+                   Disabled="filterCategoriaId is null">
+            <MudSelectItem T="int?" Value="@((int?)null)">Todas</MudSelectItem>
+            @foreach (var subcategoria in subcategorias)
+            {
+                <MudSelectItem T="int?" Value="@((int?)subcategoria.Id)">@subcategoria.Nombre</MudSelectItem>
+            }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" md="2">
+        <MudSelect T="int?"
+                   Value="filterDetalleId"
+                   ValueChanged="OnDetalleChangedAsync"
+                   Label="Detalle"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   Clearable="true"
+                   Disabled="filterSubcategoriaId is null">
+            <MudSelectItem T="int?" Value="@((int?)null)">Todos</MudSelectItem>
+            @foreach (var detalle in detalles)
+            {
+                <MudSelectItem T="int?" Value="@((int?)detalle.Id)">@detalle.Nombre</MudSelectItem>
+            }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" md="3">
+        <MudAutocomplete T="GastoSupplierLookupItem"
+                         Value="filterSupplier"
+                         ValueChanged="OnSupplierChangedAsync"
+                         SearchFunc="SearchSuppliersAsync"
+                         ToStringFunc="@FormatSupplier"
+                         Label="Proveedor"
+                         Variant="Variant.Outlined"
+                         Margin="Margin.Dense"
+                         Clearable="true"
+                         MinCharacters="0"
+                         MaxItems="50"
+                         DebounceInterval="150"
+                         ShowProgressIndicator="true" />
+    </MudItem>
+    <MudItem xs="12" md="2">
+        <MudSelect T="string"
+                   Value="filterState"
+                   ValueChanged="OnStateChangedAsync"
+                   Label="Estado"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   Clearable="false">
+            <MudSelectItem T="string" Value="@string.Empty">Todos</MudSelectItem>
+            <MudSelectItem T="string" Value="@("REGISTRADO")">Registrado</MudSelectItem>
+            <MudSelectItem T="string" Value="@("ANULADO")">Anulado</MudSelectItem>
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudTextField T="string"
+                      @bind-Value="filterTerm"
+                      Placeholder="Buscar en detalle, referencia o proveedor..."
+                      Variant="Variant.Outlined"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true"
+                      Margin="Margin.Dense"
+                      Clearable="true"
+                      OnKeyDown="OnFilterKeyDownAsync"
+                      OnAdornmentClick="@(() => LoadAsync())" />
+    </MudItem>
+</MudGrid>
+
+<MudTable Items="gastos ?? Array.Empty<GastoDto>()"
+          T="GastoDto"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="loading"
+          RowsPerPage="10"
+          Height="520px">
+    <ToolBarContent>
+        <div class="d-flex justify-end w-100">
+            <AuthorizeView Policy="@MenuPolicies.GastosCreate">
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="OpenCreateAsync">
+                    Nuevo gasto
+                </MudButton>
+            </AuthorizeView>
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh><MudTableSortLabel T="GastoDto" SortBy="x => x.Fecha" InitialDirection="SortDirection.Descending">Fecha</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="GastoDto" SortBy="x => x.Category">Categoría</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="GastoDto" SortBy="x => x.Subcategory">Subcategoría</MudTableSortLabel></MudTh>
+        <MudTh>Detalle</MudTh>
+        <MudTh>Proveedor</MudTh>
+        <MudTh>Referencia</MudTh>
+        <MudTh Style="text-align: right;"><MudTableSortLabel T="GastoDto" SortBy="x => x.Amount">Valor</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="GastoDto" SortBy="x => x.UserName">Usuario</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="GastoDto" SortBy="x => x.State">Estado</MudTableSortLabel></MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Fecha">@row.Fecha.ToString("d", Culture)</MudTd>
+        <MudTd DataLabel="Categoría">@row.Category</MudTd>
+        <MudTd DataLabel="Subcategoría">@(string.IsNullOrWhiteSpace(row.Subcategory) ? "-" : row.Subcategory)</MudTd>
+        <MudTd DataLabel="Detalle">@row.Detail</MudTd>
+        <MudTd DataLabel="Proveedor">@(row.SupplierName ?? "-")</MudTd>
+        <MudTd DataLabel="Referencia">@(row.Reference ?? "-")</MudTd>
+        <MudTd DataLabel="Valor" Style="text-align: right;">@Format(row.Amount)</MudTd>
+        <MudTd DataLabel="Usuario">@row.UserName</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string"
+                     Size="Size.Small"
+                     Color="@(row.State == "ANULADO" ? Color.Error : Color.Success)"
+                     Variant="Variant.Text">
+                @row.State
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Acciones">
+            <div class="d-flex">
+                @if (row.State != "ANULADO")
+                {
+                    <AuthorizeView Policy="@MenuPolicies.GastosUpdate">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => OpenEditAsync(row))"
+                                       title="Editar gasto" />
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@MenuPolicies.GastosDelete">
+                        <MudIconButton Icon="@Icons.Material.Filled.Undo"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => OpenVoidAsync(row))"
+                                       title="Anular gasto" />
+                    </AuthorizeView>
+                }
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No se encontraron gastos.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private IReadOnlyList<GastoDto>? gastos;
+    private IReadOnlyList<GastoCategoriaDto> categorias = [];
+    private IReadOnlyList<GastoSubcategoriaDto> subcategorias = [];
+    private IReadOnlyList<GastoDetalleDto> detalles = [];
+    private bool loading;
+    private bool loadPending;
+    private string? error;
+    private DateRange? filterDateRange;
+    private int? filterCategoriaId;
+    private int? filterSubcategoriaId;
+    private int? filterDetalleId;
+    private GastoSupplierLookupItem? filterSupplier;
+    private string filterState = string.Empty;
+    private string? filterTerm;
+    private DateTime? maxDate;
+
+    private decimal TotalRegistered
+        => gastos?.Where(g => g.State == "REGISTRADO").Sum(g => g.Amount) ?? 0m;
+
+    private decimal TotalVoided
+        => gastos?.Where(g => g.State == "ANULADO").Sum(g => g.Amount) ?? 0m;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        var today = await Clock.TodayAsync(CancellationToken.None);
+        maxDate = today.ToDateTime(TimeOnly.MinValue);
+        filterDateRange = new DateRange(
+            today.AddDays(-30).ToDateTime(TimeOnly.MinValue),
+            maxDate);
+        await LoadCategoriasAsync();
+        await LoadAsync();
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnDateRangeChangedAsync(DateRange? value)
+    {
+        filterDateRange = value?.Start is null && value?.End is null
+            ? null
+            : new DateRange(value?.Start?.Date, value?.End?.Date);
+        await LoadAsync();
+    }
+
+    private async Task OnCategoriaChangedAsync(int? value)
+    {
+        filterCategoriaId = value;
+        filterSubcategoriaId = null;
+        filterDetalleId = null;
+        subcategorias = [];
+        detalles = [];
+
+        if (value is not null)
+        {
+            try
+            {
+                subcategorias = await GastoCatalogoService.GetSubcategoriasAsync(
+                    value.Value,
+                    includeInactive: false,
+                    CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                Snackbar.Add(exception.Message, Severity.Error);
+            }
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task OnSubcategoriaChangedAsync(int? value)
+    {
+        filterSubcategoriaId = value;
+        filterDetalleId = null;
+        detalles = [];
+
+        if (value is not null)
+        {
+            try
+            {
+                detalles = await GastoCatalogoService.GetDetallesAsync(
+                    value.Value,
+                    includeInactive: false,
+                    CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                Snackbar.Add(exception.Message, Severity.Error);
+            }
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task OnDetalleChangedAsync(int? value)
+    {
+        filterDetalleId = value;
+        await LoadAsync();
+    }
+
+    private async Task OnSupplierChangedAsync(GastoSupplierLookupItem? value)
+    {
+        filterSupplier = value;
+        await LoadAsync();
+    }
+
+    private async Task OnStateChangedAsync(string value)
+    {
+        filterState = value;
+        await LoadAsync();
+    }
+
+    private async Task LoadCategoriasAsync()
+    {
+        try
+        {
+            categorias = await GastoCatalogoService.GetCategoriasAsync(
+                includeInactive: false,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            loadPending = true;
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            do
+            {
+                loadPending = false;
+                error = null;
+                gastos = await GastoService.ListAsync(
+                    IdTienda,
+                    new GastoFilter(
+                        filterDateRange?.Start,
+                        filterDateRange?.End,
+                        filterCategoriaId,
+                        filterSubcategoriaId,
+                        filterDetalleId,
+                        filterSupplier?.Id,
+                        string.IsNullOrWhiteSpace(filterState) ? null : filterState,
+                        filterTerm,
+                        500),
+                    CancellationToken.None);
+            }
+            while (loadPending);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            gastos ??= Array.Empty<GastoDto>();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task<IEnumerable<GastoSupplierLookupItem>> SearchSuppliersAsync(
+        string? value,
+        CancellationToken token)
+    {
+        try
+        {
+            return await GastoService.SearchSuppliersAsync(IdTienda, value, 50, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            return [];
+        }
+    }
+
+    private static string FormatSupplier(GastoSupplierLookupItem? supplier)
+        => supplier is null
+            ? string.Empty
+            : $"{supplier.Document} - {supplier.Name}";
+
+    private async Task OpenCreateAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["IdTienda"] = IdTienda,
+            ["GastoId"] = null
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<GastoEditDialog>(
+            "Registrar gasto",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OpenEditAsync(GastoDto row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["IdTienda"] = IdTienda,
+            ["GastoId"] = row.Id
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<GastoEditDialog>(
+            "Editar gasto",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OpenVoidAsync(GastoDto row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Gasto"] = row
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<GastoVoidDialog>(
+            "Anular gasto",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false })
+        {
+            return;
+        }
+
+        try
+        {
+            var reason = result.Data as string;
+            await GastoService.VoidAsync(
+                new VoidGastoCommand(IdTienda, row.Id, reason),
+                CancellationToken.None);
+            Snackbar.AddSuccess("Gasto anulado correctamente.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

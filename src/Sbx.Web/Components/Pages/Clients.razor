@@ -1,0 +1,378 @@
+@page "/clientes"
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.ClientesRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject IClientQueries ClientQueries
+@inject ISetClientActiveUseCase SetClientActive
+@inject IClientExcelExporter ClientExcelExporter
+@inject IClientPdfExporter ClientPdfExporter
+@inject ITiendaQueries TiendaQueries
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JsRuntime
+
+<PageTitle>Clientes</PageTitle>
+
+@* <MudText Typo="Typo.h5" Class="mb-4">Clientes</MudText> *@
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<div class="d-flex flex-wrap align-center gap-2 mb-4">
+    <MudTextField T="string"
+                  @bind-Value="filterTerm"
+                  Placeholder="Buscar documento, nombre, email o teléfono..."
+                  Variant="Variant.Outlined"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true"
+                  Margin="Margin.Dense"
+                  Clearable="true"
+                  OnKeyDown="OnFilterKeyDownAsync"
+                  Style="max-width: 460px;" />
+    <MudButton Variant="Variant.Outlined"
+               Color="Color.Default"
+               StartIcon="@Icons.Material.Filled.GridOn"
+               OnClick="ExportExcelAsync"
+               Disabled="@(clients is null || loading)">
+        Excel
+    </MudButton>
+    <MudButton Variant="Variant.Outlined"
+               Color="Color.Default"
+               StartIcon="@Icons.Material.Filled.PictureAsPdf"
+               OnClick="ExportPdfAsync"
+               Disabled="@(clients is null || loading)">
+        PDF
+    </MudButton>
+</div>
+
+<MudTable Items="clients ?? Array.Empty<ClientRecordListItem>()"
+          T="ClientRecordListItem"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="loading"
+          Class="sbx-inventory-table"
+          RowsPerPage="10"
+          Height="500px">
+    <ToolBarContent>
+        <div class="sbx-inventory-toolbar">
+            <AuthorizeView Policy="@MenuPolicies.ClientesCreate" Context="createClient">
+                <div class="sbx-inventory-actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.PersonAdd"
+                               OnClick="OpenCreateAsync">
+                        Nuevo cliente
+                    </MudButton>
+                </div>
+            </AuthorizeView>
+            <div class="sbx-inventory-filters">
+                <MudSelect T="bool?"
+                           Value="filterActive"
+                           ValueChanged="OnActiveChangedAsync"
+                           Label="Estado"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Clearable="false"
+                           OuterClass="sbx-inventory-tipo">
+                    <MudSelectItem T="bool?" Value="@((bool?)null)">Todos</MudSelectItem>
+                    <MudSelectItem T="bool?" Value="@((bool?)true)">Activos</MudSelectItem>
+                    <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivos</MudSelectItem>
+                </MudSelect>
+            </div>
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh><MudTableSortLabel T="ClientRecordListItem" SortBy="x => x.IdCliente" InitialDirection="SortDirection.Descending">Id</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="ClientRecordListItem" SortBy="x => x.Document">Documento</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="ClientRecordListItem" SortBy="x => x.Name">Nombre</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="ClientRecordListItem" SortBy="x => x.Email">Email</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="ClientRecordListItem" SortBy="x => x.Phone">Teléfono</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="ClientRecordListItem" SortBy="x => x.CityName">Ciudad</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="ClientRecordListItem" SortBy="x => x.TipoClienteName">Tipo</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="ClientRecordListItem" SortBy="x => x.Active">Estado</MudTableSortLabel></MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Id">@row.IdCliente</MudTd>
+        <MudTd DataLabel="Documento">@row.Document</MudTd>
+        <MudTd DataLabel="Nombre">@row.Name</MudTd>
+        <MudTd DataLabel="Email">@(string.IsNullOrWhiteSpace(row.Email) ? "-" : row.Email)</MudTd>
+        <MudTd DataLabel="Teléfono">@(string.IsNullOrWhiteSpace(row.Phone) ? "-" : row.Phone)</MudTd>
+        <MudTd DataLabel="Ciudad">@row.CityName</MudTd>
+        <MudTd DataLabel="Tipo">@row.TipoClienteName</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string"
+                     Size="Size.Small"
+                     Variant="Variant.Text"
+                     Color="@(row.Active ? Color.Success : Color.Default)">
+                @(row.Active ? "Activo" : "Inactivo")
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Acciones">
+            <div class="d-flex">
+                <AuthorizeView Policy="@MenuPolicies.ClientesUpdate" Context="editClient">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Color="Color.Default"
+                                   Size="Size.Small"
+                                   OnClick="@(() => OpenEditAsync(row))"
+                                   title="Editar cliente" />
+                </AuthorizeView>
+                @if (!row.IsDefault)
+                {
+                    <AuthorizeView Policy="@MenuPolicies.ClientesDelete" Context="toggleClient">
+                        @if (row.Active)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.PersonOff"
+                                           Color="Color.Default"
+                                           Size="Size.Small"
+                                           OnClick="@(() => DeactivateAsync(row))"
+                                           title="Desactivar cliente" />
+                        }
+                        else
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                                           Color="Color.Default"
+                                           Size="Size.Small"
+                                           OnClick="@(() => ActivateAsync(row))"
+                                           title="Activar cliente" />
+                        }
+                    </AuthorizeView>
+                }
+                else
+                {
+                    <MudIcon Icon="@Icons.Material.Filled.Lock"
+                             Color="Color.Default"
+                             Size="Size.Small"
+                             title="Cliente protegido" />
+                }
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No se encontraron clientes.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private const string ExcelContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private const string PdfContentType = "application/pdf";
+
+    private IReadOnlyList<ClientRecordListItem>? clients;
+    private bool loading;
+    private bool loadPending;
+    private string? error;
+    private string? filterTerm;
+    private bool? filterActive;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnActiveChangedAsync(bool? value)
+    {
+        filterActive = value;
+        await LoadAsync();
+    }
+
+    private async Task ExportExcelAsync()
+        => await ExportAsync(
+            "xlsx",
+            ExcelContentType,
+            model => ClientExcelExporter.Generate(model));
+
+    private async Task ExportPdfAsync()
+        => await ExportAsync(
+            "pdf",
+            PdfContentType,
+            model => ClientPdfExporter.Generate(model));
+
+    private async Task ExportAsync(
+        string extension,
+        string contentType,
+        Func<ClientExportModel, byte[]> generate)
+    {
+        if (clients is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            var model = new ClientExportModel(clients, tienda, BuildFilters());
+            var bytes = generate(model);
+            var fileName = $"clientes-{DateTime.Today:yyyyMMdd}.{extension}";
+
+            await JsRuntime.InvokeVoidAsync(
+                "sbx.downloadFile",
+                fileName,
+                contentType,
+                Convert.ToBase64String(bytes));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private IReadOnlyList<ClientExportFilter> BuildFilters()
+        =>
+        [
+            new("Búsqueda", string.IsNullOrWhiteSpace(filterTerm) ? "Todos" : filterTerm!),
+            new("Estado", filterActive switch
+            {
+                true => "Activos",
+                false => "Inactivos",
+                _ => "Todos"
+            })
+        ];
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            loadPending = true;
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            do
+            {
+                loadPending = false;
+                error = null;
+                clients = await ClientQueries.ListAsync(
+                    filterTerm,
+                    filterActive,
+                    500,
+                    CancellationToken.None);
+            }
+            while (loadPending);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            clients ??= Array.Empty<ClientRecordListItem>();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OpenCreateAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["ClientId"] = null
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true
+        };
+        var dialog = await DialogService.ShowAsync<ClientEditDialog>(
+            "Nuevo cliente",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OpenEditAsync(ClientRecordListItem row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ClientId"] = row.IdCliente
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true
+        };
+        var dialog = await DialogService.ShowAsync<ClientEditDialog>(
+            "Editar cliente",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task ActivateAsync(ClientRecordListItem row)
+    {
+        try
+        {
+            await SetClientActive.ExecuteAsync(row.IdCliente, true, CancellationToken.None);
+            Snackbar.AddSuccess($"Cliente {row.Name} activado.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task DeactivateAsync(ClientRecordListItem row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Title"] = "Desactivar cliente",
+            ["Message"] = $"¿Está seguro de desactivar el cliente {row.Name}?",
+            ["ConfirmText"] = "Desactivar"
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.ExtraSmall,
+            FullWidth = true
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>(
+            "Desactivar cliente",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        try
+        {
+            await SetClientActive.ExecuteAsync(row.IdCliente, false, CancellationToken.None);
+            Snackbar.AddSuccess($"Cliente {row.Name} desactivado.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+}

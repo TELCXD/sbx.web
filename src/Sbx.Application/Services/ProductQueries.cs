@@ -1,0 +1,264 @@
+using Sbx.Application.Abstractions;
+using Sbx.Application.Catalog;
+using Sbx.Application.Inventory;
+using Sbx.Application.Promotions;
+using Sbx.Domain.Catalog;
+using Sbx.Application.Tenancy;
+
+namespace Sbx.Application.Services;
+
+public sealed class ProductQueries(
+    IProductRepository repository,
+    IProductPresentationRepository presentationRepository,
+    IPromotionPricingService promotionPricingService,
+    IStockRepository stockRepository,
+    ICurrentUser currentUser) : IProductQueries
+{
+    public async Task<IReadOnlyList<ProductListItem>> SearchAsync(
+        string? term,
+        int take,
+        CancellationToken cancellationToken,
+        bool includeInactive = false)
+    {
+        var products = await repository.SearchAsync(
+            term,
+            Math.Clamp(take, 1, 500),
+            cancellationToken,
+            includeInactive);
+        return await WithCurrentStoreStockAsync(products, cancellationToken);
+    }
+
+    public async Task<ProductBarcodeMatchDto?> FindByBarcodeAsync(
+        string barcode,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(barcode))
+        {
+            return null;
+        }
+
+        var code = barcode.Trim();
+        var product = await repository.GetByBarcodeAsync(code, cancellationToken);
+        if (product is not null)
+        {
+            var products = await WithCurrentStoreStockAsync([product], cancellationToken);
+            var presentations = await GetPresentationsAsync(
+                product.Id,
+                includeInactive: false,
+                cancellationToken);
+
+            return new ProductBarcodeMatchDto(
+                products[0],
+                SelectPrincipal(presentations),
+                code);
+        }
+
+        var tenantId = TenantScope.GetTenantId(currentUser);
+        var matches = await presentationRepository.GetByBarcodeAsync(
+            tenantId,
+            code,
+            cancellationToken);
+        if (matches.Count == 0)
+        {
+            return null;
+        }
+
+        var ordered = matches
+            .OrderByDescending(item => item.EsPrincipal)
+            .ThenBy(item => item.EsBase ? 0 : 1)
+            .ThenBy(item => item.FactorBase)
+            .ThenBy(item => item.Id)
+            .ToList();
+        var selected = ordered[0];
+        var productsById = await repository.GetByIdsAsync([selected.IdProducto], cancellationToken);
+        if (productsById.Count == 0)
+        {
+            return null;
+        }
+
+        var enriched = await WithCurrentStoreStockAsync(productsById, cancellationToken);
+        var ambiguous = ordered
+            .Select(item => item.IdProducto)
+            .Distinct()
+            .Count() > 1;
+
+        return new ProductBarcodeMatchDto(
+            enriched[0],
+            selected,
+            code,
+            ambiguous);
+    }
+
+    private static ProductPresentationDto? SelectPrincipal(
+        IReadOnlyList<ProductPresentationDto> presentations)
+        => presentations.FirstOrDefault(item => item.EsPrincipal)
+            ?? presentations.FirstOrDefault(item => item.EsBase)
+            ?? presentations.FirstOrDefault();
+
+    public async Task<IReadOnlyList<ProductListItem>> GetByIdsAsync(
+        IReadOnlyList<int> ids,
+        CancellationToken cancellationToken)
+    {
+        var products = await repository.GetByIdsAsync(ids, cancellationToken);
+        return await WithCurrentStoreStockAsync(products, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ProductListItem>> GetFavoriteProductsAsync(
+        int take,
+        CancellationToken cancellationToken)
+    {
+        var idTienda = currentUser.IdTienda
+            ?? throw new InvalidOperationException("No hay tienda activa para el usuario.");
+        var products = await repository.GetTopSellingAsync(
+            idTienda,
+            Math.Clamp(take, 1, 10),
+            cancellationToken);
+        return await WithCurrentStoreStockAsync(products, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<ProductListItem>> WithCurrentStoreStockAsync(
+        IReadOnlyList<Product> products,
+        CancellationToken cancellationToken)
+    {
+        _ = TenantScope.GetTenantId(currentUser);
+        var idTienda = currentUser.IdTienda
+            ?? throw new InvalidOperationException("No hay tienda activa para el usuario.");
+        var ids = products.Select(product => product.Id).Distinct().ToArray();
+        var stocks = await stockRepository.GetStockByProductIdsAsync(idTienda, ids, cancellationToken);
+        var principals = await presentationRepository.GetPrincipalByProductIdsAsync(
+            TenantScope.GetTenantId(currentUser),
+            ids,
+            cancellationToken);
+
+        return products.Select(product =>
+        {
+            principals.TryGetValue(product.Id, out var principal);
+            return new ProductListItem(
+                product.Id,
+                product.Sku,
+                product.Barcode,
+                product.Name,
+                product.TipoProducto,
+                product.BasePrice,
+                product.BaseCost,
+                product.TaxRate,
+                product.IsInventoryTracked,
+                stocks.TryGetValue(product.Id, out var stock) ? stock : 0m,
+                product.SaleType,
+                principal?.Nombre,
+                principal?.PrecioVenta,
+                principal?.FactorBase ?? 1m,
+                product.Activo,
+                product.DeletedAt);
+        }).ToList();
+    }
+
+    public async Task<ProductDetailsDto?> GetByIdAsync(int id, CancellationToken cancellationToken)
+    {
+        var products = await repository.GetByIdsAsync([id], cancellationToken);
+        var product = products.FirstOrDefault();
+        if (product is null)
+        {
+            return null;
+        }
+
+        return new ProductDetailsDto(
+            product.Id,
+            product.Sku,
+            product.Barcode,
+            product.Name,
+            product.TipoProducto,
+            product.BaseCost,
+            product.BasePrice,
+            product.TaxRate,
+            product.IsInventoryTracked,
+            product.IdCategory,
+            product.IdBrand,
+            product.IdUnit,
+            product.IdTribute,
+            product.CreationDate,
+            product.UpdateDate,
+            product.IdUserAction,
+            product.Activo,
+            product.DeletedAt,
+            product.SaleType,
+            product.StockMinimo,
+            product.StockMaximo);
+    }
+
+    public Task<ProductFormOptions> GetFormOptionsAsync(CancellationToken cancellationToken)
+        => repository.GetFormOptionsAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ProductPresentationDto>> GetPresentationsAsync(
+        int idProducto,
+        bool includeInactive,
+        CancellationToken cancellationToken)
+    {
+        var tenantId = TenantScope.GetTenantId(currentUser);
+        var presentations = await presentationRepository.GetByProductAsync(
+            tenantId,
+            idProducto,
+            includeInactive,
+            cancellationToken);
+
+        if (presentations.Count == 0)
+        {
+            return presentations;
+        }
+
+        var promotions = await promotionPricingService.ResolveForProductAsync(
+            idProducto,
+            presentations,
+            cancellationToken);
+
+        return presentations
+            .Select(presentation =>
+            {
+                if (!promotions.TryGetValue(presentation.Id, out var promotion)
+                    || !promotion.HasPromotion)
+                {
+                    return presentation;
+                }
+
+                return presentation with
+                {
+                    PromotionPrice = promotion.FinalPrice,
+                    PromotionName = promotion.NombrePromocion,
+                    IdPromotion = promotion.IdPromocion,
+                    PromotionType = promotion.Tipo,
+                    PromotionValue = promotion.Porcentaje ?? promotion.Valor,
+                    PromotionEndDate = promotion.FechaFin?.ToDateTime(TimeOnly.MinValue)
+                };
+            })
+            .ToList();
+    }
+
+    public Task<decimal> GetCurrentStockAsync(
+        int idTienda,
+        int idProducto,
+        CancellationToken cancellationToken)
+    {
+        TenantScope.EnsureStore(idTienda, currentUser.IdTienda);
+        return stockRepository.GetStockAsync(idTienda, idProducto, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ProductLotDto>> GetLotsAsync(
+        int idTienda,
+        int idProducto,
+        CancellationToken cancellationToken)
+    {
+        _ = TenantScope.GetTenantId(currentUser);
+        TenantScope.EnsureStore(idTienda, currentUser.IdTienda);
+        var lots = await stockRepository.GetLotsAsync(
+            idTienda,
+            idProducto,
+            cancellationToken);
+        return lots
+            .Select(lot => new ProductLotDto(
+                lot.Lot,
+                lot.Expiration,
+                lot.Available,
+                lot.Cost))
+            .ToList();
+    }
+}

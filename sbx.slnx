@@ -1,0 +1,10 @@
+<Solution>
+  <Project Path="src/Sbx.Domain/Sbx.Domain.csproj" />
+  <Project Path="src/Sbx.Application/Sbx.Application.csproj" />
+  <Project Path="src/Sbx.Infrastructure/Sbx.Infrastructure.csproj" />
+  <Project Path="src/Sbx.Printing/Sbx.Printing.csproj" />
+  <Project Path="src/Sbx.PrintAgent/Sbx.PrintAgent.csproj" />
+  <Project Path="src/Sbx.Web/Sbx.Web.csproj" />
+  <Project Path="tests/Sbx.UnitTests/Sbx.UnitTests.csproj" />
+  <Project Path="tests/Sbx.IntegrationTests/Sbx.IntegrationTests.csproj" />
+</Solution>

@@ -1,0 +1,153 @@
+@page "/login"
+@attribute [ExcludeFromInteractiveRouting]
+@layout BlankLayout
+
+<PageTitle>Iniciar sesión</PageTitle>
+
+@if (!redirecting)
+{
+    <main class="sbx-auth-page">
+        <section class="sbx-auth-card">
+            <img class="sbx-auth-logo"
+                 src="/images/Logo_SBX.png"
+                 alt="SBX" />
+
+            <header class="sbx-auth-header">
+                <h1>Inicio de sesión</h1>
+                <p>
+                    ¿Aún no tienes una cuenta?
+                    <a href="/registro">Créala aquí</a>
+                </p>
+            </header>
+
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <div class="sbx-auth-error" role="alert">@error</div>
+            }
+
+            <EditForm Model="Input!" OnValidSubmit="SubmitAsync" FormName="LoginForm">
+                <label class="sbx-auth-field">
+                    <span>Correo electrónico o usuario</span>
+                    <div class="sbx-auth-input-wrap">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                             stroke-width="1.8" aria-hidden="true">
+                            <path d="M20 21a8 8 0 0 0-16 0" stroke-linecap="round" />
+                            <circle cx="12" cy="7" r="4" />
+                        </svg>
+                        <InputText id="userName"
+                                   class="sbx-auth-input"
+                                   @bind-Value="Input!.UserName"
+                                   autocomplete="username" />
+                    </div>
+                </label>
+
+                <label class="sbx-auth-field">
+                    <span>Contraseña</span>
+                    <div class="sbx-auth-input-wrap">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                             stroke-width="1.8" aria-hidden="true">
+                            <rect x="5" y="10" width="14" height="10" rx="2" />
+                            <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke-linecap="round" />
+                        </svg>
+                        <InputText id="password"
+                                   type="password"
+                                   class="sbx-auth-input"
+                                   @bind-Value="Input!.Password"
+                                   autocomplete="current-password" />
+                    </div>
+                </label>
+
+                <div class="sbx-auth-forgot">
+                    <a href="/recuperar-contrasena">¿Olvidaste tu contraseña?</a>
+                </div>
+
+                <button class="sbx-auth-button" type="submit" disabled="@busy">
+                    @(busy ? "Ingresando..." : "Ingresar")
+                </button>
+            </EditForm>
+        </section>
+    </main>
+}
+
+@code {
+    [SupplyParameterFromForm]
+    public LoginModel? Input { get; set; }
+
+    private string? error;
+    private bool busy;
+    private bool redirecting;
+
+    [Inject]
+    private IAuthService Auth { get; set; } = default!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = default!;
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+
+        if (HttpContext?.User.Identity?.IsAuthenticated == true)
+        {
+            redirecting = true;
+            Navigation.NavigateTo("/", forceLoad: true);
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (HttpContext is null)
+        {
+            Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+            return;
+        }
+
+        busy = true;
+        error = null;
+        LoginResult? result = null;
+
+        try
+        {
+            result = await Auth.LoginAsync(
+                new LoginRequest(Input!.UserName, Input!.Password),
+                CancellationToken.None);
+            if (result is null)
+            {
+                error = "Usuario o contraseña incorrectos.";
+                return;
+            }
+
+            var principal = AuthClaims.CreatePrincipal(result);
+            await HttpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                principal,
+                new AuthenticationProperties
+                {
+                    IsPersistent = true,
+                    ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8)
+                });
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        if (result is not null && error is null)
+        {
+            Navigation.NavigateTo("/", forceLoad: true);
+        }
+    }
+
+    public sealed class LoginModel
+    {
+        public string UserName { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+    }
+}

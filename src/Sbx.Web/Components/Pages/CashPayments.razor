@@ -1,0 +1,398 @@
+@page "/caja/pagos"
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.CajaRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject ICashPaymentService CashPaymentService
+@inject ICashSessionService CashSession
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IClock Clock
+
+<PageTitle>Pagos de caja</PageTitle>
+
+@* <MudText Typo="Typo.h5" Class="mb-4">Pagos de caja</MudText> *@
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+@if (!CurrentUser.IsAdmin)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true" Class="mb-4">
+        Como cajero solo se muestran los pagos registrados por usted.
+    </MudAlert>
+}
+
+@if (openSession is null)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+        No hay una caja abierta para el usuario. Puede consultar los pagos registrados, pero para registrar o anular uno debe abrir la caja.
+    </MudAlert>
+}
+
+<MudGrid Class="mb-4">
+    <MudItem xs="12" md="4">
+        <MudCard>
+            <MudCardContent>
+                <MudText Typo="Typo.overline">Total registrado</MudText>
+                <MudText Typo="Typo.h5">@Format(TotalRegistered)</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudCard>
+            <MudCardContent>
+                <MudText Typo="Typo.overline">Total anulado</MudText>
+                <MudText Typo="Typo.h5">@Format(TotalVoided)</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudCard>
+            <MudCardContent>
+                <MudText Typo="Typo.overline">Pagos listados</MudText>
+                <MudText Typo="Typo.h5">@(payments?.Count ?? 0)</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudGrid Class="mb-4">
+    <MudItem xs="12" md="3">
+        <MudDateRangePicker DateRange="filterDateRange"
+                            DateRangeChanged="OnDateRangeChangedAsync"
+                            Label="Rango de fechas"
+                            Variant="Variant.Outlined"
+                            Margin="Margin.Dense"
+                            Clearable="true"
+                            MaxDate="maxDate" />
+    </MudItem>
+    <MudItem xs="12" md="3">
+        <MudAutocomplete T="SupplierLookupItem"
+                         Value="filterSupplier"
+                         ValueChanged="OnSupplierChangedAsync"
+                         SearchFunc="SearchSuppliersAsync"
+                         ToStringFunc="@FormatSupplier"
+                         Label="Proveedor"
+                         Placeholder="Documento o razón social..."
+                         Variant="Variant.Outlined"
+                         Margin="Margin.Dense"
+                         Clearable="true"
+                         MinCharacters="0"
+                         MaxItems="50"
+                         DebounceInterval="150"
+                         ShowProgressIndicator="true" />
+    </MudItem>
+    <MudItem xs="12" md="2">
+        <MudSelect T="string"
+                   Value="filterCategory"
+                   ValueChanged="OnCategoryChangedAsync"
+                   Label="Categoría"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   Clearable="false">
+            <MudSelectItem T="string" Value="@string.Empty">Todas</MudSelectItem>
+            @foreach (var category in CashPaymentCategories.All)
+            {
+                <MudSelectItem T="string" Value="@category.Code">@category.Name</MudSelectItem>
+            }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" md="2">
+        <MudSelect T="string"
+                   Value="filterState"
+                   ValueChanged="OnStateChangedAsync"
+                   Label="Estado"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   Clearable="false">
+            <MudSelectItem T="string" Value="@string.Empty">Todos</MudSelectItem>
+            <MudSelectItem T="string" Value="@("REGISTRADO")">Registrado</MudSelectItem>
+            <MudSelectItem T="string" Value="@("ANULADO")">Anulado</MudSelectItem>
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" md="2">
+        <MudTextField T="string"
+                      @bind-Value="filterTerm"
+                      Placeholder="Descripción o referencia..."
+                      Variant="Variant.Outlined"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true"
+                      Margin="Margin.Dense"
+                      Clearable="true"
+                      OnKeyDown="OnFilterKeyDownAsync"
+                      OnAdornmentClick="@(() => LoadAsync())" />
+    </MudItem>
+</MudGrid>
+
+<MudTable Items="payments ?? Array.Empty<CashPaymentDto>()"
+          T="CashPaymentDto"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="loading"
+          RowsPerPage="10"
+          Height="520px">
+    <ToolBarContent>
+        <div class="d-flex justify-end w-100">
+            <AuthorizeView Policy="@MenuPolicies.CajaCreate">
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.Payments"
+                           OnClick="OpenPaymentDialogAsync"
+                           Disabled="openSession is null">
+                    Registrar pago
+                </MudButton>
+            </AuthorizeView>
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh><MudTableSortLabel T="CashPaymentDto" SortBy="x => x.CreatedAt" InitialDirection="SortDirection.Descending">Fecha</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CashPaymentDto" SortBy="x => x.SessionId">Sesión</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CashPaymentDto" SortBy="x => x.SupplierName">Proveedor</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CashPaymentDto" SortBy="x => x.Category">Categoría</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CashPaymentDto" SortBy="x => x.Description">Descripción</MudTableSortLabel></MudTh>
+        <MudTh>Referencia</MudTh>
+        <MudTh Style="text-align: right;"><MudTableSortLabel T="CashPaymentDto" SortBy="x => x.Amount">Valor</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CashPaymentDto" SortBy="x => x.UserName">Usuario</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CashPaymentDto" SortBy="x => x.State">Estado</MudTableSortLabel></MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Fecha">@row.CreatedAt.ToString("g", Culture)</MudTd>
+        <MudTd DataLabel="Sesión">@row.SessionId</MudTd>
+        <MudTd DataLabel="Proveedor">@(row.SupplierName ?? "-")</MudTd>
+        <MudTd DataLabel="Categoría">@CashPaymentCategories.GetLabel(row.Category)</MudTd>
+        <MudTd DataLabel="Descripción">@row.Description</MudTd>
+        <MudTd DataLabel="Referencia">@(row.Reference ?? "-")</MudTd>
+        <MudTd DataLabel="Valor" Style="text-align: right;">@Format(row.Amount)</MudTd>
+        <MudTd DataLabel="Usuario">@row.UserName</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string"
+                     Size="Size.Small"
+                     Color="@(row.State == "ANULADO" ? Color.Error : Color.Success)"
+                     Variant="Variant.Text">
+                @row.State
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Acciones">
+            @if (row.State == "REGISTRADO" && row.SessionState == "ABIERTA" && row.SessionId == openSession?.Id)
+            {
+                <AuthorizeView Policy="@MenuPolicies.CajaCreate">
+                    <MudIconButton Icon="@Icons.Material.Filled.Undo"
+                                   Color="Color.Default"
+                                   Size="Size.Small"
+                                   OnClick="@(() => VoidPaymentAsync(row))"
+                                   title="Anular pago" />
+                </AuthorizeView>
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No se encontraron pagos de caja.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private IReadOnlyList<CashPaymentDto>? payments;
+    private CashSessionDto? openSession;
+    private bool loading;
+    private bool loadPending;
+    private string? error;
+    private DateRange? filterDateRange;
+    private SupplierLookupItem? filterSupplier;
+    private string filterCategory = string.Empty;
+    private string filterState = string.Empty;
+    private string? filterTerm;
+    private DateTime? maxDate;
+
+    private decimal TotalRegistered
+        => payments?.Where(p => p.State == "REGISTRADO").Sum(p => p.Amount) ?? 0m;
+
+    private decimal TotalVoided
+        => payments?.Where(p => p.State == "ANULADO").Sum(p => p.Amount) ?? 0m;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        var today = await Clock.TodayAsync(CancellationToken.None);
+        maxDate = today.ToDateTime(TimeOnly.MinValue);
+        filterDateRange = new DateRange(
+            today.AddDays(-30).ToDateTime(TimeOnly.MinValue),
+            maxDate);
+        await LoadAsync();
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnDateRangeChangedAsync(DateRange? value)
+    {
+        filterDateRange = value?.Start is null && value?.End is null
+            ? null
+            : new DateRange(value?.Start?.Date, value?.End?.Date);
+        await LoadAsync();
+    }
+
+    private async Task OnSupplierChangedAsync(SupplierLookupItem? value)
+    {
+        filterSupplier = value;
+        await LoadAsync();
+    }
+
+    private async Task OnCategoryChangedAsync(string value)
+    {
+        filterCategory = value;
+        await LoadAsync();
+    }
+
+    private async Task OnStateChangedAsync(string value)
+    {
+        filterState = value;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            loadPending = true;
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            do
+            {
+                loadPending = false;
+                error = null;
+                openSession = await CashSession.GetOpenAsync(IdTienda, CancellationToken.None);
+                payments = await CashPaymentService.ListAsync(
+                    IdTienda,
+                    new CashPaymentFilter(
+                        filterDateRange?.Start is DateTime from ? DateOnly.FromDateTime(from) : null,
+                        filterDateRange?.End is DateTime to ? DateOnly.FromDateTime(to) : null,
+                        null,
+                        filterSupplier?.Id,
+                        string.IsNullOrWhiteSpace(filterCategory) ? null : filterCategory,
+                        string.IsNullOrWhiteSpace(filterState) ? null : filterState,
+                        filterTerm,
+                        500),
+                    CancellationToken.None);
+            }
+            while (loadPending);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            payments ??= Array.Empty<CashPaymentDto>();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task<IEnumerable<SupplierLookupItem>> SearchSuppliersAsync(
+        string? value,
+        CancellationToken token)
+    {
+        try
+        {
+            return await CashPaymentService.SearchSuppliersAsync(IdTienda, value, 50, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            return [];
+        }
+    }
+
+    private static string FormatSupplier(SupplierLookupItem? supplier)
+        => supplier is null
+            ? string.Empty
+            : $"{supplier.Document} - {supplier.Name}";
+
+    private async Task OpenPaymentDialogAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["IdTienda"] = IdTienda
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<CashPaymentDialog>(
+            "Registrar pago en efectivo",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task VoidPaymentAsync(CashPaymentDto payment)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Payment"] = payment
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<CashPaymentVoidDialog>(
+            "Anular pago",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is not { Canceled: false })
+        {
+            return;
+        }
+
+        try
+        {
+            var reason = result.Data as string;
+            await CashPaymentService.VoidAsync(
+                new VoidCashPaymentCommand(IdTienda, payment.Id, reason),
+                CancellationToken.None);
+            Snackbar.AddSuccess("Pago anulado correctamente.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

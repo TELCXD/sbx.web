@@ -1,0 +1,479 @@
+@page "/inventario/alertas"
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.InventarioRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject IInventoryAlertQueries InventoryAlertQueries
+@inject IProductQueries ProductQueries
+@inject IInventoryAlertExcelExporter AlertExcelExporter
+@inject IInventoryAlertPdfExporter AlertPdfExporter
+@inject ITiendaQueries TiendaQueries
+@inject IDialogService DialogService
+@inject IClock Clock
+@inject ISnackbar Snackbar
+@inject IJSRuntime JsRuntime
+
+<PageTitle>Alertas de inventario</PageTitle>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="2">
+            <MudSelect T="InventoryAlertType"
+                       @bind-Value="alertType"
+                       Label="Tipo de alerta"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       FullWidth="true">
+                <MudSelectItem T="InventoryAlertType" Value="@InventoryAlertType.All">Todas</MudSelectItem>
+                <MudSelectItem T="InventoryAlertType" Value="@InventoryAlertType.OutOfStock">Sin stock</MudSelectItem>
+                <MudSelectItem T="InventoryAlertType" Value="@InventoryAlertType.LowStock">Bajo mínimo</MudSelectItem>
+                <MudSelectItem T="InventoryAlertType" Value="@InventoryAlertType.OverStock">Sobre máximo</MudSelectItem>
+                <MudSelectItem T="InventoryAlertType" Value="@InventoryAlertType.ExpiringSoon">Próximos a vencer</MudSelectItem>
+                <MudSelectItem T="InventoryAlertType" Value="@InventoryAlertType.Expired">Vencidos</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudNumericField T="int"
+                             @bind-Value="daysToExpire"
+                             Label="Días de anticipación"
+                             Min="1"
+                             Max="3650"
+                             Step="1"
+                             Variant="Variant.Outlined"
+                             Margin="Margin.Dense"
+                             FullWidth="true" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudAutocomplete T="ProductListItem"
+                             Value="selectedProduct"
+                             ValueChanged="OnProductSelected"
+                             SearchFunc="@SearchProductsAsync"
+                             ToStringFunc="@FormatProduct"
+                             Label="Producto"
+                             Placeholder="Id, nombre, SKU o código de barras..."
+                             Variant="Variant.Outlined"
+                             Margin="Margin.Dense"
+                             Clearable="true"
+                             MinCharacters="0"
+                             MaxItems="20"
+                             DebounceInterval="150"
+                             ShowProgressIndicator="true"
+                             FullWidth="true" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudTextField T="string"
+                          @bind-Value="term"
+                          Label="Buscar"
+                          Placeholder="Nombre, SKU, código de barras o lote..."
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Clearable="true"
+                          Immediate="true"
+                          OnKeyDown="OnKeyDownAsync"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          FullWidth="true" />
+        </MudItem>
+        <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.FilterAlt"
+                       OnClick="LoadAsync"
+                       Disabled="loading">
+                Aplicar
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.Clear"
+                       OnClick="ClearAsync"
+                       Disabled="loading">
+                Limpiar
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+
+    <div class="d-flex flex-wrap align-center gap-2 mt-2">
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Default"
+                   StartIcon="@Icons.Material.Filled.GridOn"
+                   OnClick="ExportExcelAsync"
+                   Disabled="@(result is null || loading)">
+            Excel
+        </MudButton>
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Default"
+                   StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                   OnClick="ExportPdfAsync"
+                   Disabled="@(result is null || loading)">
+            PDF
+        </MudButton>
+    </div>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Default" Class="mb-4" />
+}
+
+@if (result is not null)
+{
+    var summary = result.Summary;
+    <MudGrid Class="mb-4" Spacing="3">
+        <MudItem xs="12" sm="6" lg="2">
+            <MudPaper Outlined="true" Class="pa-3 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Sin stock</MudText>
+                <MudText Typo="Typo.h5" Color="Color.Error">@summary.OutOfStock</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="2">
+            <MudPaper Outlined="true" Class="pa-3 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Bajo mínimo</MudText>
+                <MudText Typo="Typo.h5" Color="Color.Warning">@summary.LowStock</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="2">
+            <MudPaper Outlined="true" Class="pa-3 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Sobre máximo</MudText>
+                <MudText Typo="Typo.h5" Color="Color.Info">@summary.OverStock</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="2">
+            <MudPaper Outlined="true" Class="pa-3 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Próximos a vencer</MudText>
+                <MudText Typo="Typo.h5" Color="Color.Warning">@summary.ExpiringSoon</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="2">
+            <MudPaper Outlined="true" Class="pa-3 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Vencidos</MudText>
+                <MudText Typo="Typo.h5" Color="Color.Error">@summary.Expired</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    @if (result.StockAlerts.Count > 0)
+    {
+        <MudText Typo="Typo.h6" Class="mb-2">Alertas de stock</MudText>
+        <MudTable Items="result.StockAlerts"
+                  T="StockAlertItem"
+                  Dense="true"
+                  Hover="true"
+                  Striped="true"
+                  Bordered="true"
+                  FixedHeader="true"
+                  Height="360px"
+                  Class="mb-6">
+            <HeaderContent>
+                <MudTh>IdProducto</MudTh>
+                <MudTh>Producto</MudTh>
+                <MudTh>SKU</MudTh>
+                <MudTh Style="text-align:right;">Stock actual</MudTh>
+                <MudTh Style="text-align:right;">Mínimo</MudTh>
+                <MudTh Style="text-align:right;">Máximo</MudTh>
+                <MudTh>Estado</MudTh>
+                <MudTh>Acciones</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="row">
+                <MudTd DataLabel="IdProducto">@row.IdProducto</MudTd>
+                <MudTd DataLabel="Producto">
+                    @row.Name
+                    @if (!string.IsNullOrWhiteSpace(row.Barcode))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Código: @row.Barcode</MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="SKU">@(row.Sku ?? "-")</MudTd>
+                <MudTd DataLabel="Stock actual" Style="text-align:right;">@FormatQuantity(row.Stock)</MudTd>
+                <MudTd DataLabel="Mínimo" Style="text-align:right;">@FormatQuantity(row.StockMinimo)</MudTd>
+                <MudTd DataLabel="Máximo" Style="text-align:right;">@FormatQuantity(row.StockMaximo)</MudTd>
+                <MudTd DataLabel="Estado">
+                    <MudChip T="string"
+                             Size="Size.Small"
+                             Variant="Variant.Text"
+                             Color="@StatusColor(row.Status)">
+                        @StatusLabel(row.Status)
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Acciones">
+                    <MudIconButton Icon="@Icons.Material.Filled.Inventory"
+                                   Color="Color.Default"
+                                   Size="Size.Small"
+                                   OnClick="@(() => OpenLotsAsync(row))"
+                                   title="Ver lotes" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+
+    @if (result.ExpirationAlerts.Count > 0)
+    {
+        <MudText Typo="Typo.h6" Class="mb-2">Alertas de vencimiento</MudText>
+        <MudTable Items="result.ExpirationAlerts"
+                  T="ExpirationAlertItem"
+                  Dense="true"
+                  Hover="true"
+                  Striped="true"
+                  Bordered="true"
+                  FixedHeader="true"
+                  Height="360px">
+            <HeaderContent>
+                <MudTh>Producto</MudTh>
+                <MudTh>SKU</MudTh>
+                <MudTh>Lote</MudTh>
+                <MudTh>Vencimiento</MudTh>
+                <MudTh>Días</MudTh>
+                <MudTh Style="text-align:right;">Cantidad</MudTh>
+                <MudTh>Estado</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="row">
+                <MudTd DataLabel="Producto">
+                    @row.Name
+                    @if (!string.IsNullOrWhiteSpace(row.Barcode))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Código: @row.Barcode</MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="SKU">@(row.Sku ?? "-")</MudTd>
+                <MudTd DataLabel="Lote">@row.Lot</MudTd>
+                <MudTd DataLabel="Vencimiento">@row.Expiration.ToString("dd/MM/yyyy", Culture)</MudTd>
+                <MudTd DataLabel="Días">@FormatDays(row.DaysRemaining)</MudTd>
+                <MudTd DataLabel="Cantidad" Style="text-align:right;">@FormatQuantity(row.Quantity)</MudTd>
+                <MudTd DataLabel="Estado">
+                    <MudChip T="string"
+                             Size="Size.Small"
+                             Variant="Variant.Text"
+                             Color="@StatusColor(row.Status)">
+                        @StatusLabel(row.Status)
+                    </MudChip>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+
+    @if (result.StockAlerts.Count == 0 && result.ExpirationAlerts.Count == 0)
+    {
+        <MudText Color="Color.Secondary">No hay alertas para los filtros seleccionados.</MudText>
+    }
+}
+
+@code {
+    private const string ExcelContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private const string PdfContentType = "application/pdf";
+
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private InventoryAlertType alertType = InventoryAlertType.All;
+    private int daysToExpire = 30;
+    private string? term;
+    private ProductListItem? selectedProduct;
+    private InventoryAlertResult? result;
+    private bool loading;
+    private bool loadPending;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private void OnProductSelected(ProductListItem? product)
+        => selectedProduct = product;
+
+    private async Task<IEnumerable<ProductListItem>> SearchProductsAsync(
+        string? value,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ProductQueries.SearchAsync(value, 20, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            return [];
+        }
+    }
+
+    private static string FormatProduct(ProductListItem? product)
+        => product is null
+            ? string.Empty
+            : $"{product.Id} - {product.Name} - {product.Sku ?? "-"}"
+              + (string.IsNullOrWhiteSpace(product.Barcode) ? string.Empty : $" [{product.Barcode}]");
+
+    private async Task OpenLotsAsync(StockAlertItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["ProductId"] = item.IdProducto,
+            ["ProductName"] = item.Name,
+            ["IdTienda"] = IdTienda
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<ProductLotsDialog>(
+            "Lotes del producto",
+            parameters,
+            options);
+        await dialog.Result;
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            loadPending = true;
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            do
+            {
+                loadPending = false;
+                error = null;
+                result = await InventoryAlertQueries.GetAsync(
+                    IdTienda,
+                    new InventoryAlertFilter(alertType, daysToExpire, term, selectedProduct?.Id),
+                    CancellationToken.None);
+            }
+            while (loadPending);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task ClearAsync()
+    {
+        alertType = InventoryAlertType.All;
+        daysToExpire = 30;
+        term = null;
+        selectedProduct = null;
+        await LoadAsync();
+    }
+
+    private async Task ExportExcelAsync()
+        => await ExportAsync(
+            "xlsx",
+            ExcelContentType,
+            model => AlertExcelExporter.Generate(model));
+
+    private async Task ExportPdfAsync()
+        => await ExportAsync(
+            "pdf",
+            PdfContentType,
+            model => AlertPdfExporter.Generate(model));
+
+    private async Task ExportAsync(
+        string extension,
+        string contentType,
+        Func<InventoryAlertExportModel, byte[]> generate)
+    {
+        if (result is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            var model = new InventoryAlertExportModel(result, tienda, BuildFilters());
+            var bytes = generate(model);
+            var fileName = $"alertas-inventario-{DateTime.Today:yyyyMMdd}.{extension}";
+
+            await JsRuntime.InvokeVoidAsync(
+                "sbx.downloadFile",
+                fileName,
+                contentType,
+                Convert.ToBase64String(bytes));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private IReadOnlyList<InventoryExportFilter> BuildFilters()
+        =>
+        [
+            new("Tipo de alerta", AlertTypeLabel(alertType)),
+            new("Días de anticipación", daysToExpire.ToString(Culture)),
+            new("Producto", selectedProduct is null ? "Todos" : FormatProduct(selectedProduct)),
+            new("Búsqueda", string.IsNullOrWhiteSpace(term) ? "Todos" : term!)
+        ];
+
+    private static string AlertTypeLabel(InventoryAlertType type)
+        => type switch
+        {
+            InventoryAlertType.All => "Todas",
+            InventoryAlertType.OutOfStock => "Sin stock",
+            InventoryAlertType.LowStock => "Bajo mínimo",
+            InventoryAlertType.OverStock => "Sobre máximo",
+            InventoryAlertType.ExpiringSoon => "Próximos a vencer",
+            InventoryAlertType.Expired => "Vencidos",
+            _ => type.ToString()
+        };
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private static string FormatQuantity(decimal value) => value.ToString("0.####", Culture);
+
+    private static string FormatDays(int days)
+        => days switch
+        {
+            < 0 => $"Vencido hace {Math.Abs(days)} día(s)",
+            0 => "Vence hoy",
+            _ => $"{days} día(s)"
+        };
+
+    private static string StatusLabel(string status)
+        => status switch
+        {
+            InventoryAlertStatuses.OutOfStock => "Sin stock",
+            InventoryAlertStatuses.LowStock => "Bajo mínimo",
+            InventoryAlertStatuses.OverStock => "Sobre máximo",
+            InventoryAlertStatuses.ExpiringSoon => "Por vencer",
+            InventoryAlertStatuses.Expired => "Vencido",
+            _ => status
+        };
+
+    private static Color StatusColor(string status)
+        => status switch
+        {
+            InventoryAlertStatuses.OutOfStock => Color.Error,
+            InventoryAlertStatuses.LowStock => Color.Warning,
+            InventoryAlertStatuses.OverStock => Color.Info,
+            InventoryAlertStatuses.ExpiringSoon => Color.Warning,
+            InventoryAlertStatuses.Expired => Color.Error,
+            _ => Color.Default
+        };
+}

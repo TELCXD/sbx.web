@@ -1,0 +1,293 @@
+@inject IProductQueries ProductQueries
+@inject IClock Clock
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Existencias de @ProductName</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        @if (loading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Default" Class="mb-4" />
+        }
+        else
+        {
+            @if (presentationRows.Count > 0)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Presentaciones y equivalencias</MudText>
+                <MudSimpleTable Dense="true" Bordered="true" Class="mb-4">
+                    <thead>
+                        <tr>
+                            <th>Presentación</th>
+                            <th style="text-align:right;">Factor base</th>
+                            <th style="text-align:right;">Existencia</th>
+                            <th style="text-align:right;">Precio</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in presentationRows)
+                        {
+                            <tr>
+                                <td>
+                                    <div style="padding-left:@(row.Depth * 22)px;">
+                                        @if (row.Depth > 0)
+                                        {
+                                            <span style="margin-right:6px; color:#888;">└─</span>
+                                        }
+                                        @row.Name
+                                    </div>
+                                </td>
+                                <td style="text-align:right;">@FormatQuantity(row.FactorBase)</td>
+                                <td style="text-align:right;">@FormatQuantity(row.Available)</td>
+                                <td style="text-align:right;">@Format(row.Price)</td>
+                                <td>
+                                    @if (row.IsBase)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Info">
+                                            Unidad base
+                                        </MudChip>
+                                    }
+                                    else if (row.IsPrincipal)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Success">
+                                            Principal
+                                        </MudChip>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+
+            <MudTable Items="lots"
+                      T="ProductLotDto"
+                      Dense="true"
+                      Hover="true"
+                      Striped="true"
+                      Bordered="true"
+                      FixedHeader="true"
+                      Height="400px"
+                      RowsPerPage="10">
+                <HeaderContent>
+                    <MudTh>Lote</MudTh>
+                    <MudTh>Vencimiento</MudTh>
+                    <MudTh Style="text-align:right;">Cantidad</MudTh>
+                    <MudTh Style="text-align:right;">Costo</MudTh>
+                    <MudTh>Días restantes</MudTh>
+                    <MudTh>Estado</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="row">
+                    <MudTd DataLabel="Lote">@row.Lot</MudTd>
+                    <MudTd DataLabel="Vencimiento">
+                        @(IsNoExpiration(row.Expiration)
+                            ? "-"
+                            : row.Expiration.ToString("dd/MM/yyyy", Culture))
+                    </MudTd>
+                    <MudTd DataLabel="Cantidad" Style="text-align:right;">@FormatQuantity(row.Quantity)</MudTd>
+                    <MudTd DataLabel="Costo" Style="text-align:right;">@Format(row.Cost)</MudTd>
+                    <MudTd DataLabel="Días restantes">@FormatDays(row.Expiration)</MudTd>
+                    <MudTd DataLabel="Estado">
+                        <MudChip T="string"
+                                 Size="Size.Small"
+                                 Variant="Variant.Text"
+                                 Color="@StatusColor(row.Expiration)">
+                            @StatusLabel(row.Expiration)
+                        </MudChip>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Class="pa-4">No hay lotes con stock para este producto.</MudText>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+                </PagerContent>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Default" OnClick="Close">Cerrar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+    private static readonly DateOnly NoExpiration = new(2099, 12, 31);
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int ProductId { get; set; }
+
+    [Parameter]
+    public string ProductName { get; set; } = string.Empty;
+
+    [Parameter]
+    public int IdTienda { get; set; }
+
+    private IReadOnlyList<ProductLotDto> lots = [];
+    private IReadOnlyList<ProductPresentationDto> presentations = [];
+    private List<PresentationDisplayRow> presentationRows = [];
+    private decimal stock;
+    private DateOnly today;
+    private bool loading;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        loading = true;
+        try
+        {
+            today = await Clock.TodayAsync(CancellationToken.None);
+            stock = await ProductQueries.GetCurrentStockAsync(
+                IdTienda,
+                ProductId,
+                CancellationToken.None);
+            presentations = await ProductQueries.GetPresentationsAsync(
+                ProductId,
+                includeInactive: false,
+                CancellationToken.None);
+            presentationRows = BuildPresentationRows(presentations, stock);
+            lots = await ProductQueries.GetLotsAsync(
+                IdTienda,
+                ProductId,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static bool IsNoExpiration(DateOnly expiration)
+        => expiration >= NoExpiration;
+
+    private string FormatDays(DateOnly expiration)
+    {
+        if (IsNoExpiration(expiration))
+        {
+            return "-";
+        }
+
+        var days = expiration.DayNumber - today.DayNumber;
+        return days switch
+        {
+            < 0 => $"Vencido hace {Math.Abs(days)} día(s)",
+            0 => "Vence hoy",
+            _ => $"{days} día(s)"
+        };
+    }
+
+    private string StatusLabel(DateOnly expiration)
+        => IsNoExpiration(expiration)
+            ? "Sin vencimiento"
+            : expiration < today
+                ? "Vencido"
+                : expiration <= today.AddDays(30)
+                    ? "Por vencer"
+                    : "Normal";
+
+    private Color StatusColor(DateOnly expiration)
+        => IsNoExpiration(expiration)
+            ? Color.Info
+            : expiration < today
+                ? Color.Error
+                : expiration <= today.AddDays(30)
+                    ? Color.Warning
+                    : Color.Success;
+
+    private static List<PresentationDisplayRow> BuildPresentationRows(
+        IReadOnlyList<ProductPresentationDto> source,
+        decimal currentStock)
+    {
+        if (source.Count == 0)
+        {
+            return [];
+        }
+
+        var rowsById = source.ToDictionary(
+            presentation => presentation.Id,
+            presentation => new PresentationDisplayRow
+            {
+                Id = presentation.Id,
+                Name = presentation.Nombre,
+                FactorBase = presentation.FactorBase,
+                Price = presentation.PrecioVenta,
+                IsBase = presentation.EsBase,
+                IsPrincipal = presentation.EsPrincipal,
+                Available = presentation.FactorBase > 0m
+                    ? decimal.Round(
+                        currentStock / presentation.FactorBase,
+                        4,
+                        MidpointRounding.AwayFromZero)
+                    : currentStock
+            });
+
+        var rootDto = source.FirstOrDefault(presentation => presentation.EsPrincipal)
+            ?? source.FirstOrDefault(presentation => presentation.IdPresentacionPadre is null)
+            ?? source.OrderByDescending(presentation => presentation.FactorBase).First();
+        var root = rowsById[rootDto.Id];
+        var visited = new HashSet<int> { rootDto.Id };
+        var queue = new Queue<(PresentationDisplayRow Row, int Depth)>();
+        queue.Enqueue((root, 0));
+        var result = new List<PresentationDisplayRow>();
+
+        while (queue.Count > 0)
+        {
+            var (parent, depth) = queue.Dequeue();
+            parent.Depth = depth;
+            result.Add(parent);
+
+            var children = source
+                .Where(presentation => presentation.IdPresentacionPadre == parent.Id
+                    && !visited.Contains(presentation.Id))
+                .OrderBy(presentation => presentation.Orden)
+                .ThenByDescending(presentation => presentation.FactorBase)
+                .ThenBy(presentation => presentation.Nombre)
+                .ToList();
+            foreach (var child in children)
+            {
+                visited.Add(child.Id);
+                queue.Enqueue((rowsById[child.Id], depth + 1));
+            }
+        }
+
+        foreach (var orphan in source.Where(presentation => !visited.Contains(presentation.Id)))
+        {
+            var row = rowsById[orphan.Id];
+            row.Depth = 1;
+            result.Add(row);
+        }
+
+        return result;
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private static string FormatQuantity(decimal value) => value.ToString("0.####", Culture);
+
+    private void Close() => MudDialog.Close();
+
+    private sealed class PresentationDisplayRow
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public decimal FactorBase { get; set; }
+        public decimal Price { get; set; }
+        public decimal Available { get; set; }
+        public int Depth { get; set; }
+        public bool IsBase { get; set; }
+        public bool IsPrincipal { get; set; }
+    }
+}

@@ -1,0 +1,314 @@
+@using Sbx.Application.Platform
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(record?.Nombre ?? "Detalle de empresa / tenant")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (loading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Default" Class="mb-4" />
+            <MudSkeleton Height="86px" Class="mb-3" />
+            <MudGrid Spacing="2" Class="mb-3">
+                <MudItem xs="6" sm="3"><MudSkeleton Height="100px" /></MudItem>
+                <MudItem xs="6" sm="3"><MudSkeleton Height="100px" /></MudItem>
+                <MudItem xs="6" sm="3"><MudSkeleton Height="100px" /></MudItem>
+                <MudItem xs="6" sm="3"><MudSkeleton Height="100px" /></MudItem>
+            </MudGrid>
+            <MudSkeleton Height="140px" Class="mb-3" />
+            <MudSkeleton Height="180px" />
+        }
+        else if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">@error</MudAlert>
+        }
+        else if (record is not null)
+        {
+            <MudPaper Outlined="true" Class="pa-4 mb-4">
+                <div class="d-flex align-center flex-wrap gap-4">
+                    <MudAvatar Color="Color.Default" Size="Size.Large">
+                        <MudIcon Icon="@Icons.Material.Filled.Business" />
+                    </MudAvatar>
+                    <div class="flex-grow-1">
+                        <MudText Typo="Typo.h5">@record.Nombre</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            Tenant #@record.TenantId
+                        </MudText>
+                    </div>
+                    <div class="d-flex align-center flex-wrap gap-2">
+                        <MudChip T="string"
+                                 Size="Size.Small"
+                                 Variant="Variant.Text"
+                                 Color="@(record.Activo ? Color.Success : Color.Error)">
+                            @(record.Activo ? "Activa" : "Bloqueada")
+                        </MudChip>
+                        <MudChip T="string"
+                                 Size="Size.Small"
+                                 Variant="Variant.Outlined"
+                                 Color="Color.Default">
+                            Plan: @Show(record.Plan)
+                        </MudChip>
+                    </div>
+                </div>
+            </MudPaper>
+
+            @if (!record.Activo)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+                    Empresa bloqueada el @Format(record.BloqueadoAt)
+                    por @Show(record.BloqueadoPorNombre).
+                </MudAlert>
+            }
+
+            <MudGrid Spacing="2" Class="mb-4">
+                <MudItem xs="6" sm="3">
+                    <MudPaper Outlined="true" Class="pa-3 h-100 text-center">
+                        <MudIcon Icon="@Icons.Material.Filled.Store" Color="Color.Default" />
+                        <MudText Typo="Typo.h5">@record.Stores.Count</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Tiendas</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudPaper Outlined="true" Class="pa-3 h-100 text-center">
+                        <MudIcon Icon="@Icons.Material.Filled.People" Color="Color.Default" />
+                        <MudText Typo="Typo.h5">@record.Users.Count</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Usuarios</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudPaper Outlined="true" Class="pa-3 h-100 text-center">
+                        <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Default" />
+                        <MudText Typo="Typo.subtitle1">@Show(record.Plan)</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Plan</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudPaper Outlined="true" Class="pa-3 h-100 text-center">
+                        <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Color="Color.Default" />
+                        <MudText Typo="Typo.subtitle1">@FormatDate(record.CreationDate)</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Creada</MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
+            <div class="d-flex align-center gap-2 mb-2">
+                <MudIcon Icon="@Icons.Material.Filled.ContactMail" Color="Color.Secondary" />
+                <MudText Typo="Typo.subtitle1">Información de contacto</MudText>
+            </div>
+            <MudGrid Spacing="2" Class="mb-4">
+                <MudItem xs="12" sm="6">
+                    <MudPaper Outlined="true" Class="pa-3 h-100">
+                        <div class="d-flex align-center gap-2 mb-1">
+                            <MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Small" Color="Color.Secondary" />
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Correo de contacto</MudText>
+                        </div>
+                        <MudText>@Show(record.CorreoContacto)</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudPaper Outlined="true" Class="pa-3 h-100">
+                        <div class="d-flex align-center gap-2 mb-1">
+                            <MudIcon Icon="@Icons.Material.Filled.Phone" Size="Size.Small" Color="Color.Secondary" />
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Teléfono</MudText>
+                        </div>
+                        <MudText>@Show(record.Telefono)</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <div class="d-flex align-center gap-2 mb-1">
+                            <MudIcon Icon="@Icons.Material.Filled.Description" Size="Size.Small" Color="Color.Secondary" />
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Notas</MudText>
+                        </div>
+                        <MudText Style="white-space: pre-wrap;">@Show(record.Notas)</MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
+            <div class="d-flex align-center gap-2 mb-2">
+                <MudIcon Icon="@Icons.Material.Filled.History" Color="Color.Secondary" />
+                <MudText Typo="Typo.subtitle1">Auditoría</MudText>
+            </div>
+            <MudPaper Outlined="true" Class="pa-3 mb-4">
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" sm="4">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Creada el</MudText>
+                        <MudText>@Format(record.CreationDate)</MudText>
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Creada por</MudText>
+                        <MudText>@Show(record.CreadoPorNombre)</MudText>
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Última actualización</MudText>
+                        <MudText>@Format(record.UpdateDate)</MudText>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+
+            <div class="d-flex align-center gap-2 mb-2">
+                <MudIcon Icon="@Icons.Material.Filled.Store" Color="Color.Secondary" />
+                <MudText Typo="Typo.subtitle1">Tiendas</MudText>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Default">
+                    @record.Stores.Count
+                </MudChip>
+            </div>
+            <MudTable Items="record.Stores"
+                      T="TenantAdminStoreDto"
+                      Dense="true"
+                      Hover="true"
+                      Bordered="true"
+                      Elevation="0"
+                      Breakpoint="Breakpoint.Sm"
+                      Class="mb-4">
+                <HeaderContent>
+                    <MudTh>Id</MudTh>
+                    <MudTh>Nombre / razón social</MudTh>
+                    <MudTh>Documento</MudTh>
+                    <MudTh>Teléfono</MudTh>
+                    <MudTh>Correo</MudTh>
+                    <MudTh>Dirección</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="store">
+                    <MudTd DataLabel="Id">@store.IdTienda</MudTd>
+                    <MudTd DataLabel="Nombre">@Show(store.NombreRazonSocial)</MudTd>
+                    <MudTd DataLabel="Documento">@Show(store.NumeroDocumento)</MudTd>
+                    <MudTd DataLabel="Teléfono">@Show(store.Telefono)</MudTd>
+                    <MudTd DataLabel="Correo">@Show(store.CorreoDistribucion)</MudTd>
+                    <MudTd DataLabel="Dirección">@Show(store.Direccion)</MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <div class="d-flex flex-column align-center pa-6">
+                        <MudIcon Icon="@Icons.Material.Filled.Store" Size="Size.Large" Color="Color.Secondary" />
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            Sin tiendas registradas.
+                        </MudText>
+                    </div>
+                </NoRecordsContent>
+            </MudTable>
+
+            <div class="d-flex align-center gap-2 mb-2">
+                <MudIcon Icon="@Icons.Material.Filled.People" Color="Color.Secondary" />
+                <MudText Typo="Typo.subtitle1">Usuarios</MudText>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Default">
+                    @record.Users.Count
+                </MudChip>
+            </div>
+            <MudTable Items="record.Users"
+                      T="TenantAdminUserDto"
+                      Dense="true"
+                      Hover="true"
+                      Bordered="true"
+                      Elevation="0"
+                      Breakpoint="Breakpoint.Sm">
+                <HeaderContent>
+                    <MudTh>Usuario</MudTh>
+                    <MudTh>Correo</MudTh>
+                    <MudTh>Rol</MudTh>
+                    <MudTh>Estado</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="user">
+                    <MudTd DataLabel="Usuario">
+                        <div class="d-flex align-center gap-2">
+                            <MudAvatar Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default">
+                                @Initials(user.NombreCompleto, user.UserName)
+                            </MudAvatar>
+                            <div>
+                                <MudText Typo="Typo.body2">@user.UserName</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    @Show(user.NombreCompleto)
+                                </MudText>
+                            </div>
+                        </div>
+                    </MudTd>
+                    <MudTd DataLabel="Correo">@Show(user.Email)</MudTd>
+                    <MudTd DataLabel="Rol">@Show(user.RoleName)</MudTd>
+                    <MudTd DataLabel="Estado">
+                        <MudChip T="string"
+                                 Size="Size.Small"
+                                 Variant="Variant.Text"
+                                 Color="@(user.Active ? Color.Success : Color.Default)">
+                            @(user.Active ? "Activo" : "Inactivo")
+                        </MudChip>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <div class="d-flex flex-column align-center pa-6">
+                        <MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" Color="Color.Secondary" />
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            Sin usuarios registrados.
+                        </MudText>
+                    </div>
+                </NoRecordsContent>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" Color="Color.Default">Cerrar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int TenantId { get; set; }
+
+    [Inject]
+    private ITenantAdminQueries TenantQueries { get; set; } = default!;
+
+    private TenantAdminRecordDto? record;
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            record = await TenantQueries.GetRecordAsync(TenantId, CancellationToken.None);
+            if (record is null)
+            {
+                error = "La empresa no existe.";
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void Close() => MudDialog.Close();
+
+    private static string Show(string? value)
+        => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    private static string Format(DateTime? value)
+        => value?.ToString("dd/MM/yyyy HH:mm", Culture) ?? "-";
+
+    private static string FormatDate(DateTime? value)
+        => value?.ToString("dd/MM/yyyy", Culture) ?? "-";
+
+    private static string Initials(string? fullName, string? userName)
+    {
+        var source = string.IsNullOrWhiteSpace(fullName) ? userName : fullName;
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            return "?";
+        }
+
+        var parts = source.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 1)
+        {
+            return parts[0][..Math.Min(2, parts[0].Length)].ToUpperInvariant();
+        }
+
+        return string.Concat(parts[0][0], parts[^1][0]).ToUpperInvariant();
+    }
+}

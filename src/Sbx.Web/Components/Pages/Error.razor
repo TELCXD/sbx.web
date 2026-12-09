@@ -1,0 +1,31 @@
+﻿@page "/Error"
+@using System.Diagnostics
+
+<PageTitle>Error</PageTitle>
+
+<div class="sbx-card">
+    <h1 class="sbx-page-title">Error</h1>
+    <p>Se produjo un error al procesar la solicitud.</p>
+
+    @if (ShowRequestId)
+    {
+        <p>
+            <strong>Id de solicitud:</strong> <code>@RequestId</code>
+        </p>
+    }
+
+    <h3>Modo desarrollo</h3>
+    <p>Cambiar a Development permite ver información detallada del error.</p>
+    <p>El entorno Development no debe habilitarse en aplicaciones desplegadas.</p>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

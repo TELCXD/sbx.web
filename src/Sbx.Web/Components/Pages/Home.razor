@@ -1,0 +1,16 @@
+﻿@page "/"
+@inherits SbxPageBase
+@attribute [Authorize]
+@attribute [Authorize(Policy = "Tenant.Active")]
+
+<PageTitle>Inicio</PageTitle>
+
+@* <MudText Typo="Typo.h3" Class="mb-6">Panel principal</MudText> *@
+
+<AuthorizeView>
+    <Authorized Context="auth">
+        <div class="sbx-home-session">
+            <span>Sesión activa: @auth.User.Identity?.Name</span>
+        </div>
+    </Authorized>
+</AuthorizeView>

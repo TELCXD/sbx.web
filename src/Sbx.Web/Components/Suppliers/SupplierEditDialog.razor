@@ -1,0 +1,391 @@
+@using System.ComponentModel.DataAnnotations
+@inject ISupplierQueries SupplierQueries
+@inject ICreateSupplierUseCase CreateSupplier
+@inject IUpdateSupplierUseCase UpdateSupplier
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(SupplierId is null ? "Nuevo proveedor" : "Editar proveedor")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        @if (options is null)
+        {
+            <MudText>Cargando catálogos...</MudText>
+        }
+        else
+        {
+            @if (isDefault)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+                    El proveedor N/A no se puede renombrar ni desactivar.
+                </MudAlert>
+            }
+
+            <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
+                <MudGrid>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudSelect T="int?"
+                                   For="() => model.IdIdentificationType"
+                                   @bind-Value="model.IdIdentificationType"
+                                   Label="Tipo de identificación"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Clearable="true">
+                            @foreach (var option in options.IdentificationTypes)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudTextField T="string"
+                                      For="() => model.NumeroDocumento"
+                                      @bind-Value="model.NumeroDocumento"
+                                      Label="Número de documento"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Required="true" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudTextField T="string"
+                                      For="() => model.NombreRazonSocial"
+                                      @bind-Value="model.NombreRazonSocial"
+                                      Label="Nombre o razón social"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Required="true"
+                                      Disabled="isDefault" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudTextField T="string"
+                                      For="() => model.Email"
+                                      @bind-Value="model.Email"
+                                      Label="Email"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudTextField T="string"
+                                      For="() => model.Telefono"
+                                      @bind-Value="model.Telefono"
+                                      Label="Teléfono"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudSwitch T="bool"
+                                   @bind-Value="model.Estado"
+                                   Label="Activo"
+                                   Color="Color.Success"
+                                   Disabled="isDefault" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField T="string"
+                                      For="() => model.Direccion"
+                                      @bind-Value="model.Direccion"
+                                      Label="Dirección"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudSelect T="int?"
+                                   For="() => model.IdTipoResponsabilidad"
+                                   @bind-Value="model.IdTipoResponsabilidad"
+                                   Label="Tipo de responsabilidad"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Clearable="true">
+                            @foreach (var option in options.TipoResponsabilidades)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudSelect T="int?"
+                                   For="() => model.IdResponsabilidadTributaria"
+                                   @bind-Value="model.IdResponsabilidadTributaria"
+                                   Label="Responsabilidad tributaria"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Clearable="true">
+                            @foreach (var option in options.ResponsabilidadesTributarias)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudSelect T="int?"
+                                   For="() => model.IdTipoContribuyente"
+                                   @bind-Value="model.IdTipoContribuyente"
+                                   Label="Tipo de contribuyente"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Clearable="true">
+                            @foreach (var option in options.TipoContribuyentes)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudSelect T="int?"
+                                   For="() => model.IdCountry"
+                                   Value="model.IdCountry"
+                                   ValueChanged="OnCountryChanged"
+                                   Label="País"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Clearable="true">
+                            @foreach (var option in options.Countries)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudSelect T="int?"
+                                   For="() => model.IdDepartament"
+                                   Value="model.IdDepartament"
+                                   ValueChanged="OnDepartmentChanged"
+                                   Label="Departamento"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Clearable="true"
+                                   Disabled="model.IdCountry is null">
+                            @foreach (var option in Departments)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" lg="4">
+                        <MudSelect T="int?"
+                                   For="() => model.IdCity"
+                                   @bind-Value="model.IdCity"
+                                   Label="Ciudad"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Clearable="true"
+                                   Disabled="model.IdDepartament is null">
+                            @foreach (var option in Cities)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                </MudGrid>
+            </MudForm>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
+        <AuthorizeView Policy="@SavePolicy" Context="saveSupplier">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Default"
+                       OnClick="SaveAsync"
+                       Disabled="busy || options is null">
+                @(busy ? "Guardando..." : "Guardar")
+            </MudButton>
+        </AuthorizeView>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int? SupplierId { get; set; }
+
+    private MudForm? form;
+    private bool isValid;
+    private bool busy;
+    private bool isDefault;
+    private string? error;
+    private SupplierFormOptions? options;
+    private SupplierDetailsDto? existing;
+    private SupplierModel model = new();
+
+    private string SavePolicy => SupplierId is null
+        ? MenuPolicies.ProveedoresCreate
+        : MenuPolicies.ProveedoresUpdate;
+
+    private IReadOnlyList<SupplierLookupOption> Departments => options?.Departments
+        .Where(option => option.ParentId == model.IdCountry)
+        .ToList() ?? [];
+
+    private IReadOnlyList<SupplierLookupOption> Cities => options?.Cities
+        .Where(option => option.ParentId == model.IdDepartament)
+        .ToList() ?? [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            options = await SupplierQueries.GetFormOptionsAsync(CancellationToken.None);
+            if (SupplierId is int id)
+            {
+                existing = await SupplierQueries.GetByIdAsync(id, CancellationToken.None);
+                if (existing is null)
+                {
+                    error = "El proveedor no existe.";
+                    return;
+                }
+
+                isDefault = existing.IsDefault;
+                model = new SupplierModel
+                {
+                    IdIdentificationType = existing.IdIdentificationType,
+                    NumeroDocumento = existing.Document,
+                    NombreRazonSocial = existing.Name,
+                    Direccion = existing.Address,
+                    Telefono = existing.Phone,
+                    Email = existing.Email,
+                    Estado = existing.Active,
+                    IdTipoResponsabilidad = existing.IdTipoResponsabilidad,
+                    IdResponsabilidadTributaria = existing.IdResponsabilidadTributaria,
+                    IdTipoContribuyente = existing.IdTipoContribuyente,
+                    IdCountry = existing.IdCountry,
+                    IdDepartament = existing.IdDepartament,
+                    IdCity = existing.IdCity
+                };
+            }
+            else
+            {
+                model = new SupplierModel
+                {
+                    IdIdentificationType = options.IdentificationTypes.FirstOrDefault()?.Id,
+                    IdCountry = options.Countries.FirstOrDefault()?.Id,
+                    Estado = true
+                };
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private void OnCountryChanged(int? value)
+    {
+        model.IdCountry = value;
+        model.IdDepartament = null;
+        model.IdCity = null;
+    }
+
+    private void OnDepartmentChanged(int? value)
+    {
+        model.IdDepartament = value;
+        model.IdCity = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null || busy || options is null)
+        {
+            return;
+        }
+
+        await form.ValidateAsync();
+        if (!isValid)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var request = new SupplierWriteRequest(
+                model.IdIdentificationType,
+                model.NumeroDocumento ?? string.Empty,
+                model.NombreRazonSocial,
+                model.Direccion,
+                model.Telefono,
+                model.Email,
+                model.Estado,
+                model.IdTipoResponsabilidad,
+                model.IdResponsabilidadTributaria,
+                model.IdTipoContribuyente,
+                model.IdCountry,
+                model.IdDepartament,
+                model.IdCity);
+
+            if (SupplierId is int id)
+            {
+                await UpdateSupplier.ExecuteAsync(id, request, CancellationToken.None);
+                Snackbar.AddSuccess("Proveedor actualizado correctamente.");
+                MudDialog.Close(DialogResult.Ok(new SupplierEditorResult(
+                    id,
+                    request.NumeroDocumento,
+                    request.NombreRazonSocial)));
+            }
+            else
+            {
+                var createdId = await CreateSupplier.ExecuteAsync(request, CancellationToken.None);
+                Snackbar.AddSuccess("Proveedor creado correctamente.");
+                MudDialog.Close(DialogResult.Ok(new SupplierEditorResult(
+                    createdId,
+                    request.NumeroDocumento,
+                    request.NombreRazonSocial)));
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private sealed class SupplierModel
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "El tipo de identificación es obligatorio.")]
+        public int? IdIdentificationType { get; set; }
+
+        [Required(ErrorMessage = "El número de documento es obligatorio.")]
+        [StringLength(11, ErrorMessage = "El documento no puede superar 11 caracteres.")]
+        public string? NumeroDocumento { get; set; }
+
+        [Required(ErrorMessage = "El nombre o razón social es obligatorio.")]
+        [StringLength(100, ErrorMessage = "El nombre no puede superar 100 caracteres.")]
+        public string NombreRazonSocial { get; set; } = string.Empty;
+
+        [StringLength(150, ErrorMessage = "La dirección no puede superar 150 caracteres.")]
+        public string? Direccion { get; set; }
+
+        [StringLength(20, ErrorMessage = "El teléfono no puede superar 20 caracteres.")]
+        public string? Telefono { get; set; }
+
+        [EmailAddress(ErrorMessage = "El email no es válido.")]
+        [StringLength(100, ErrorMessage = "El email no puede superar 100 caracteres.")]
+        public string? Email { get; set; }
+
+        public bool Estado { get; set; } = true;
+
+        public int? IdTipoResponsabilidad { get; set; }
+
+        public int? IdResponsabilidadTributaria { get; set; }
+
+        public int? IdTipoContribuyente { get; set; }
+
+        public int? IdCountry { get; set; }
+
+        public int? IdDepartament { get; set; }
+
+        public int? IdCity { get; set; }
+    }
+}

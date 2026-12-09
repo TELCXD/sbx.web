@@ -1,0 +1,118 @@
+@using System.ComponentModel.DataAnnotations
+@using Sbx.Application.Configuration
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Role is null ? "Nuevo rol" : "Editar rol")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (Options is null)
+        {
+            <MudText>Cargando catálogos...</MudText>
+        }
+        else
+        {
+            <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
+                <MudGrid>
+                    <MudItem xs="12">
+                        <MudTextField T="string"
+                                      @bind-Value="model.Name"
+                                      Label="Nombre del rol"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      MaxLength="60"
+                                      Required="true" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="int"
+                                   @bind-Value="model.IdProfile"
+                                   Label="Perfil"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense">
+                            @foreach (var option in Profiles)
+                            {
+                                <MudSelectItem T="int" Value="@option.Id">@option.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" Class="d-flex align-center">
+                        <MudCheckBox T="bool" @bind-Value="model.Active" Label="Rol activo" />
+                    </MudItem>
+                </MudGrid>
+            </MudForm>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                   Disabled="busy || !isValid || Options is null"
+                   OnClick="SubmitAsync">
+            Guardar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public RoleItem? Role { get; set; }
+
+    [Parameter]
+    public ConfigurationFormOptions? Options { get; set; }
+
+    private MudForm? form;
+    private bool isValid;
+    private bool busy;
+    private RoleModel model = new();
+
+    private IReadOnlyList<LookupOption> Profiles => Options?.Profiles ?? [];
+
+    protected override void OnInitialized()
+    {
+        model = new RoleModel
+        {
+            Name = Role?.Name ?? string.Empty,
+            IdProfile = Role?.IdProfile
+                ?? Options?.DefaultProfileId
+                ?? Options?.Profiles.FirstOrDefault()?.Id
+                ?? 0,
+            Active = Role?.Active ?? true
+        };
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (form is null || busy || Options is null)
+        {
+            return;
+        }
+
+        await form.ValidateAsync();
+        if (!isValid)
+        {
+            return;
+        }
+
+        busy = true;
+        MudDialog.Close(DialogResult.Ok(new RoleWriteRequest(
+            model.Name.Trim(),
+            model.IdProfile,
+            model.Active)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private sealed class RoleModel
+    {
+        [Required(ErrorMessage = "El nombre del rol es obligatorio.")]
+        [StringLength(60, ErrorMessage = "El nombre del rol no puede superar 60 caracteres.")]
+        public string Name { get; set; } = string.Empty;
+
+        [Range(1, int.MaxValue, ErrorMessage = "Seleccione un perfil.")]
+        public int IdProfile { get; set; }
+
+        public bool Active { get; set; } = true;
+    }
+}

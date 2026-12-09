@@ -1,0 +1,323 @@
+@page "/tienda"
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.TiendaRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject ITiendaQueries TiendaQueries
+@inject ITiendaUpdateUseCase TiendaUpdate
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IAuthorizationService AuthorizationService
+
+<PageTitle>Tienda</PageTitle>
+
+@* <MudText Typo="Typo.h4" Class="mb-6">Tienda</MudText> *@
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">@error</MudAlert>
+}
+else if (tienda is null || options is null)
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+        No se encontró la tienda del usuario autenticado.
+    </MudAlert>
+}
+else
+{
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h6">@(tienda.NombreRazonSocial ?? "Tienda")</MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <AuthorizeView Policy="@MenuPolicies.TiendaUpdate">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Edit"
+                               Disabled="busy"
+                               OnClick="OpenEditAsync">
+                        Editar
+                    </MudButton>
+                </AuthorizeView>
+            </CardHeaderActions>
+        </MudCardHeader>
+        <MudCardContent>
+            <MudGrid>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="int"
+                                  Value="@tienda.IdTienda"
+                                  Label="IdTienda"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@LookupName(options.IdentificationTypes, tienda.IdIdentificationType)"
+                                  Label="Tipo de identificación"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@tienda.NumeroDocumento"
+                                  Label="Número de documento"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@tienda.NombreRazonSocial"
+                                  Label="Nombre o razón social"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@LookupName(options.TipoResponsabilidades, tienda.IdTipoResponsabilidad)"
+                                  Label="Tipo de responsabilidad"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@LookupName(options.ResponsabilidadesTributarias, tienda.IdResponsabilidadTributaria)"
+                                  Label="Responsabilidad tributaria"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@LookupName(options.TipoContribuyentes, tienda.IdTipoContribuyente)"
+                                  Label="Tipo de contribuyente"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@tienda.CorreoDistribucion"
+                                  Label="Correo de distribución"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@tienda.Telefono"
+                                  Label="Teléfono"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField T="string"
+                                  Value="@tienda.Direccion"
+                                  Label="Dirección"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@LookupName(options.Countries, tienda.IdCountry)"
+                                  Label="País"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@LookupName(options.Departments, tienda.IdDepartament)"
+                                  Label="Departamento"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@LookupName(options.Cities, tienda.IdCity)"
+                                  Label="Ciudad"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@LookupName(options.PostalCodes, tienda.IdCodigoPostal)"
+                                  Label="Código postal"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@LookupName(options.ActividadesEconomicas, tienda.IdActividadEconomica)"
+                                  Label="Actividad económica"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  Value="@(tienda.UpdateDate?.ToString("g") ?? "—")"
+                                  Label="Última actualización"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    @if (LogoDataUri(tienda.Logo) is { } logo)
+                    {
+                        <img src="@logo" alt="Logo de la tienda" style="max-width: 180px; max-height: 180px;" />
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2">Sin logo</MudText>
+                    }
+                </MudItem>
+            </MudGrid>
+        </MudCardContent>
+    </MudCard>
+}
+
+@code {
+    private TiendaDetailsDto? tienda;
+    private TiendaFormOptions? options;
+    private string? error;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            options = await TiendaQueries.GetFormOptionsAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            tienda = null;
+            options = null;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task OpenEditAsync()
+    {
+        if (!await CanAsync(MenuPolicies.TiendaUpdate))
+        {
+            Snackbar.Add("No tiene permiso para editar la tienda.", Severity.Warning);
+            return;
+        }
+
+        var current = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+        if (current is null)
+        {
+            Snackbar.Add("La tienda ya no está disponible.", Severity.Warning);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            ["Tienda"] = current,
+            ["Options"] = options
+        };
+        var dialogOptions = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true
+        };
+        var dialog = await DialogService.ShowAsync<TiendaEditDialog>(
+            "Editar tienda",
+            parameters,
+            dialogOptions);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not TiendaWriteRequest request)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            await TiendaUpdate.UpdateAsync(request, IdTienda, CancellationToken.None);
+            Snackbar.AddSuccess("Tienda actualizada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task<bool> CanAsync(string policy)
+    {
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+        var result = await AuthorizationService.AuthorizeAsync(state.User, policy);
+        return result.Succeeded;
+    }
+
+    private static string LookupName(IReadOnlyList<TiendaLookupOption> options, int? id)
+    {
+        if (id is null)
+        {
+            return "—";
+        }
+
+        var option = options.FirstOrDefault(item => item.Id == id.Value);
+        return option is null || string.IsNullOrWhiteSpace(option.Name)
+            ? id.Value.ToString()
+            : option.Name;
+    }
+
+    private static string? LogoDataUri(byte[]? logo)
+        => logo is { Length: > 0 }
+            ? $"data:{GetImageMimeType(logo)};base64,{Convert.ToBase64String(logo)}"
+            : null;
+
+    private static string GetImageMimeType(byte[] logo)
+    {
+        if (logo.Length > 8 && logo[0] == 0x89 && logo[1] == 0x50 && logo[2] == 0x4E && logo[3] == 0x47)
+        {
+            return "image/png";
+        }
+
+        if (logo.Length > 3 && logo[0] == 0xFF && logo[1] == 0xD8 && logo[2] == 0xFF)
+        {
+            return "image/jpeg";
+        }
+
+        if (logo.Length > 11 && logo[0] == 0x52 && logo[1] == 0x49 && logo[2] == 0x46 && logo[3] == 0x46
+            && logo[8] == 0x57 && logo[9] == 0x45 && logo[10] == 0x42 && logo[11] == 0x50)
+        {
+            return "image/webp";
+        }
+
+        return "image/png";
+    }
+}

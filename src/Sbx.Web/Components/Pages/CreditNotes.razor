@@ -1,0 +1,240 @@
+@page "/notas-credito"
+@using System.Globalization
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.NotasCreditoRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject ICreditNoteQueries CreditNoteQueries
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IClock Clock
+
+<PageTitle>Notas crédito</PageTitle>
+
+@* <MudText Typo="Typo.h5" Class="mb-4">Notas crédito</MudText> *@
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<div class="d-flex flex-wrap align-center gap-2 mb-4">
+    <MudTextField T="string"
+                  @bind-Value="filterTerm"
+                  Placeholder="Buscar nota, venta, cliente, motivo o código de barras..."
+                  Variant="Variant.Outlined"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true"
+                  Margin="Margin.Dense"
+                  Clearable="true"
+                  OnKeyDown="OnFilterKeyDownAsync"
+                  Style="max-width: 420px;" />
+</div>
+
+<MudTable Items="notes ?? Array.Empty<CreditNoteListItem>()"
+          T="CreditNoteListItem"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="loading"
+          Class="sbx-inventory-table"
+          RowsPerPage="10"
+          Height="500px">
+    <ToolBarContent>
+        <div class="sbx-inventory-toolbar">
+            <AuthorizeView Policy="@MenuPolicies.NotasCreditoCreate">
+                <div class="sbx-inventory-actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenCreateAsync">
+                        Nueva nota crédito
+                    </MudButton>
+                </div>
+            </AuthorizeView>
+            <div class="sbx-inventory-filters">
+                <div class="sbx-inventory-fecha">
+                    <MudDateRangePicker DateRange="filterDateRange"
+                                        DateRangeChanged="OnDateRangeChangedAsync"
+                                        Label="Rango de fechas"
+                                        Variant="Variant.Outlined"
+                                        Margin="Margin.Dense"
+                                        DateFormat="dd/MM/yyyy"
+                                        PlaceholderStart="Inicio"
+                                        PlaceholderEnd="Fin"
+                                        Clearable="true"
+                                        MaxDate="maxDate" />
+                </div>
+            </div>
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh><MudTableSortLabel T="CreditNoteListItem" SortBy="x => x.IdNotaCredito" InitialDirection="SortDirection.Descending">Id</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CreditNoteListItem" SortBy="x => x.CreationDate">Fecha</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CreditNoteListItem" SortBy="x => x.Number">Número</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CreditNoteListItem" SortBy="x => x.SaleNumber">Venta</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CreditNoteListItem" SortBy="x => x.ClientName">Cliente</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CreditNoteListItem" SortBy="x => x.Motivo">Motivo</MudTableSortLabel></MudTh>
+        <MudTh Style="text-align:right;"><MudTableSortLabel T="CreditNoteListItem" SortBy="x => x.Total">Total</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CreditNoteListItem" SortBy="x => x.Estado">Estado</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="CreditNoteListItem" SortBy="x => x.UserName">Usuario</MudTableSortLabel></MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Id">@row.IdNotaCredito</MudTd>
+        <MudTd DataLabel="Fecha">@row.CreationDate.ToString("g", Culture)</MudTd>
+        <MudTd DataLabel="Número">@row.Number</MudTd>
+        <MudTd DataLabel="Venta">@row.SaleNumber</MudTd>
+        <MudTd DataLabel="Cliente">@row.ClientName</MudTd>
+        <MudTd DataLabel="Motivo">@(string.IsNullOrWhiteSpace(row.Motivo) ? "-" : row.Motivo)</MudTd>
+        <MudTd DataLabel="Total" Style="text-align:right;">@Format(row.Total)</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string" Size="Size.Small" Color="@(row.Estado == "ANULADA" ? Color.Error : Color.Success)" Variant="Variant.Text">
+                @row.Estado
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Usuario">@row.UserName</MudTd>
+        <MudTd DataLabel="Acciones">
+            <MudIconButton Icon="@Icons.Material.Filled.Visibility"
+                           Color="Color.Default"
+                           Size="Size.Small"
+                           OnClick="@(() => OpenDetailAsync(row))"
+                           title="Ver detalle" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No se encontraron notas crédito.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private IReadOnlyList<CreditNoteListItem>? notes;
+    private bool loading;
+    private bool loadPending;
+    private string? error;
+    private string? filterTerm;
+    private DateRange? filterDateRange;
+    private DateTime? maxDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        maxDate = (await Clock.TodayAsync(CancellationToken.None)).ToDateTime(TimeOnly.MinValue);
+        await LoadAsync();
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnDateRangeChangedAsync(DateRange? value)
+    {
+        filterDateRange = value?.Start is null && value?.End is null
+            ? null
+            : new DateRange(value?.Start?.Date, value?.End?.Date);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            loadPending = true;
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            do
+            {
+                loadPending = false;
+                error = null;
+                notes = await CreditNoteQueries.ListAsync(
+                    IdTienda,
+                    filterTerm,
+                    filterDateRange?.Start,
+                    filterDateRange?.End,
+                    200,
+                    CancellationToken.None);
+            }
+            while (loadPending);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            notes ??= Array.Empty<CreditNoteListItem>();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OpenCreateAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["IdTienda"] = IdTienda
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<CreateCreditNoteDialog>(
+            "Nueva nota crédito",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OpenDetailAsync(CreditNoteListItem row)
+    {
+        try
+        {
+            var detail = await CreditNoteQueries.GetByIdAsync(IdTienda, row.IdNotaCredito, CancellationToken.None);
+            if (detail is null)
+            {
+                Snackbar.Add("La nota crédito ya no está disponible.", Severity.Warning);
+                return;
+            }
+
+            var parameters = new DialogParameters { ["Note"] = detail };
+            var options = new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true
+            };
+            var dialog = await DialogService.ShowAsync<CreditNoteDetailDialog>(
+                $"Nota crédito {detail.Number}",
+                parameters,
+                options);
+            await dialog.Result;
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

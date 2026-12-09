@@ -1,0 +1,243 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Registrar pago en efectivo</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (loadError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@loadError</MudAlert>
+        }
+
+        @if (availability is null)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+                No hay una caja abierta para el usuario. Debe abrir la caja antes de registrar un pago.
+            </MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true" Class="mb-4">
+                Efectivo esperado actual: <strong>@Format(availability.ExpectedCash)</strong>
+                (inicial @Format(availability.OpeningAmount)
+                + ventas en efectivo @Format(availability.CashSales)
+                − salidas @Format(availability.CashOut)).
+            </MudAlert>
+        }
+
+        <MudGrid>
+            <MudItem xs="12">
+                <MudSelect T="string"
+                           @bind-Value="model.Category"
+                           Label="Categoría"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Required="true">
+                    @foreach (var category in CashPaymentCategories.All)
+                    {
+                        <MudSelectItem T="string" Value="@category.Code">@category.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+
+            <MudItem xs="12">
+                <MudAutocomplete T="SupplierLookupItem"
+                                 @bind-Value="model.Supplier"
+                                 SearchFunc="SearchSuppliersAsync"
+                                 ToStringFunc="@FormatSupplier"
+                                 Label="@(IsSupplierCategory ? "Proveedor" : "Proveedor (opcional)")"
+                                 Placeholder="Documento o razón social..."
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Clearable="true"
+                                 MinCharacters="0"
+                                 MaxItems="50"
+                                 DebounceInterval="150"
+                                 ShowProgressIndicator="true" />
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudNumericField T="decimal"
+                                 @bind-Value="model.Amount"
+                                 Label="Valor"
+                                 Min="0m"
+                                 Step="0.01m"
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Required="true" />
+            </MudItem>
+
+            <MudItem xs="12" md="6">
+                <MudTextField T="string"
+                              @bind-Value="model.Reference"
+                              Label="Referencia / comprobante"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              MaxLength="50" />
+            </MudItem>
+
+            <MudItem xs="12">
+                <MudTextField T="string"
+                              @bind-Value="model.Description"
+                              Label="Descripción / concepto"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Lines="2"
+                              MaxLength="100"
+                              Required="true" />
+            </MudItem>
+        </MudGrid>
+
+        @if (ExceedsAvailableCash)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-4">
+                El pago supera el efectivo esperado en caja. Se puede registrar, pero el faltante se reflejará en el cierre.
+            </MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Default"
+                   Variant="Variant.Filled"
+                   OnClick="SubmitAsync"
+                   Disabled="busy || availability is null">
+            @(busy ? "Guardando..." : "Guardar pago")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int IdTienda { get; set; }
+
+    [Inject]
+    private ICashPaymentService CashPaymentService { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar Snackbar { get; set; } = default!;
+
+    private readonly PaymentModel model = new();
+    private CashAvailabilityDto? availability;
+    private string? loadError;
+    private bool busy;
+
+    private bool IsSupplierCategory
+        => string.Equals(model.Category, CashPaymentCategories.SupplierPayment, StringComparison.Ordinal);
+
+    private bool ExceedsAvailableCash
+        => availability is not null
+           && model.Amount > 0
+           && model.Amount > availability.ExpectedCash;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            availability = await CashPaymentService.GetAvailabilityAsync(
+                IdTienda,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            loadError = exception.Message;
+        }
+    }
+
+    private async Task<IEnumerable<SupplierLookupItem>> SearchSuppliersAsync(
+        string? value,
+        CancellationToken token)
+    {
+        try
+        {
+            return await CashPaymentService.SearchSuppliersAsync(IdTienda, value, 50, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            return [];
+        }
+    }
+
+    private static string FormatSupplier(SupplierLookupItem? supplier)
+        => supplier is null
+            ? string.Empty
+            : $"{supplier.Document} - {supplier.Name}";
+
+    private async Task SubmitAsync()
+    {
+        if (busy || availability is null)
+        {
+            return;
+        }
+
+        if (model.Amount <= 0)
+        {
+            Snackbar.Add("Ingrese un valor mayor que cero.", Severity.Warning);
+            return;
+        }
+
+        if (!CashPaymentCategories.IsValid(model.Category))
+        {
+            Snackbar.Add("Seleccione una categoría.", Severity.Warning);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(model.Description))
+        {
+            Snackbar.Add("Ingrese la descripción del pago.", Severity.Warning);
+            return;
+        }
+
+        if (IsSupplierCategory && model.Supplier is null)
+        {
+            Snackbar.Add("Seleccione el proveedor para un pago a proveedor.", Severity.Warning);
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var id = await CashPaymentService.CreateAsync(
+                new CreateCashPaymentCommand(
+                    IdTienda,
+                    model.Amount,
+                    model.Description,
+                    model.Category,
+                    model.Supplier?.Id,
+                    model.Reference),
+                CancellationToken.None);
+
+            Snackbar.AddSuccess($"Pago #{id} registrado correctamente.");
+            MudDialog.Close(DialogResult.Ok(id));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private sealed class PaymentModel
+    {
+        public decimal Amount { get; set; }
+        public string Category { get; set; } = CashPaymentCategories.OperationalExpense;
+        public string Description { get; set; } = string.Empty;
+        public string? Reference { get; set; }
+        public SupplierLookupItem? Supplier { get; set; }
+    }
+}

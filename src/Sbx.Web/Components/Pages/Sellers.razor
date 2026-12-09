@@ -1,0 +1,288 @@
+@page "/vendedores"
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.VendedoresRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject ISellerQueries SellerQueries
+@inject ISetSellerActiveUseCase SetSellerActive
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Vendedores</PageTitle>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<div class="d-flex flex-wrap align-center gap-2 mb-4">
+    <MudTextField T="string"
+                  @bind-Value="filterTerm"
+                  Placeholder="Buscar documento, nombre, teléfono o email..."
+                  Variant="Variant.Outlined"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true"
+                  Margin="Margin.Dense"
+                  Clearable="true"
+                  OnKeyDown="OnFilterKeyDownAsync"
+                  Style="max-width: 460px;" />
+</div>
+
+<MudTable Items="sellers ?? Array.Empty<SellerRecordListItem>()"
+          T="SellerRecordListItem"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="loading"
+          Class="sbx-inventory-table"
+          RowsPerPage="10"
+          Height="500px">
+    <ToolBarContent>
+        <div class="sbx-inventory-toolbar">
+            <AuthorizeView Policy="@MenuPolicies.VendedoresCreate" Context="createSeller">
+                <div class="sbx-inventory-actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.PersonAdd"
+                               OnClick="OpenCreateAsync">
+                        Nuevo vendedor
+                    </MudButton>
+                </div>
+            </AuthorizeView>
+            <div class="sbx-inventory-filters">
+                <MudSelect T="bool?"
+                           Value="filterActive"
+                           ValueChanged="OnActiveChangedAsync"
+                           Label="Estado"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Clearable="false"
+                           OuterClass="sbx-inventory-tipo">
+                    <MudSelectItem T="bool?" Value="@((bool?)null)">Todos</MudSelectItem>
+                    <MudSelectItem T="bool?" Value="@((bool?)true)">Activos</MudSelectItem>
+                    <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivos</MudSelectItem>
+                </MudSelect>
+            </div>
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh><MudTableSortLabel T="SellerRecordListItem" SortBy="x => x.IdVendedor" InitialDirection="SortDirection.Descending">Id</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SellerRecordListItem" SortBy="x => x.Document">Documento</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SellerRecordListItem" SortBy="x => x.Name">Nombre</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SellerRecordListItem" SortBy="x => x.Phone">Teléfono</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SellerRecordListItem" SortBy="x => x.Email">Email</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="SellerRecordListItem" SortBy="x => x.Active">Estado</MudTableSortLabel></MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Id">@row.IdVendedor</MudTd>
+        <MudTd DataLabel="Documento">@row.Document</MudTd>
+        <MudTd DataLabel="Nombre">@row.Name</MudTd>
+        <MudTd DataLabel="Teléfono">@(string.IsNullOrWhiteSpace(row.Phone) ? "-" : row.Phone)</MudTd>
+        <MudTd DataLabel="Email">@(string.IsNullOrWhiteSpace(row.Email) ? "-" : row.Email)</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string"
+                     Size="Size.Small"
+                     Variant="Variant.Text"
+                     Color="@(row.Active ? Color.Success : Color.Default)">
+                @(row.Active ? "Activo" : "Inactivo")
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Acciones">
+            <div class="d-flex">
+                <AuthorizeView Policy="@MenuPolicies.VendedoresUpdate" Context="editSeller">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Color="Color.Default"
+                                   Size="Size.Small"
+                                   OnClick="@(() => OpenEditAsync(row))"
+                                   title="Editar vendedor" />
+                </AuthorizeView>
+                <AuthorizeView Policy="@MenuPolicies.VendedoresDelete" Context="toggleSeller">
+                    @if (row.Active)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.PersonOff"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => DeactivateAsync(row))"
+                                       title="Desactivar vendedor" />
+                    }
+                    else
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => ActivateAsync(row))"
+                                       title="Activar vendedor" />
+                    }
+                </AuthorizeView>
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No se encontraron vendedores.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private IReadOnlyList<SellerRecordListItem>? sellers;
+    private bool loading;
+    private bool loadPending;
+    private string? error;
+    private string? filterTerm;
+    private bool? filterActive;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnActiveChangedAsync(bool? value)
+    {
+        filterActive = value;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            loadPending = true;
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            do
+            {
+                loadPending = false;
+                error = null;
+                sellers = await SellerQueries.ListAsync(
+                    filterTerm,
+                    filterActive,
+                    500,
+                    CancellationToken.None);
+            }
+            while (loadPending);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            sellers ??= Array.Empty<SellerRecordListItem>();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OpenCreateAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["SellerId"] = null
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true
+        };
+        var dialog = await DialogService.ShowAsync<SellerEditDialog>(
+            "Nuevo vendedor",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OpenEditAsync(SellerRecordListItem row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["SellerId"] = row.IdVendedor
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true
+        };
+        var dialog = await DialogService.ShowAsync<SellerEditDialog>(
+            "Editar vendedor",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task ActivateAsync(SellerRecordListItem row)
+    {
+        try
+        {
+            await SetSellerActive.ExecuteAsync(row.IdVendedor, true, CancellationToken.None);
+            Snackbar.AddSuccess($"Vendedor {row.Name} activado.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task DeactivateAsync(SellerRecordListItem row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Title"] = "Desactivar vendedor",
+            ["Message"] = $"¿Está seguro de desactivar el vendedor {row.Name}?",
+            ["ConfirmText"] = "Desactivar"
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.ExtraSmall,
+            FullWidth = true
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>(
+            "Desactivar vendedor",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        try
+        {
+            await SetSellerActive.ExecuteAsync(row.IdVendedor, false, CancellationToken.None);
+            Snackbar.AddSuccess($"Vendedor {row.Name} desactivado.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+}

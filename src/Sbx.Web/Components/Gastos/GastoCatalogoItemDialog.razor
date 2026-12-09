@@ -1,0 +1,194 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (loadError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@loadError</MudAlert>
+        }
+
+        <MudTextField T="string"
+                      @bind-Value="nombre"
+                      Label="Nombre"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      MaxLength="100"
+                      Required="true" />
+        <MudNumericField T="int"
+                         @bind-Value="orden"
+                         Label="Orden"
+                         Min="0"
+                         Variant="Variant.Outlined"
+                         Margin="Margin.Dense" />
+        <MudSwitch T="bool"
+                   @bind-Value="activo"
+                   Label="Activo"
+                   Color="Color.Primary"
+                   Class="mt-4" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Default"
+                   Variant="Variant.Filled"
+                   OnClick="SubmitAsync"
+                   Disabled="busy || loadError is not null">
+            @(busy ? "Guardando..." : "Guardar")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public GastoCatalogoTipo Tipo { get; set; }
+
+    [Parameter]
+    public int? ItemId { get; set; }
+
+    [Parameter]
+    public int? ParentId { get; set; }
+
+    [Inject]
+    private IGastoCatalogoService GastoCatalogoService { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar Snackbar { get; set; } = default!;
+
+    private string nombre = string.Empty;
+    private int orden;
+    private bool activo = true;
+    private bool busy;
+    private string? loadError;
+
+    private bool IsEdit => ItemId is > 0;
+
+    private string Title => (Tipo, IsEdit) switch
+    {
+        (GastoCatalogoTipo.Categoria, false) => "Nueva categoría",
+        (GastoCatalogoTipo.Categoria, true) => "Editar categoría",
+        (GastoCatalogoTipo.Subcategoria, false) => "Nueva subcategoría",
+        (GastoCatalogoTipo.Subcategoria, true) => "Editar subcategoría",
+        (GastoCatalogoTipo.Detalle, false) => "Nuevo detalle",
+        _ => "Editar detalle"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsEdit)
+        {
+            return;
+        }
+
+        try
+        {
+            switch (Tipo)
+            {
+                case GastoCatalogoTipo.Categoria:
+                    var categoria = await GastoCatalogoService.GetCategoriaAsync(
+                        ItemId!.Value,
+                        CancellationToken.None);
+                    if (categoria is null)
+                    {
+                        loadError = "La categoría no existe.";
+                        return;
+                    }
+
+                    nombre = categoria.Nombre;
+                    orden = categoria.Orden;
+                    activo = categoria.Activo;
+                    break;
+                case GastoCatalogoTipo.Subcategoria:
+                    var subcategoria = await GastoCatalogoService.GetSubcategoriaAsync(
+                        ItemId!.Value,
+                        CancellationToken.None);
+                    if (subcategoria is null)
+                    {
+                        loadError = "La subcategoría no existe.";
+                        return;
+                    }
+
+                    nombre = subcategoria.Nombre;
+                    orden = subcategoria.Orden;
+                    activo = subcategoria.Activo;
+                    break;
+                case GastoCatalogoTipo.Detalle:
+                    var detalle = await GastoCatalogoService.GetDetalleAsync(
+                        ItemId!.Value,
+                        CancellationToken.None);
+                    if (detalle is null)
+                    {
+                        loadError = "El detalle no existe.";
+                        return;
+                    }
+
+                    nombre = detalle.Nombre;
+                    orden = detalle.Orden;
+                    activo = detalle.Activo;
+                    break;
+            }
+        }
+        catch (Exception exception)
+        {
+            loadError = exception.Message;
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(nombre))
+        {
+            Snackbar.Add("Ingrese el nombre.", Severity.Warning);
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var request = new GastoCatalogoWriteRequest(nombre, orden, activo);
+            switch (Tipo)
+            {
+                case GastoCatalogoTipo.Categoria when IsEdit:
+                    await GastoCatalogoService.UpdateCategoriaAsync(ItemId!.Value, request, CancellationToken.None);
+                    break;
+                case GastoCatalogoTipo.Categoria:
+                    await GastoCatalogoService.CreateCategoriaAsync(request, CancellationToken.None);
+                    break;
+                case GastoCatalogoTipo.Subcategoria when IsEdit:
+                    await GastoCatalogoService.UpdateSubcategoriaAsync(ItemId!.Value, request, CancellationToken.None);
+                    break;
+                case GastoCatalogoTipo.Subcategoria when ParentId is int parentCategoria:
+                    await GastoCatalogoService.CreateSubcategoriaAsync(parentCategoria, request, CancellationToken.None);
+                    break;
+                case GastoCatalogoTipo.Detalle when IsEdit:
+                    await GastoCatalogoService.UpdateDetalleAsync(ItemId!.Value, request, CancellationToken.None);
+                    break;
+                case GastoCatalogoTipo.Detalle when ParentId is int parentSubcategoria:
+                    await GastoCatalogoService.CreateDetalleAsync(parentSubcategoria, request, CancellationToken.None);
+                    break;
+                default:
+                    throw new InvalidOperationException("No se pudo determinar el elemento del catálogo.");
+            }
+
+            Snackbar.AddSuccess(IsEdit ? "Elemento actualizado." : "Elemento creado.");
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

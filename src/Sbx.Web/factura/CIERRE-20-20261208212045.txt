@@ -1,0 +1,37 @@
+                      sbx                       
+                   1113528027                   
+            calle 14c #20b oeste 166            
+                Tel: 3137450103                 
+================================================
+CIERRE DE CAJA                               #20
+Fecha                           08/12/2026 21:20
+Usuario                              Admin Admin
+Apertura                        02/12/2026 22:32
+Cierre                          08/12/2026 21:20
+------------------------------------------------
+Monto inicial                            5000.00
+Monto final                                 0.00
+------------------------------------------------
+TOTALES
+Ventas                                  52000.00
+Efectivo                                52000.00
+Nequi                                       0.00
+DaviPlata                                   0.00
+Bancolombia QR                              0.00
+Transferencia                               0.00
+Tarjeta crédito                             0.00
+Tarjeta débito                              0.00
+Salidas efectivo                            0.00
+------------------------------------------------
+Efectivo esperado                       57000.00
+Diferencia                             -57000.00
+================================================
+
+
+
+
+
+
+
+
+

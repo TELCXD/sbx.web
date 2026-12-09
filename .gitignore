@@ -1,0 +1,49 @@
+# Compilación
+[Bb]in/
+[Oo]bj/
+artifacts/
+publish/
+
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+**/PublishProfiles/*.pubxml.user
+
+# Rider / VS Code
+.idea/
+*.sln.iml
+.vscode/
+
+# Pruebas y cobertura
+TestResults/
+[Cc]overage*/
+*.trx
+*.coverage
+*.coveragexml
+
+# Logs y temporales
+*.log
+*.tmp
+*.bak
+*.cache
+
+# Secretos locales
+appsettings.Development.json
+appsettings.Production.json
+.env
+.env.*
+*.pfx
+*.snk
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini

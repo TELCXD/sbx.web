@@ -1,0 +1,26 @@
+﻿<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized Context="authState">
+                @if (authState.User.Identity?.IsAuthenticated == true)
+                {
+                    <div class="sbx-alert sbx-alert-warning m-4">
+                        No tiene permisos para acceder a esta sección.
+                        <a href="/">Volver al inicio</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="sbx-alert sbx-alert-warning m-4">
+                        Debes iniciar sesión para acceder a esta sección.
+                        <a href="/login">Ir al inicio de sesión</a>
+                    </div>
+                }
+            </NotAuthorized>
+            <Authorizing>
+                <p class="m-4">Validando permisos...</p>
+            </Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>

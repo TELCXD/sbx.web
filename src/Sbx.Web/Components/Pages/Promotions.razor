@@ -1,0 +1,377 @@
+@page "/promociones"
+@using System.Globalization
+@using Sbx.Application.Abstractions
+@using Sbx.Application.Promotions
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.PromocionesRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject IPromotionQueries PromotionQueries
+@inject ICreatePromotionUseCase CreatePromotion
+@inject IUpdatePromotionUseCase UpdatePromotion
+@inject ISetPromotionActiveUseCase SetPromotionActive
+@inject IDeletePromotionUseCase DeletePromotion
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IClock Clock
+
+<PageTitle>Promociones</PageTitle>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<div class="d-flex flex-wrap align-center gap-2 mb-4">
+    <MudTextField T="string"
+                  @bind-Value="filterTerm"
+                  Placeholder="Buscar promoción..."
+                  Variant="Variant.Outlined"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true"
+                  Margin="Margin.Dense"
+                  Clearable="true"
+                  OnKeyDown="OnFilterKeyDownAsync"
+                  Style="max-width: 360px;" />
+</div>
+
+<MudTable Items="promotions ?? Array.Empty<PromotionListItem>()"
+          T="PromotionListItem"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="loading"
+          Class="sbx-inventory-table"
+          RowsPerPage="10"
+          Height="500px">
+    <ToolBarContent>
+        <div class="d-flex flex-wrap align-center gap-2 w-100">
+            <AuthorizeView Policy="@MenuPolicies.PromocionesCreate" Context="createPromotion">
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="OpenCreateAsync"
+                           Disabled="loading">
+                    Nueva promoción
+                </MudButton>
+            </AuthorizeView>
+            <MudSpacer />
+            <MudSelect T="int?"
+                       Value="filterType"
+                       ValueChanged="OnTypeChangedAsync"
+                       Label="Tipo"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="true"
+                       Style="min-width: 180px; max-width: 220px;">
+                @foreach (var type in types)
+                {
+                    <MudSelectItem T="int?" Value="@((int?)type.Id)">@type.Name</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="bool?"
+                       Value="filterActive"
+                       ValueChanged="OnActiveChangedAsync"
+                       Label="Estado"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="true"
+                       Style="min-width: 150px; max-width: 180px;">
+                <MudSelectItem T="bool?" Value="@((bool?)true)">Activas</MudSelectItem>
+                <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivas</MudSelectItem>
+            </MudSelect>
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh><MudTableSortLabel T="PromotionListItem" SortBy="x => x.IdPromocion" InitialDirection="SortDirection.Descending">Id</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="PromotionListItem" SortBy="x => x.Nombre">Nombre</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="PromotionListItem" SortBy="x => x.Tipo">Tipo</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="PromotionListItem" SortBy="x => x.TargetCount">Objetivos</MudTableSortLabel></MudTh>
+        <MudTh>Vigencia</MudTh>
+        <MudTh><MudTableSortLabel T="PromotionListItem" SortBy="x => x.Activo">Estado</MudTableSortLabel></MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Id">@row.IdPromocion</MudTd>
+        <MudTd DataLabel="Nombre">@row.Nombre</MudTd>
+        <MudTd DataLabel="Tipo">
+            <div>@row.Tipo</div>
+            <MudText Typo="Typo.caption" Color="Color.Secondary">@FormatValue(row)</MudText>
+        </MudTd>
+        <MudTd DataLabel="Objetivos">@row.TargetCount</MudTd>
+        <MudTd DataLabel="Vigencia">@FormatVigencia(row)</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@StatusColor(row)">
+                @StatusLabel(row)
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Acciones">
+            <div class="d-flex">
+                <AuthorizeView Policy="@MenuPolicies.PromocionesUpdate" Context="editPromotion">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Color="Color.Default"
+                                   Size="Size.Small"
+                                   OnClick="@(() => OpenEditAsync(row))"
+                                   title="Editar promoción" />
+                    @if (row.Activo)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.PauseCircle"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => SetActiveAsync(row, false))"
+                                       title="Desactivar promoción" />
+                    }
+                    else
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => SetActiveAsync(row, true))"
+                                       title="Activar promoción" />
+                    }
+                </AuthorizeView>
+                <AuthorizeView Policy="@MenuPolicies.PromocionesDelete" Context="deletePromotion">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                   Color="Color.Error"
+                                   Size="Size.Small"
+                                   OnClick="@(() => DeleteAsync(row))"
+                                   title="Eliminar promoción" />
+                </AuthorizeView>
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No se encontraron promociones.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private IReadOnlyList<PromotionListItem>? promotions;
+    private IReadOnlyList<PromotionTypeOption> types = [];
+    private bool loading;
+    private string? error;
+    private string? filterTerm;
+    private int? filterType;
+    private bool? filterActive;
+    private DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        today = await Clock.TodayAsync(CancellationToken.None);
+        types = await PromotionQueries.GetTypesAsync(CancellationToken.None);
+        await LoadAsync();
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnTypeChangedAsync(int? value)
+    {
+        filterType = value;
+        await LoadAsync();
+    }
+
+    private async Task OnActiveChangedAsync(bool? value)
+    {
+        filterActive = value;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            promotions = await PromotionQueries.ListAsync(
+                new PromotionFilter(filterTerm, filterActive, filterType),
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            promotions = null;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OpenCreateAsync()
+    {
+        var result = await ShowEditorAsync(null);
+        if (result is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await CreatePromotion.ExecuteAsync(result, CancellationToken.None);
+            Snackbar.AddSuccess("Promoción creada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task OpenEditAsync(PromotionListItem row)
+    {
+        var details = await PromotionQueries.GetByIdAsync(row.IdPromocion, CancellationToken.None);
+        if (details is null)
+        {
+            Snackbar.Add("La promoción ya no existe.", Severity.Warning);
+            return;
+        }
+
+        var result = await ShowEditorAsync(details);
+        if (result is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await UpdatePromotion.ExecuteAsync(row.IdPromocion, result, CancellationToken.None);
+            Snackbar.AddSuccess("Promoción actualizada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task<PromotionWriteRequest?> ShowEditorAsync(PromotionDetailsDto? promotion)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Promotion"] = promotion,
+            ["Types"] = types
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<PromotionEditDialog>(
+            promotion is null ? "Nueva promoción" : "Editar promoción",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        return result is { Canceled: false, Data: PromotionWriteRequest request }
+            ? request
+            : null;
+    }
+
+    private async Task SetActiveAsync(PromotionListItem row, bool active)
+    {
+        try
+        {
+            await SetPromotionActive.ExecuteAsync(row.IdPromocion, active, CancellationToken.None);
+            Snackbar.AddSuccess(active ? "Promoción activada." : "Promoción desactivada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task DeleteAsync(PromotionListItem row)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Eliminar promoción",
+            $"¿Eliminar la promoción {row.Nombre}?",
+            yesText: "Eliminar",
+            cancelText: "Cancelar");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await DeletePromotion.ExecuteAsync(row.IdPromocion, CancellationToken.None);
+            Snackbar.AddSuccess("Promoción eliminada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private string FormatValue(PromotionListItem row)
+        => string.Equals(row.Tipo, PromotionTypeNames.Percentage, StringComparison.OrdinalIgnoreCase)
+            ? $"{row.Porcentaje ?? 0m:0.##}%"
+            : $"-$ {row.Valor ?? 0m:N2}";
+
+    private string FormatVigencia(PromotionListItem row)
+    {
+        var start = row.FechaInicio?.ToString("dd/MM/yyyy", Culture) ?? "Sin inicio";
+        var end = row.FechaFin?.ToString("dd/MM/yyyy", Culture) ?? "Sin fin";
+        return $"{start} - {end}";
+    }
+
+    private PromotionStatus Status(PromotionListItem row)
+    {
+        if (!row.Activo)
+        {
+            return PromotionStatus.Inactive;
+        }
+
+        if (row.FechaInicio is { } start && start > today)
+        {
+            return PromotionStatus.Scheduled;
+        }
+
+        if (row.FechaFin is { } end && end < today)
+        {
+            return PromotionStatus.Expired;
+        }
+
+        return PromotionStatus.Active;
+    }
+
+    private string StatusLabel(PromotionListItem row)
+        => Status(row) switch
+        {
+            PromotionStatus.Active => "Activa",
+            PromotionStatus.Scheduled => "Programada",
+            PromotionStatus.Expired => "Vencida",
+            _ => "Inactiva"
+        };
+
+    private Color StatusColor(PromotionListItem row)
+        => Status(row) switch
+        {
+            PromotionStatus.Active => Color.Success,
+            PromotionStatus.Scheduled => Color.Info,
+            PromotionStatus.Expired => Color.Warning,
+            _ => Color.Default
+        };
+}

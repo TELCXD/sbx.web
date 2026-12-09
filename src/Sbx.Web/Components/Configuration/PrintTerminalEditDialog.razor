@@ -1,0 +1,89 @@
+@using System.ComponentModel.DataAnnotations
+@using Sbx.Application.Printing
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Terminal is null ? "Nueva caja de impresión" : $"Editar caja {Terminal.Code}")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
+            <MudTextField T="string" @bind-Value="model.Code" Label="Código"
+                          Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense"
+                          Disabled="@(Terminal is not null)"
+                          HelperText="Ejemplo: CAJA-01. Debe coincidir con el código configurado en el agente."
+                          Required="true" />
+            <MudTextField T="string" @bind-Value="model.Name" Label="Nombre"
+                          Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense"
+                          HelperText="Ejemplo: Caja principal" Required="true" />
+            @if (Terminal is not null)
+            {
+                <MudSwitch T="bool" @bind-Value="model.Active" Label="Caja activa" Color="Color.Primary" />
+            }
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Default" Disabled="busy || !isValid"
+                   OnClick="SubmitAsync">
+            Guardar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public PrintTerminalInfo? Terminal { get; set; }
+
+    private MudForm? form;
+    private bool isValid;
+    private bool busy;
+    private TerminalModel model = new();
+
+    protected override void OnInitialized()
+    {
+        model = new TerminalModel
+        {
+            Code = Terminal?.Code ?? string.Empty,
+            Name = Terminal?.Name ?? string.Empty,
+            Active = Terminal?.Active ?? true
+        };
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (form is null || busy)
+        {
+            return;
+        }
+
+        await form.ValidateAsync();
+        if (!isValid)
+        {
+            return;
+        }
+
+        busy = true;
+        MudDialog.Close(DialogResult.Ok(new PrintTerminalEditResult(
+            model.Code.Trim().ToUpperInvariant(),
+            model.Name.Trim(),
+            model.Active)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private sealed class TerminalModel
+    {
+        [Required(ErrorMessage = "El código es obligatorio.")]
+        [StringLength(50, ErrorMessage = "El código no puede superar 50 caracteres.")]
+        public string Code { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "El nombre es obligatorio.")]
+        [StringLength(100, ErrorMessage = "El nombre no puede superar 100 caracteres.")]
+        public string Name { get; set; } = string.Empty;
+
+        public bool Active { get; set; } = true;
+    }
+}

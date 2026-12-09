@@ -1,0 +1,585 @@
+@page "/reportes/gastos"
+@using System.Globalization
+@using Sbx.Application.Abstractions
+@using Sbx.Application.Gastos
+@using Sbx.Application.Reports
+@using Sbx.Application.Tenancy
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.ReportesRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject IGastoReportQueries ReportQueries
+@inject IGastoReportExcelExporter ExcelExporter
+@inject IGastoReportPdfExporter PdfExporter
+@inject ITiendaQueries TiendaQueries
+@inject IClock Clock
+@inject ISnackbar Snackbar
+@inject IJSRuntime JsRuntime
+
+<PageTitle>Reporte de gastos</PageTitle>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="3">
+            <MudDateRangePicker DateRange="filterDateRange"
+                                DateRangeChanged="OnDateRangeChangedAsync"
+                                Label="Rango de fechas"
+                                Variant="Variant.Outlined"
+                                Margin="Margin.Dense"
+                                DateFormat="dd/MM/yyyy"
+                                MaxDate="maxDate"
+                                Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudSelect T="int?"
+                       Value="filterCategoriaId"
+                       ValueChanged="OnCategoriaChangedAsync"
+                       Label="Categoría"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="true">
+                @foreach (var categoria in categorias)
+                {
+                    <MudSelectItem T="int?" Value="@((int?)categoria.Id)">@categoria.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudSelect T="int?"
+                       Value="filterSubcategoriaId"
+                       ValueChanged="OnSubcategoriaChangedAsync"
+                       Label="Subcategoría"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="true"
+                       Disabled="filterCategoriaId is null">
+                @foreach (var subcategoria in subcategorias)
+                {
+                    <MudSelectItem T="int?" Value="@((int?)subcategoria.Id)">@subcategoria.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudAutocomplete T="GastoReportSupplierOption"
+                             Value="filterSupplier"
+                             ValueChanged="OnSupplierChangedAsync"
+                             SearchFunc="SearchSuppliersAsync"
+                             ToStringFunc="@FormatSupplier"
+                             Label="Proveedor"
+                             Variant="Variant.Outlined"
+                             Margin="Margin.Dense"
+                             Clearable="true"
+                             MinCharacters="0"
+                             MaxItems="50"
+                             DebounceInterval="150"
+                             ShowProgressIndicator="true" />
+        </MudItem>
+        <MudItem xs="12" md="2">
+            <MudSelect T="string"
+                       Value="filterState"
+                       ValueChanged="OnStateChangedAsync"
+                       Label="Estado"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense">
+                <MudSelectItem T="string" Value="@("REGISTRADO")">Registrados</MudSelectItem>
+                <MudSelectItem T="string" Value="@("ANULADO")">Anulados</MudSelectItem>
+                <MudSelectItem T="string" Value="@("TODOS")">Todos</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField T="string"
+                          @bind-Value="filterTerm"
+                          Placeholder="Buscar detalle, referencia o proveedor..."
+                          Variant="Variant.Outlined"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          Margin="Margin.Dense"
+                          Clearable="true"
+                          OnKeyDown="OnFilterKeyDownAsync" />
+        </MudItem>
+        <MudItem xs="12" md="4" Class="d-flex align-center gap-2">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.FilterAlt"
+                       OnClick="LoadAsync"
+                       Disabled="loading">
+                Aplicar
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.Clear"
+                       OnClick="ClearAsync"
+                       Disabled="loading">
+                Limpiar
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.GridOn"
+                       OnClick="ExportExcelAsync"
+                       Disabled="@(report is null || loading)">
+                Excel
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                       OnClick="ExportPdfAsync"
+                       Disabled="@(report is null || loading)">
+                PDF
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+}
+
+@if (report is not null)
+{
+    var summary = report.Summary;
+    <MudGrid Class="mb-4" Spacing="3">
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Total gastos</MudText>
+                <MudText Typo="Typo.h5" Color="Color.Error">@Format(summary.Total)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Cantidad</MudText>
+                <MudText Typo="Typo.h5">@summary.Count.ToString("N0", Culture)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Promedio</MudText>
+                <MudText Typo="Typo.h5">@Format(summary.Average)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Total anulado</MudText>
+                <MudText Typo="Typo.h5">@Format(summary.VoidedTotal)</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid Class="mb-4" Spacing="3">
+        <MudItem xs="12" lg="6">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">Por categoría</MudText>
+                <MudSimpleTable Dense="true" Hover="true">
+                    <thead>
+                        <tr><th>Categoría</th><th style="text-align:right;">Cantidad</th><th style="text-align:right;">Total</th><th style="text-align:right;">%</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in report.ByCategory)
+                        {
+                            <tr>
+                                <td>@item.Label</td>
+                                <td style="text-align:right;">@item.Count</td>
+                                <td style="text-align:right;">@Format(item.Total)</td>
+                                <td style="text-align:right;">@item.Participation.ToString("N2", Culture)%</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">Por proveedor</MudText>
+                <MudSimpleTable Dense="true" Hover="true">
+                    <thead>
+                        <tr><th>Proveedor</th><th style="text-align:right;">Cantidad</th><th style="text-align:right;">Total</th><th style="text-align:right;">%</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in report.BySupplier)
+                        {
+                            <tr>
+                                <td>@item.Label</td>
+                                <td style="text-align:right;">@item.Count</td>
+                                <td style="text-align:right;">@Format(item.Total)</td>
+                                <td style="text-align:right;">@item.Participation.ToString("N2", Culture)%</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">Por subcategoría</MudText>
+                <MudSimpleTable Dense="true" Hover="true">
+                    <thead>
+                        <tr><th>Subcategoría</th><th style="text-align:right;">Cantidad</th><th style="text-align:right;">Total</th><th style="text-align:right;">%</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in report.BySubcategory)
+                        {
+                            <tr>
+                                <td>@item.Label</td>
+                                <td style="text-align:right;">@item.Count</td>
+                                <td style="text-align:right;">@Format(item.Total)</td>
+                                <td style="text-align:right;">@item.Participation.ToString("N2", Culture)%</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudPaper Outlined="true" Class="pa-4 h-100">
+                <MudText Typo="Typo.subtitle1" Class="mb-3">Por mes</MudText>
+                <MudSimpleTable Dense="true" Hover="true">
+                    <thead>
+                        <tr><th>Mes</th><th style="text-align:right;">Cantidad</th><th style="text-align:right;">Total</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in report.ByMonth)
+                        {
+                            <tr>
+                                <td>@item.Period.ToString("MM/yyyy", Culture)</td>
+                                <td style="text-align:right;">@item.Count</td>
+                                <td style="text-align:right;">@Format(item.Total)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudPaper Outlined="true" Class="pa-4 mb-4">
+        <MudText Typo="Typo.subtitle1" Class="mb-3">Detalle por subcategoría</MudText>
+        <MudSimpleTable Dense="true" Hover="true">
+            <thead>
+                <tr>
+                    <th>Categoría</th>
+                    <th>Subcategoría</th>
+                    <th>Detalle</th>
+                    <th style="text-align:right;">Cantidad</th>
+                    <th style="text-align:right;">Total</th>
+                    <th style="text-align:right;">%</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in report.ByDetail)
+                {
+                    <tr>
+                        <td>@item.Category</td>
+                        <td>@item.Subcategory</td>
+                        <td>@item.Detail</td>
+                        <td style="text-align:right;">@item.Count</td>
+                        <td style="text-align:right;">@Format(item.Total)</td>
+                        <td style="text-align:right;">@item.Participation.ToString("N2", Culture)%</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+
+    <MudText Typo="Typo.h6" Class="mb-2">Detalle de gastos</MudText>
+    <MudTable Items="report.Details"
+              T="GastoDto"
+              Dense="true"
+              Hover="true"
+              Striped="true"
+              Bordered="true"
+              FixedHeader="true"
+              Height="440px"
+              RowsPerPage="10">
+        <HeaderContent>
+            <MudTh>Fecha</MudTh>
+            <MudTh>Categoría</MudTh>
+            <MudTh>Subcategoría</MudTh>
+            <MudTh>Detalle</MudTh>
+            <MudTh>Proveedor</MudTh>
+            <MudTh>Referencia</MudTh>
+            <MudTh>Estado</MudTh>
+            <MudTh Style="text-align:right;">Valor</MudTh>
+            <MudTh>Usuario</MudTh>
+        </HeaderContent>
+        <RowTemplate Context="row">
+            <MudTd DataLabel="Fecha">@row.Fecha.ToString("dd/MM/yyyy", Culture)</MudTd>
+            <MudTd DataLabel="Categoría">@row.Category</MudTd>
+            <MudTd DataLabel="Subcategoría">@row.Subcategory</MudTd>
+            <MudTd DataLabel="Detalle">@row.Detail</MudTd>
+            <MudTd DataLabel="Proveedor">@(string.IsNullOrWhiteSpace(row.SupplierName) ? "-" : row.SupplierName)</MudTd>
+            <MudTd DataLabel="Referencia">@(string.IsNullOrWhiteSpace(row.Reference) ? "-" : row.Reference)</MudTd>
+            <MudTd DataLabel="Estado">@row.State</MudTd>
+            <MudTd DataLabel="Valor" Style="text-align:right;">@Format(row.Amount)</MudTd>
+            <MudTd DataLabel="Usuario">@row.UserName</MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Class="pa-4">No se encontraron gastos.</MudText>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+        </PagerContent>
+    </MudTable>
+}
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private GastoReportResult? report;
+    private IReadOnlyList<GastoReportLookupOption> categorias = [];
+    private IReadOnlyList<GastoReportLookupOption> subcategorias = [];
+    private GastoReportSupplierOption? filterSupplier;
+    private DateRange? filterDateRange;
+    private int? filterCategoriaId;
+    private int? filterSubcategoriaId;
+    private string filterState = "REGISTRADO";
+    private string? filterTerm;
+    private DateTime? maxDate;
+    private bool loading;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        maxDate = (await Clock.TodayAsync(CancellationToken.None)).ToDateTime(TimeOnly.MinValue);
+        filterDateRange = new DateRange(
+            new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1),
+            DateTime.Today);
+        try
+        {
+            categorias = await ReportQueries.GetCategoriesAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task OnDateRangeChangedAsync(DateRange? value)
+    {
+        filterDateRange = value is null
+            ? null
+            : new DateRange(value.Start?.Date, value.End?.Date);
+        await LoadAsync();
+    }
+
+    private async Task OnCategoriaChangedAsync(int? value)
+    {
+        filterCategoriaId = value;
+        filterSubcategoriaId = null;
+        subcategorias = [];
+        if (value is int id)
+        {
+            try
+            {
+                subcategorias = await ReportQueries.GetSubcategoriesAsync(id, CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                error = exception.Message;
+            }
+        }
+
+        await LoadAsync();
+    }
+
+    private Task OnSubcategoriaChangedAsync(int? value)
+    {
+        filterSubcategoriaId = value;
+        return LoadAsync();
+    }
+
+    private Task OnSupplierChangedAsync(GastoReportSupplierOption? value)
+    {
+        filterSupplier = value;
+        return LoadAsync();
+    }
+
+    private Task OnStateChangedAsync(string value)
+    {
+        filterState = value;
+        return LoadAsync();
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            return;
+        }
+
+        if (filterDateRange?.Start is not DateTime start
+            || filterDateRange.End is not DateTime end)
+        {
+            error = "Seleccione un rango de fechas.";
+            return;
+        }
+
+        loading = true;
+        error = null;
+        try
+        {
+            report = await ReportQueries.GetAsync(
+                IdTienda,
+                new GastoReportFilter(
+                    start,
+                    end,
+                    filterCategoriaId,
+                    filterSubcategoriaId,
+                    filterSupplier?.Id,
+                    filterState,
+                    filterTerm),
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            report = null;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task ClearAsync()
+    {
+        filterCategoriaId = null;
+        filterSubcategoriaId = null;
+        filterSupplier = null;
+        filterState = "REGISTRADO";
+        filterTerm = null;
+        subcategorias = [];
+        await LoadAsync();
+    }
+
+    private async Task<IEnumerable<GastoReportSupplierOption>> SearchSuppliersAsync(
+        string? value,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ReportQueries.SearchSuppliersAsync(
+                IdTienda,
+                value,
+                50,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            return [];
+        }
+    }
+
+    private async Task ExportExcelAsync()
+    {
+        if (report is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            var model = new GastoReportExportModel(report, BuildFilter(), tienda, BuildFilters());
+            var bytes = ExcelExporter.Generate(model);
+            await JsRuntime.InvokeVoidAsync(
+                "sbx.downloadFile",
+                $"reporte-gastos-{DateTime.Today:yyyyMMdd}.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                Convert.ToBase64String(bytes));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task ExportPdfAsync()
+    {
+        if (report is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            var model = new GastoReportExportModel(report, BuildFilter(), tienda, BuildFilters());
+            var bytes = PdfExporter.Generate(model);
+            await JsRuntime.InvokeVoidAsync("sbx.openPdf", bytes);
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private GastoReportFilter BuildFilter()
+    {
+        var start = filterDateRange?.Start ?? DateTime.Today;
+        var end = filterDateRange?.End ?? DateTime.Today;
+        return new GastoReportFilter(
+            start.Date,
+            end.Date,
+            filterCategoriaId,
+            filterSubcategoriaId,
+            filterSupplier?.Id,
+            filterState,
+            filterTerm);
+    }
+
+    private IReadOnlyList<GastoReportExportFilter> BuildFilters()
+    {
+        var filters = new List<GastoReportExportFilter>
+        {
+            new("Desde", (filterDateRange?.Start ?? DateTime.Today).ToString("dd/MM/yyyy", Culture)),
+            new("Hasta", (filterDateRange?.End ?? DateTime.Today).ToString("dd/MM/yyyy", Culture)),
+            new("Estado", filterState)
+        };
+        if (filterCategoriaId is int categoriaId)
+        {
+            filters.Add(new GastoReportExportFilter(
+                "Categoría",
+                categorias.FirstOrDefault(item => item.Id == categoriaId)?.Name ?? categoriaId.ToString(Culture)));
+        }
+        if (filterSupplier is not null)
+        {
+            filters.Add(new GastoReportExportFilter("Proveedor", filterSupplier.Name));
+        }
+        if (!string.IsNullOrWhiteSpace(filterTerm))
+        {
+            filters.Add(new GastoReportExportFilter("Búsqueda", filterTerm!));
+        }
+
+        return filters;
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private static string FormatSupplier(GastoReportSupplierOption? supplier)
+        => supplier is null
+            ? string.Empty
+            : string.IsNullOrWhiteSpace(supplier.Document)
+                ? supplier.Name
+                : $"{supplier.Document} - {supplier.Name}";
+}

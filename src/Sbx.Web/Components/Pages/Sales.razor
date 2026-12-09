@@ -1,0 +1,1821 @@
+@page "/ventas"
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.VentasRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject IProductQueries Products
+@inject ISaleQueries SaleData
+@inject IQuotationQueries QuotationQueries
+@inject ICreateSaleUseCase SaleUseCase
+@inject ISuspendedSaleService SuspendedSales
+@inject ICashSessionService CashSession
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject CajaSelection CajaSelection
+@inject PrintStatusWaiter PrintStatusWaiter
+
+<PageTitle>Ventas</PageTitle>
+
+@* <MudText Typo="Typo.h3" Class="mb-6">Punto de venta</MudText> *@
+
+<MudGrid>
+    <MudItem xs="12" lg="4">
+        @if (searchError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@searchError</MudAlert>
+        }
+
+        <ProductBarcodeScanner OnScanned="OnBarcodeScannedAsync"
+                               Disabled="busy || !CashOpen"
+                               Class="mb-4" />
+
+        <MudAutocomplete T="ProductListItem"
+                         Value="selectedProduct"
+                         ValueChanged="OnProductChanged"
+                         SearchFunc="@SearchProductsAsync"
+                         ToStringFunc="@FormatProduct"
+                         Label="Buscar producto"
+                         Placeholder="IdProducto, nombre, SKU o código de barras..."
+                         Variant="Variant.Outlined"
+                         Margin="Margin.Dense"
+                         Clearable="true"
+                         ResetValueOnEmptyText="true"
+                         MinCharacters="0"
+                         MaxItems="20"
+                         DebounceInterval="150"
+                         ShowProgressIndicator="true"
+                         Disabled="busy || !CashOpen"
+                         Class="mb-4" />
+
+        @if (quickProducts.Count > 0)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mb-2">Productos rápidos</MudText>
+            <MudGrid Spacing="2" Class="mb-4">
+                @foreach (var product in quickProducts)
+                {
+                    <MudItem xs="6">
+                        <MudPaper Outlined="true"
+                                  Class="pa-2"
+                                  Style="@QuickProductStyle"
+                                  @onclick="@(() => AddAsync(product))">
+                            <MudText Typo="Typo.body2"
+                                     Style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em;">
+                                @product.Name
+                            </MudText>
+                            <div class="d-flex justify-space-between align-center gap-1">
+                                <MudText Typo="Typo.caption" Color="Color.Primary">@Format(product.DisplayPrice)</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">Stock: @FormatProductStock(product)</MudText>
+                            </div>
+                        </MudPaper>
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+    </MudItem>
+
+    <MudItem xs="12" lg="8">
+        <MudCard>
+            <MudCardContent>
+                <div class="d-flex flex-wrap justify-space-between align-center gap-2 mb-4">
+                    <MudTooltip Text="Carrito">
+                        <MudIcon Icon="@Icons.Material.Filled.ShoppingCart"
+                                 Size="Size.Large"
+                                 Color="Color.Default" />
+                    </MudTooltip>
+                    <div class="d-flex flex-wrap gap-2">
+                        @if (cart.Count > 0)
+                        {
+                            <AuthorizeView Policy="@MenuPolicies.VentasCreate">
+                                <MudButton Variant="Variant.Outlined"
+                                           Color="Color.Default"
+                                           StartIcon="@Icons.Material.Filled.Pause"
+                                           OnClick="SuspendAsync"
+                                           Disabled="busy">
+                                    Suspender
+                                </MudButton>
+                            </AuthorizeView>
+                        }
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.Restore"
+                                   Disabled="!CashOpen"
+                                   OnClick="OpenSuspendedSalesAsync">
+                            Ventas suspendidas (@suspendedSaleCount)
+                        </MudButton>
+                    </div>
+                </div>
+
+                @if (saleError is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@saleError</MudAlert>
+                }
+                @if (loadedQuotationNumber is not null)
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+                        Cotización <strong>@loadedQuotationNumber</strong> cargada. Puede agregar más productos antes de facturar.
+                    </MudAlert>
+                }
+                @if (cashChecked && openCashSession is null)
+                {
+                    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+                        <div class="d-flex flex-wrap align-center gap-2">
+                            <span>@NoCashMessage</span>
+                            <MudLink Href="/caja">Abra la caja aquí.</MudLink>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.Refresh"
+                                       Disabled="busy"
+                                       OnClick="RefreshCashAsync">
+                                Revisar estado
+                            </MudButton>
+                        </div>
+                    </MudAlert>
+                }
+                @if (lastSale is not null)
+                {
+                    <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Class="mb-4">
+                        Venta @lastSale.Number registrada por @Format(lastSale.Total).
+                    </MudAlert>
+                }
+
+                <div class="d-flex align-center gap-2 mb-4">
+                    <div style="flex: 1 1 auto; min-width: 0;">
+                        <MudAutocomplete T="ClientListItem"
+                                         Value="selectedClient"
+                                         ValueChanged="OnClientChanged"
+                                         SearchFunc="@SearchClientsAsync"
+                                         ToStringFunc="@FormatClient"
+                                         Label="Cliente"
+                                         Placeholder="Documento, nombre, teléfono o email..."
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense"
+                                         Clearable="false"
+                                         MinCharacters="0"
+                                         MaxItems="50"
+                                         DebounceInterval="150"
+                                         ShowProgressIndicator="true" />
+                    </div>
+                    <AuthorizeView Policy="@MenuPolicies.ClientesCreate" Context="createClientFromSale">
+                        <MudIconButton Icon="@Icons.Material.Filled.PersonAdd"
+                                       Color="Color.Default"
+                                       Variant="Variant.Outlined"
+                                       OnClick="OpenCreateClientAsync"
+                                       title="Crear cliente" />
+                    </AuthorizeView>
+                </div>
+
+                @if (cart.Count == 0)
+                {
+                    <MudText Color="Color.Default">No hay items en el carrito.</MudText>
+                }
+                else
+                {
+                    <div class="sales-cart-mobile mb-4" style="max-height:300px; overflow-y:auto;">
+                        @foreach (var item in cart)
+                        {
+                            <MudPaper Outlined="true" Class="pa-3 mb-2" @key="item">
+                                <div class="d-flex justify-space-between align-start gap-2 mb-2">
+                                    <div class="d-flex align-center gap-1">
+                                        <MudText Typo="Typo.subtitle2">@item.Product.Name</MudText>
+                                        <MudTooltip Placement="Placement.Top"
+                                                    Arrow="true"
+                                                    ShowOnHover="true"
+                                                    ShowOnClick="true">
+                                            <TooltipContent>
+                                                <div style="max-width:300px;">
+                                                    @if (item.HasPromotion)
+                                                    {
+                                                        <MudText Typo="Typo.subtitle2">Promoción</MudText>
+                                                        <MudText Typo="Typo.body2">@item.PromotionName</MudText>
+                                                        @if (!string.IsNullOrWhiteSpace(item.PromotionBenefit))
+                                                        {
+                                                            <MudText Typo="Typo.body2">@item.PromotionBenefit</MudText>
+                                                        }
+                                                        <MudText Typo="Typo.body2">Antes: @Format(item.PromotionBasePrice)</MudText>
+                                                        <MudText Typo="Typo.body2">Ahora: @Format(item.UnitPrice)</MudText>
+                                                        <MudText Typo="Typo.body2">Ahorro: @Format(item.PromotionDiscountAmount)</MudText>
+                                                        @if (!string.IsNullOrWhiteSpace(item.PromotionEndText))
+                                                        {
+                                                            <MudText Typo="Typo.body2">@item.PromotionEndText</MudText>
+                                                        }
+                                                        <MudDivider Class="my-1" />
+                                                    }
+                                                    <MudText Typo="Typo.subtitle2">Stock</MudText>
+                                                    @if (item.Product.IsInventoryTracked)
+                                                    {
+                                                        <MudText Typo="Typo.body2">
+                                                            Disponible: @FormatQuantity(item.AvailableInPresentation) @item.SelectedPresentation.Nombre
+                                                        </MudText>
+                                                        <MudText Typo="Typo.body2">
+                                                            Stock base: @FormatQuantity(item.Product.Stock)
+                                                        </MudText>
+                                                    }
+                                                    else
+                                                    {
+                                                        <MudText Typo="Typo.body2">Producto no inventariable</MudText>
+                                                    }
+                                                </div>
+                                            </TooltipContent>
+                                            <ChildContent>
+                                                <MudIcon Icon="@Icons.Material.Filled.Info"
+                                                         Size="Size.Small"
+                                                         Style="cursor:pointer;" />
+                                            </ChildContent>
+                                        </MudTooltip>
+                                    </div>
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                                   Color="Color.Default"
+                                                   Size="Size.Small"
+                                                   OnClick="@(() => RemoveItem(item))" />
+                                </div>
+                                <MudSelect T="ProductPresentationDto"
+                                           Value="item.SelectedPresentation"
+                                           ValueChanged="@(value => OnPresentationChanged(item, value))"
+                                           ToStringFunc="@(presentation => presentation.Nombre)"
+                                           Label="Presentación"
+                                           Variant="Variant.Outlined"
+                                           Margin="Margin.Dense"
+                                           FullWidth="true"
+                                           Class="mb-1">
+                                    @foreach (var presentation in item.Presentations)
+                                    {
+                                        <MudSelectItem T="ProductPresentationDto" Value="@presentation">@presentation.Nombre</MudSelectItem>
+                                    }
+                                </MudSelect>
+                                @if (item.Lots.Count > 0)
+                                {
+                                    <MudSelect T="LotSelection"
+                                               Value="item.SelectedLot"
+                                               ValueChanged="@(value => item.SelectedLot = value)"
+                                               ToStringFunc="@(option => option.Label)"
+                                               Label="Lote de salida"
+                                               Variant="Variant.Outlined"
+                                               Margin="Margin.Dense"
+                                               FullWidth="true"
+                                               Class="mb-2">
+                                        @foreach (var option in item.Lots)
+                                        {
+                                            <MudSelectItem T="LotSelection" Value="@option">@option.Label</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                    @if (item.SelectedLot.Lot is { } selectedLot
+                                         && item.BaseQuantity > selectedLot.Quantity)
+                                    {
+                                        <MudText Typo="Typo.caption" Color="Color.Warning" Class="mb-2">
+                                            El lote solo tiene @selectedLot.Quantity.ToString("0.###", Culture); ajuste la cantidad.
+                                        </MudText>
+                                    }
+                                }
+                                <MudNumericField T="decimal"
+                                                 @bind-Value="item.Quantity"
+                                                 Label="Cantidad"
+                                                 Min="@(item.AllowsDecimal ? 0.001m : 1m)"
+                                                 Step="@(item.AllowsDecimal ? 0.001m : 1m)"
+                                                 Format="0.####"
+                                                 HideSpinButtons="true"
+                                                 Variant="Variant.Outlined"
+                                                 Margin="Margin.Dense"
+                                                 FullWidth="true"
+                                                 Class="mb-2" />
+                                <div class="d-flex justify-space-between mb-2">
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">Precio</MudText>
+                                    <div class="d-flex align-center gap-2">
+                                        @if (item.HasPromotionSavings)
+                                        {
+                                            <MudText Typo="Typo.body2"
+                                                     Color="Color.Secondary"
+                                                     Style="text-decoration:line-through;">
+                                                @Format(item.PromotionBasePrice)
+                                            </MudText>
+                                        }
+                                        <MudText Typo="Typo.body2"
+                                                 Color="@(item.HasPromotionSavings ? Color.Success : Color.Default)">
+                                            @Format(item.UnitPrice)
+                                        </MudText>
+                                    </div>
+                                </div>
+                                <div class="d-flex gap-2 mb-2">
+                                    <MudSelect T="string"
+                                               Value="item.DiscountType"
+                                               ValueChanged="@(value => OnDiscountTypeChanged(item, value))"
+                                               Label="Tipo"
+                                               Variant="Variant.Outlined"
+                                               Margin="Margin.Dense"
+                                               Style="max-width:96px;">
+                                        <MudSelectItem T="string" Value="@("%")">%</MudSelectItem>
+                                        <MudSelectItem T="string" Value="@("$")">$</MudSelectItem>
+                                    </MudSelect>
+                                    <MudNumericField T="decimal"
+                                                     @bind-Value="item.DiscountInput"
+                                                     Label="Descuento"
+                                                     Min="0m"
+                                                     Immediate="true"
+                                                     HideSpinButtons="true"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     FullWidth="true" />
+                                </div>
+                                <div class="d-flex justify-space-between align-center">
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">Total</MudText>
+                                    <MudText Typo="Typo.subtitle2">@Format(item.Total)</MudText>
+                                </div>
+                            </MudPaper>
+                        }
+                    </div>
+
+                    <div class="sales-cart-desktop mb-4">
+                        <MudSimpleTable Dense="true" Hover="true" Class="sales-cart-table" FixedHeader="true" Style="max-height:250px; overflow-y:auto;">
+                            <thead>
+                                <tr>
+                                    <th><div class="sales-cart-th">Producto</div></th>
+                                    <th style="width: 160px;"><div class="sales-cart-th">Presentación</div></th>
+                                    <th style="width: 180px;"><div class="sales-cart-th">Lote</div></th>
+                                    <th style="width: 120px;"><div class="sales-cart-th">Precio</div></th>
+                                    <th style="width: 90px;"><div class="sales-cart-th">Cant.</div></th>
+                                    <th style="width: 140px;"><div class="sales-cart-th">Descuento</div></th>
+                                    <th style="text-align: right;"><div class="sales-cart-th justify-end">Total</div></th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in cart)
+                                {
+                                    <tr @key="item">
+                                        <td>
+                                            <div class="d-flex align-center gap-1">
+                                                <span>@item.Product.Name</span>
+                                                <MudTooltip Placement="Placement.Right"
+                                                            Arrow="true"
+                                                            ShowOnHover="true"
+                                                            ShowOnClick="true">
+                                                    <TooltipContent>
+                                                        <div style="max-width:300px;">
+                                                            @if (item.HasPromotion)
+                                                            {
+                                                                <MudText Typo="Typo.subtitle2">Promoción</MudText>
+                                                                <MudText Typo="Typo.body2">@item.PromotionName</MudText>
+                                                                @if (!string.IsNullOrWhiteSpace(item.PromotionBenefit))
+                                                                {
+                                                                    <MudText Typo="Typo.body2">@item.PromotionBenefit</MudText>
+                                                                }
+                                                                <MudText Typo="Typo.body2">Antes: @Format(item.PromotionBasePrice)</MudText>
+                                                                <MudText Typo="Typo.body2">Ahora: @Format(item.UnitPrice)</MudText>
+                                                                <MudText Typo="Typo.body2">Ahorro: @Format(item.PromotionDiscountAmount)</MudText>
+                                                                @if (!string.IsNullOrWhiteSpace(item.PromotionEndText))
+                                                                {
+                                                                    <MudText Typo="Typo.body2">@item.PromotionEndText</MudText>
+                                                                }
+                                                                <MudDivider Class="my-1" />
+                                                            }
+                                                            <MudText Typo="Typo.subtitle2">Stock</MudText>
+                                                            @if (item.Product.IsInventoryTracked)
+                                                            {
+                                                                <MudText Typo="Typo.body2">
+                                                                    Disponible: @FormatQuantity(item.AvailableInPresentation) @item.SelectedPresentation.Nombre
+                                                                </MudText>
+                                                                <MudText Typo="Typo.body2">
+                                                                    Stock base: @FormatQuantity(item.Product.Stock)
+                                                                </MudText>
+                                                            }
+                                                            else
+                                                            {
+                                                                <MudText Typo="Typo.body2">Producto no inventariable</MudText>
+                                                            }
+                                                        </div>
+                                                    </TooltipContent>
+                                                    <ChildContent>
+                                                        <MudIcon Icon="@Icons.Material.Filled.Info"
+                                                                 Size="Size.Small"
+                                                                 Style="cursor:pointer;" />
+                                                    </ChildContent>
+                                                </MudTooltip>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <MudSelect T="ProductPresentationDto"
+                                                       Value="item.SelectedPresentation"
+                                                       ValueChanged="@(value => OnPresentationChanged(item, value))"
+                                                       ToStringFunc="@(presentation => presentation.Nombre)"
+                                                       Variant="Variant.Outlined"
+                                                       Margin="Margin.Dense"
+                                                       Dense="true">
+                                                @foreach (var presentation in item.Presentations)
+                                                {
+                                                    <MudSelectItem T="ProductPresentationDto" Value="@presentation">@presentation.Nombre</MudSelectItem>
+                                                }
+                                            </MudSelect>
+                                        </td>
+                                        <td>
+                                            @if (item.Lots.Count > 0)
+                                            {
+                                                <MudSelect T="LotSelection"
+                                                           Value="item.SelectedLot"
+                                                           ValueChanged="@(value => item.SelectedLot = value)"
+                                                           ToStringFunc="@(option => option.Label)"
+                                                           Variant="Variant.Outlined"
+                                                           Margin="Margin.Dense"
+                                                           Dense="true">
+                                                    @foreach (var option in item.Lots)
+                                                    {
+                                                        <MudSelectItem T="LotSelection" Value="@option">@option.Label</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                                @if (item.SelectedLot.Lot is { } selectedLot
+                                                     && item.BaseQuantity > selectedLot.Quantity)
+                                                {
+                                                    <MudText Typo="Typo.caption" Color="Color.Warning">
+                                                        Solo @selectedLot.Quantity.ToString("0.###", Culture) disponibles.
+                                                    </MudText>
+                                                }
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (item.HasPromotionSavings)
+                                            {
+                                                <div style="text-decoration:line-through; color:#888;">
+                                                    @Format(item.PromotionBasePrice)
+                                                </div>
+                                                <div style="color:var(--mud-palette-success); font-weight:600;">
+                                                    @Format(item.UnitPrice)
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <span>@Format(item.UnitPrice)</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <MudNumericField T="decimal"
+                                                             @bind-Value="item.Quantity"
+                                                             Min="@(item.AllowsDecimal ? 0.001m : 1m)"
+                                                             Step="@(item.AllowsDecimal ? 0.001m : 1m)"
+                                                             Format="0.####"
+                                                             HideSpinButtons="true"
+                                                             Variant="Variant.Outlined"
+                                                             Margin="Margin.Dense" />
+                                        </td>
+                                        <td>
+                                            <div class="d-flex gap-1">
+                                                <MudSelect T="string"
+                                                           Value="item.DiscountType"
+                                                           ValueChanged="@(value => OnDiscountTypeChanged(item, value))"
+                                                           Variant="Variant.Outlined"
+                                                           Margin="Margin.Dense"
+                                                           Style="max-width: 72px;">
+                                                    <MudSelectItem T="string" Value="@("%")">%</MudSelectItem>
+                                                    <MudSelectItem T="string" Value="@("$")">$</MudSelectItem>
+                                                </MudSelect>
+                                                <MudNumericField T="decimal"
+                                                                 @bind-Value="item.DiscountInput"
+                                                                 Min="0m"
+                                                                 Immediate="true"
+                                                                 HideSpinButtons="true"
+                                                                 Variant="Variant.Outlined"
+                                                                 Margin="Margin.Dense" 
+                                                                 Style="min-width: 120px;"/>
+                                            </div>
+                                        </td>
+                                        <td style="text-align: right;">@Format(item.Total)</td>
+                                        <td style="text-align: right;">
+                                            <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                                           Color="Color.Default"
+                                                           Size="Size.Small"
+                                                           OnClick="@(() => RemoveItem(item))" />
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </div>
+
+                    @if (sellers.Count == 0)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Warning" Class="mb-2">
+                            No hay vendedores activos.
+                        </MudText>
+                    }
+
+                    <MudSelect T="int?"
+                               @bind-Value="idVendedor"
+                               Label="Vendedor"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Disabled="sellers.Count == 0"
+                               Class="mb-4"
+                               FullWidth="true">
+                        @foreach (var seller in sellers)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)seller.IdVendedor)">@seller.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+
+                    <MudGrid Class="mb-4">
+                        <MudItem xs="12" sm="6">
+                            <MudSelect T="int?"
+                                       Value="idMetodoPago"
+                                       ValueChanged="OnPaymentMethodChanged"
+                                       Label="Método de pago"
+                                       Variant="Variant.Outlined"
+                                       Margin="Margin.Dense">
+                                @foreach (var method in paymentMethods)
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)method.IdMetodoPago)">@method.Name</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudItem>
+                        @if (AllowsBankSelection)
+                        {
+                            <MudItem xs="12" sm="6">
+                                <MudSelect T="int?"
+                                           @bind-Value="idBanco"
+                                           Label="Banco"
+                                           Variant="Variant.Outlined"
+                                           Margin="Margin.Dense">
+                                    @foreach (var bank in banks)
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)bank.IdBanco)">@bank.Name</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                        }
+                        @if (IsCashPayment)
+                        {
+                            <MudItem xs="12" sm="6">
+                                <MudNumericField T="decimal"
+                                                 @bind-Value="cashReceived"
+                                                 Label="Efectivo recibido"
+                                                 Min="0m"
+                                                 Immediate="true"
+                                                 Variant="Variant.Outlined"
+                                                 Margin="Margin.Dense"
+                                                 OnKeyDown="OnCashReceivedKeyDownAsync" />
+                            </MudItem>
+                        }
+                        @if (IsMixedPayment)
+                        {
+                            <MudItem xs="12">
+                                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
+                                    Al confirmar, se abrirá el detalle de métodos de pago.
+                                </MudAlert>
+                            </MudItem>
+                        }
+                        @if (ShowReference)
+                        {
+                            <MudItem xs="12">
+                                <MudTextField @bind-Value="paymentReference"
+                                              Label="Referencia"
+                                              Variant="Variant.Outlined"
+                                              Margin="Margin.Dense"
+                                              MaxLength="100"
+                                              Clearable="true" />
+                            </MudItem>
+                        }
+                    </MudGrid>
+
+                    <div class="d-flex justify-end mb-4">
+                        <div style="min-width:280px;">
+                            @if (IsCashPayment)
+                            {
+                                <div class="d-flex justify-space-between mb-2">
+                                    <MudText Typo="Typo.body1"><strong>Vueltas</strong></MudText>
+                                    <MudText Typo="Typo.body1" Color="@ChangeColor"><strong>@Format(ChangeAmount)</strong></MudText>
+                                </div>
+                                <MudDivider Class="mb-2" />
+                            }
+                            <div class="d-flex justify-space-between">
+                                <MudText Typo="Typo.body2">Cantidad</MudText>
+                                <MudText Typo="Typo.body2">@ItemsCount.ToString("0.####", Culture)</MudText>
+                            </div>
+                            <div class="d-flex justify-space-between">
+                                <MudText Typo="Typo.body2">Subtotal</MudText>
+                                <MudText Typo="Typo.body2">@Format(SubtotalAmount)</MudText>
+                            </div>
+                            <div class="d-flex justify-space-between">
+                                <MudText Typo="Typo.body2">Descuento</MudText>
+                                <MudText Typo="Typo.body2">@Format(DiscountAmount)</MudText>
+                            </div>
+                            <div class="d-flex justify-space-between mb-2">
+                                <MudText Typo="Typo.body2">Impuesto</MudText>
+                                <MudText Typo="Typo.body2">@Format(TaxAmount)</MudText>
+                            </div>
+                            <MudDivider Class="mb-2" />
+                            <div class="d-flex justify-space-between align-center">
+                                <MudText Typo="Typo.h6"><strong>TOTAL</strong></MudText>
+                                <MudText Typo="Typo.h6" Color="Color.Primary"><strong>@Format(Total)</strong></MudText>
+                            </div>
+                        </div>
+                    </div>
+
+                    <AuthorizeView Policy="@MenuPolicies.VentasCreate">
+                        <div class="d-flex flex-column flex-sm-row gap-2">
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Default"
+                                       FullWidth="true"
+                                       OnClick="ConfirmAsync"
+                                       Disabled="busy || !cashChecked || openCashSession is null">
+                                @(busy ? "Procesando..." : "Confirmar venta")
+                            </MudButton>
+                        </div>
+                    </AuthorizeView>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+    private const int ProductSearchLimit = 20;
+    private const int ClientSearchLimit = 50;
+    private const string NoCashMessage = "No hay una caja abierta para registrar ventas.";
+
+    private string? searchError;
+    private string? saleError;
+    private bool busy;
+    private bool cashChecked;
+    private CashSessionDto? openCashSession;
+    private int? idMetodoPago;
+    private int? idBanco;
+    private decimal cashReceived;
+    private string? paymentReference;
+    private int? idVendedor;
+    private IReadOnlyList<SellerListItem> sellers = [];
+    private IReadOnlyList<PaymentMethodListItem> paymentMethods = [];
+    private IReadOnlyList<BankListItem> banks = [];
+    private ClientListItem? selectedClient;
+    private CreateSaleResult? lastSale;
+    private int suspendedSaleCount;
+    private int? suspendedSaleId;
+    private ProductListItem selectedProduct = default!;
+    private readonly List<CartItem> cart = [];
+    private IReadOnlyList<ProductListItem> quickProducts = [];
+
+    [SupplyParameterFromQuery(Name = "cotizacion")]
+    public int? CotizacionId { get; set; }
+
+    private int? loadedQuotationId;
+    private string? loadedQuotationNumber;
+
+    private decimal ItemsCount => cart.Sum(item => item.Quantity);
+    private decimal SubtotalAmount => decimal.Round(cart.Sum(item => item.GrossSubtotal), 2, MidpointRounding.AwayFromZero);
+    private decimal DiscountAmount => decimal.Round(cart.Sum(item => item.DiscountAmount), 2, MidpointRounding.AwayFromZero);
+    private decimal TaxAmount => decimal.Round(cart.Sum(item => item.TaxAmount), 2, MidpointRounding.AwayFromZero);
+    private decimal Total => decimal.Round(SubtotalAmount - DiscountAmount + TaxAmount, 2, MidpointRounding.AwayFromZero);
+    private PaymentMethodListItem? SelectedPaymentMethod => paymentMethods.FirstOrDefault(method => method.IdMetodoPago == idMetodoPago);
+    private string SelectedPaymentCode => SelectedPaymentMethod?.Code?.Trim().ToUpperInvariant() ?? string.Empty;
+    private bool IsCashPayment => string.Equals(SelectedPaymentCode, "EF", StringComparison.OrdinalIgnoreCase);
+    private bool IsMixedPayment => string.Equals(SelectedPaymentCode, "VR", StringComparison.OrdinalIgnoreCase);
+    private bool AllowsBankSelection => !IsMixedPayment && SelectedPaymentCode is "TR" or "TC" or "TD";
+    private bool ShowReference => !IsMixedPayment && !IsCashPayment;
+    private decimal ChangeAmount => decimal.Round(cashReceived - Total, 2, MidpointRounding.AwayFromZero);
+    private Color ChangeColor => ChangeAmount < 0m
+        ? Color.Error
+        : ChangeAmount > 0m
+            ? Color.Success
+            : Color.Default;
+
+    private bool CashOpen => cashChecked && openCashSession is not null;
+
+    private string QuickProductStyle => CashOpen
+        ? "cursor:pointer; height:100%;"
+        : "cursor:not-allowed; height:100%; opacity:0.5;";
+
+    private async Task RefreshCashAsync()
+    {
+        try
+        {
+            openCashSession = await CashSession.GetOpenAsync(IdTienda, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            cashChecked = true;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        try
+        {
+            openCashSession = await CashSession.GetOpenAsync(IdTienda, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+        }
+        finally
+        {
+            cashChecked = true;
+        }
+
+        try
+        {
+            sellers = await SaleData.GetSellersAsync(CancellationToken.None);
+            idVendedor = sellers.FirstOrDefault()?.IdVendedor;
+            selectedClient = await SaleData.GetDefaultClientAsync(CancellationToken.None);
+            paymentMethods = await SaleData.GetPaymentMethodsAsync(CancellationToken.None);
+            banks = await SaleData.GetBanksAsync(CancellationToken.None);
+            quickProducts = await LoadQuickProductsAsync(CancellationToken.None);
+
+            var defaultMethod = paymentMethods.FirstOrDefault(method =>
+                string.Equals(method.Code, "EF", StringComparison.OrdinalIgnoreCase))
+                ?? paymentMethods.FirstOrDefault();
+            idMetodoPago = defaultMethod?.IdMetodoPago;
+            NormalizePaymentState();
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+        }
+
+        await LoadSuspendedCountAsync();
+
+        if (CotizacionId is int cotizacionId)
+        {
+            await LoadQuotationAsync(cotizacionId);
+        }
+    }
+
+    private async Task LoadQuotationAsync(int idCotizacion)
+    {
+        if (!CashOpen)
+        {
+            saleError = "Abra la caja para cargar la cotización en el carrito.";
+            Snackbar.Add(saleError, Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            var quotation = await QuotationQueries.GetForSaleAsync(
+                IdTienda,
+                idCotizacion,
+                CancellationToken.None);
+            if (quotation is null)
+            {
+                saleError = "La cotización no existe o no está disponible.";
+                return;
+            }
+
+            if (!string.Equals(quotation.Estado, "PENDIENTE", StringComparison.OrdinalIgnoreCase)
+                || quotation.IdVenta is not null)
+            {
+                saleError = "La cotización ya fue facturada o anulada.";
+                return;
+            }
+
+            if (quotation.FechaVencimiento is { } expiration
+                && expiration.Date < DateTime.Today)
+            {
+                saleError = "La cotización está vencida.";
+                return;
+            }
+
+            if (quotation.IdCliente is int idCliente)
+            {
+                selectedClient = new ClientListItem(
+                    idCliente,
+                    quotation.ClientDocument,
+                    quotation.ClientName);
+            }
+
+            if (quotation.IdVendedor is int idVendedorQuotation
+                && sellers.Any(seller => seller.IdVendedor == idVendedorQuotation))
+            {
+                idVendedor = idVendedorQuotation;
+            }
+
+            var productIds = quotation.Lines
+                .Select(line => line.IdProducto)
+                .Distinct()
+                .ToArray();
+            var products = await Products.GetByIdsAsync(productIds, CancellationToken.None);
+            var productsById = products.ToDictionary(product => product.Id);
+
+            suspendedSaleId = null;
+            cart.Clear();
+            foreach (var line in quotation.Lines)
+            {
+                if (!productsById.TryGetValue(line.IdProducto, out var product))
+                {
+                    Snackbar.Add(
+                        $"El producto {line.IdProducto} ya no está disponible y se omitió.",
+                        Severity.Warning);
+                    continue;
+                }
+
+                var cartItem = await CreateCartItemAsync(
+                    product,
+                    line.Quantity,
+                    line.UnitPrice,
+                    line.DiscountAmount,
+                    line.IdPresentacion,
+                    idPromocion: line.IdPromocion,
+                    promotionName: line.NombrePromocion,
+                    promotionType: line.TipoPromocion,
+                    promotionValue: line.ValorPromocion,
+                    promotionEnd: line.FinPromocion);
+                if (cartItem is not null)
+                {
+                    cart.Add(cartItem);
+                }
+            }
+
+            loadedQuotationId = quotation.IdCotizacion;
+            loadedQuotationNumber = quotation.Number;
+            Snackbar.AddSuccess($"Cotización {quotation.Number} cargada.");
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task<IReadOnlyList<ProductListItem>> LoadQuickProductsAsync(CancellationToken token)
+    {
+        try
+        {
+            var favorites = await Products.GetFavoriteProductsAsync(10, token);
+            var items = favorites.ToList();
+            if (items.Count < 10)
+            {
+                var recent = await Products.SearchAsync(null, 10, token);
+                var ids = items.Select(item => item.Id).ToHashSet();
+                items.AddRange(recent.Where(item => ids.Add(item.Id)));
+            }
+
+            return items.Take(10).ToList();
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    private async Task<IEnumerable<ProductListItem>> SearchProductsAsync(string? value, CancellationToken token)
+    {
+        searchError = null;
+        try
+        {
+            var term = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            return await Products.SearchAsync(term, ProductSearchLimit, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            searchError = exception.Message;
+            return [];
+        }
+    }
+
+    private static string FormatProduct(ProductListItem product)
+        => product is null
+            ? string.Empty
+            : $"{product.Id} - {product.Name}"
+              + (string.IsNullOrWhiteSpace(product.Barcode) ? string.Empty : $" [{product.Barcode}]")
+              + $" - Stock {FormatProductStock(product)}";
+
+    private static string FormatProductStock(ProductListItem product)
+    {
+        if (product.PrincipalFactor > 1m
+            && !string.IsNullOrWhiteSpace(product.PrincipalPresentationName))
+        {
+            return $"{product.StockPrincipalEquivalent:0.####} {product.PrincipalPresentationName} "
+                   + $"({product.Stock:0.####} base)";
+        }
+
+        return $"{product.Stock:0.####}";
+    }
+
+    private static string FormatQuantity(decimal value) => value.ToString("0.####", Culture);
+
+    private static ProductPresentationDto SelectPrincipal(
+        IReadOnlyList<ProductPresentationDto> presentations)
+        => presentations.FirstOrDefault(item => item.EsPrincipal)
+            ?? presentations.FirstOrDefault(item => item.EsBase)
+            ?? presentations[0];
+
+    private async Task<IEnumerable<ClientListItem>> SearchClientsAsync(string? value, CancellationToken token)
+    {
+        try
+        {
+            var term = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            return await SaleData.SearchClientsAsync(term, ClientSearchLimit, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+            return [];
+        }
+    }
+
+    private async Task OpenCreateClientAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["ClientId"] = null
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true
+        };
+        var dialog = await DialogService.ShowAsync<ClientEditDialog>(
+            "Nuevo cliente",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: ClientEditorResult created })
+        {
+            selectedClient = new ClientListItem(
+                created.IdCliente,
+                created.Document,
+                created.Name);
+            Snackbar.AddSuccess($"Cliente {created.Name} seleccionado.");
+        }
+    }
+
+    private static string FormatClient(ClientListItem client)
+        => client is null
+            ? string.Empty
+            : string.IsNullOrWhiteSpace(client.Document)
+                ? client.Name
+                : $"{client.Document} - {client.Name}";
+
+    private async Task LoadSuspendedCountAsync()
+    {
+        try
+        {
+            suspendedSaleCount = await SuspendedSales.CountAsync(IdTienda, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task ResetSaleAsync()
+    {
+        cart.Clear();
+        suspendedSaleId = null;
+        loadedQuotationId = null;
+        loadedQuotationNumber = null;
+        lastSale = null;
+        saleError = null;
+        cashReceived = 0m;
+        paymentReference = null;
+
+        try
+        {
+            selectedClient = await SaleData.GetDefaultClientAsync(CancellationToken.None);
+        }
+        catch
+        {
+            selectedClient = null;
+        }
+
+        idVendedor = sellers.FirstOrDefault()?.IdVendedor;
+        var defaultMethod = paymentMethods.FirstOrDefault(method =>
+            string.Equals(method.Code, "EF", StringComparison.OrdinalIgnoreCase))
+            ?? paymentMethods.FirstOrDefault();
+        idMetodoPago = defaultMethod?.IdMetodoPago;
+        idBanco = GetDefaultBankId();
+        NormalizePaymentState();
+    }
+
+    private void RemoveItem(CartItem item)
+    {
+        cart.Remove(item);
+        if (cart.Count > 0)
+        {
+            return;
+        }
+
+        suspendedSaleId = null;
+        loadedQuotationId = null;
+        loadedQuotationNumber = null;
+        cashReceived = 0m;
+        paymentReference = null;
+    }
+
+    private async Task SuspendAsync()
+    {
+        if (cart.Count == 0)
+        {
+            return;
+        }
+
+        if (selectedClient is null)
+        {
+            saleError = "Seleccione un cliente antes de suspender la venta.";
+            return;
+        }
+
+        if (idVendedor is null)
+        {
+            saleError = "Seleccione un vendedor antes de suspender la venta.";
+            return;
+        }
+
+        busy = true;
+        saleError = null;
+        try
+        {
+            var lines = cart.Select(item => new SuspendedSaleLineInput(
+                item.Product.Id,
+                item.Product.Sku,
+                item.ResolvedBarcode,
+                item.Product.Name,
+                item.Quantity,
+                item.SelectedPresentation.Nombre,
+                item.UnitPrice,
+                item.Product.BaseCost,
+                item.DiscountAmount,
+                item.TaxAmount,
+                item.Product.TaxRate > 0 ? "IVA" : "No aplica",
+                item.SelectedPresentation.Id,
+                item.FactorBase,
+                item.BaseQuantity,
+                item.SelectedLot.Lot?.Lot,
+                item.SelectedLot.Lot?.Expiration,
+                item.IdPromocion,
+                item.PromotionName,
+                item.PromotionType,
+                item.PromotionValue,
+                item.PromotionEndDate)).ToList();
+
+            var request = new SuspendedSaleWriteRequest(
+                IdTienda,
+                selectedClient.IdCliente,
+                idVendedor,
+                idMetodoPago,
+                loadedQuotationId,
+                lines);
+
+            var id = await SuspendedSales.SuspendAsync(
+                suspendedSaleId,
+                request,
+                CancellationToken.None);
+
+            Snackbar.AddSuccess($"Venta suspendida #{id}.");
+            await ResetSaleAsync();
+            await LoadSuspendedCountAsync();
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task OpenSuspendedSalesAsync()
+    {
+        if (!CashOpen)
+        {
+            saleError = NoCashMessage;
+            Snackbar.Add(NoCashMessage, Severity.Warning);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            ["IdTienda"] = IdTienda
+        };
+        var options = new DialogOptions
+        {
+            CloseButton = true,
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<SuspendedSalesDialog>(
+            "Ventas suspendidas",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        await LoadSuspendedCountAsync();
+        if (result is { Canceled: false, Data: SuspendedSaleDto sale })
+        {
+            await LoadRecoveredSaleAsync(sale);
+        }
+    }
+
+    private async Task LoadRecoveredSaleAsync(SuspendedSaleDto sale)
+    {
+        if (!CashOpen)
+        {
+            saleError = NoCashMessage;
+            Snackbar.Add(NoCashMessage, Severity.Warning);
+            return;
+        }
+
+        if (cart.Count > 0 || suspendedSaleId is not null)
+        {
+            var confirmParameters = new DialogParameters
+            {
+                ["Title"] = "Reemplazar venta en curso",
+                ["Message"] = "Ya hay una venta en curso. ¿Desea reemplazarla por la venta suspendida?",
+                ["ConfirmText"] = "Reemplazar"
+            };
+            var confirmOptions = new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Small,
+                FullWidth = true
+            };
+
+            var confirmDialog = await DialogService.ShowAsync<ConfirmDialog>(
+                "Recuperar venta suspendida",
+                confirmParameters,
+                confirmOptions);
+            var confirmResult = await confirmDialog.Result;
+            if (confirmResult is not { Canceled: false })
+            {
+                return;
+            }
+        }
+
+        try
+        {
+            var productIds = sale.Lines
+                .Select(line => line.IdProducto)
+                .Distinct()
+                .ToArray();
+            var products = await Products.GetByIdsAsync(productIds, CancellationToken.None);
+            var productsById = products.ToDictionary(product => product.Id);
+            var recovered = new List<CartItem>();
+            var missing = new List<string>();
+
+            foreach (var line in sale.Lines)
+            {
+                if (!productsById.TryGetValue(line.IdProducto, out var product))
+                {
+                    missing.Add(line.ProductName);
+                    continue;
+                }
+
+                var cartItem = await CreateCartItemAsync(
+                    product,
+                    line.Quantity,
+                    line.UnitPrice,
+                    line.DiscountAmount,
+                    line.IdPresentacion,
+                    line.Lot,
+                    line.Expiration,
+                    line.Barcode,
+                    line.IdPromocion,
+                    line.NombrePromocion,
+                    line.TipoPromocion,
+                    line.ValorPromocion,
+                    line.FinPromocion);
+                if (cartItem is not null)
+                {
+                    recovered.Add(cartItem);
+                }
+            }
+
+            if (recovered.Count == 0)
+            {
+                saleError = "No se pudo recuperar la venta porque sus productos ya no están disponibles.";
+                Snackbar.Add(saleError, Severity.Warning);
+                return;
+            }
+
+            cart.Clear();
+            cart.AddRange(recovered);
+
+            if (sale.IdCliente is int idCliente)
+            {
+                selectedClient = new ClientListItem(idCliente, string.Empty, sale.ClientName);
+            }
+            else
+            {
+                selectedClient = await SaleData.GetDefaultClientAsync(CancellationToken.None);
+            }
+
+            idVendedor = sale.IdVendedor is int idVend
+                && sellers.Any(seller => seller.IdVendedor == idVend)
+                ? idVend
+                : sellers.FirstOrDefault()?.IdVendedor;
+
+            var defaultMethod = paymentMethods.FirstOrDefault(method =>
+                string.Equals(method.Code, "EF", StringComparison.OrdinalIgnoreCase))
+                ?? paymentMethods.FirstOrDefault();
+            idMetodoPago = sale.IdMetodoPago is int idMethod
+                && paymentMethods.Any(method => method.IdMetodoPago == idMethod)
+                ? idMethod
+                : defaultMethod?.IdMetodoPago;
+            idBanco = GetDefaultBankId();
+            cashReceived = 0m;
+            paymentReference = null;
+            loadedQuotationId = null;
+            loadedQuotationNumber = null;
+
+            if (sale.IdCotizacion is int idCotizacion)
+            {
+                try
+                {
+                    var quotation = await QuotationQueries.GetForSaleAsync(
+                        IdTienda,
+                        idCotizacion,
+                        CancellationToken.None);
+                    if (quotation is not null
+                        && string.Equals(quotation.Estado, "PENDIENTE", StringComparison.OrdinalIgnoreCase)
+                        && quotation.IdVenta is null)
+                    {
+                        loadedQuotationId = idCotizacion;
+                        loadedQuotationNumber = quotation.Number;
+                    }
+                    else
+                    {
+                        Snackbar.Add(
+                            "La cotización vinculada ya no está disponible; la venta se recuperó sin ella.",
+                            Severity.Warning);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    Snackbar.Add(exception.Message, Severity.Warning);
+                }
+            }
+
+            suspendedSaleId = sale.Id;
+            lastSale = null;
+            saleError = null;
+            NormalizePaymentState();
+
+            if (missing.Count > 0)
+            {
+                Snackbar.Add(
+                    $"Se omitieron {missing.Count} producto(s) que ya no están disponibles.",
+                    Severity.Warning);
+            }
+
+            Snackbar.AddSuccess("Venta suspendida recuperada. Puede modificarla y facturarla.");
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private void OnClientChanged(ClientListItem client)
+    {
+        selectedClient = client;
+    }
+
+    private void OnPaymentMethodChanged(int? value)
+    {
+        idMetodoPago = value;
+        NormalizePaymentState();
+    }
+
+    private void NormalizePaymentState()
+    {
+        var defaultBankId = GetDefaultBankId();
+        if (IsMixedPayment)
+        {
+            idBanco = defaultBankId;
+            cashReceived = 0m;
+            paymentReference = null;
+            return;
+        }
+
+        if (IsCashPayment)
+        {
+            idBanco = defaultBankId;
+            cashReceived = Total;
+            paymentReference = null;
+            return;
+        }
+
+        cashReceived = 0m;
+        idBanco = AllowsBankSelection
+            ? (idBanco ?? defaultBankId)
+            : defaultBankId;
+        if (!ShowReference)
+        {
+            paymentReference = null;
+        }
+    }
+
+    private int? GetDefaultBankId()
+        => banks.FirstOrDefault(bank => bank.IdBanco == 1)?.IdBanco
+            ?? banks.FirstOrDefault()?.IdBanco;
+
+    private async Task OnProductChanged(ProductListItem product)
+    {
+        if (product is null)
+        {
+            selectedProduct = default!;
+            return;
+        }
+
+        selectedProduct = product;
+        await AddAsync(product);
+        selectedProduct = default!;
+    }
+
+    private async Task OnBarcodeScannedAsync(ProductBarcodeMatchDto match)
+    {
+        if (match.Presentation is null)
+        {
+            Snackbar.Add(
+                $"{match.Product.Name} no tiene una presentación de venta configurada.",
+                Severity.Warning);
+            return;
+        }
+
+        await AddAsync(match.Product, match.Presentation.Id, match.Barcode);
+    }
+
+    private async Task AddAsync(
+        ProductListItem product,
+        int? idPresentacion = null,
+        string? scannedBarcode = null)
+    {
+        if (!CashOpen)
+        {
+            saleError = NoCashMessage;
+            Snackbar.Add(NoCashMessage, Severity.Warning);
+            return;
+        }
+
+        lastSale = null;
+        saleError = null;
+
+        try
+        {
+            var presentations = await Products.GetPresentationsAsync(
+                product.Id,
+                includeInactive: false,
+                CancellationToken.None);
+            if (presentations.Count == 0)
+            {
+                Snackbar.Add("El producto no tiene una presentación de venta configurada.", Severity.Warning);
+                return;
+            }
+
+            var selected = idPresentacion is int presentationId
+                ? presentations.FirstOrDefault(item => item.Id == presentationId)
+                    ?? SelectPrincipal(presentations)
+                : SelectPrincipal(presentations);
+
+            var existing = cart.FirstOrDefault(item =>
+                item.Product.Id == product.Id
+                && item.SelectedPresentation.Id == selected.Id);
+            if (existing is not null)
+            {
+                existing.Quantity += 1m;
+                existing.ScannedBarcode = scannedBarcode ?? selected.CodigoBarras;
+                existing.ApplyPromotion = true;
+                existing.IdPromocion = selected.IdPromotion;
+                existing.PromotionName = selected.PromotionName;
+                existing.PromotionType = selected.PromotionType;
+                existing.PromotionValue = selected.PromotionValue;
+                existing.PromotionEndDate = selected.PromotionEndDate is DateTime existingEnd
+                    ? DateOnly.FromDateTime(existingEnd)
+                    : null;
+                existing.UnitPrice = selected.ResolverPrecio(DateOnly.FromDateTime(DateTime.Today));
+                return;
+            }
+
+            var lots = await Products.GetLotsAsync(IdTienda, product.Id, CancellationToken.None);
+            var lotOptions = BuildLotOptions(lots);
+            cart.Add(new CartItem(product, presentations, selected, lotOptions, lotOptions[0])
+            {
+                ScannedBarcode = scannedBarcode ?? selected.CodigoBarras,
+                ApplyPromotion = true,
+                IdPromocion = selected.IdPromotion,
+                PromotionName = selected.PromotionName,
+                PromotionType = selected.PromotionType,
+                PromotionValue = selected.PromotionValue,
+                PromotionEndDate = selected.PromotionEndDate is DateTime selectedEnd
+                    ? DateOnly.FromDateTime(selectedEnd)
+                    : null
+            });
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private void OnPresentationChanged(CartItem item, ProductPresentationDto presentation)
+    {
+        item.SelectedPresentation = presentation;
+        item.ScannedBarcode = presentation.CodigoBarras;
+        item.ApplyPromotion = true;
+        item.IdPromocion = presentation.IdPromotion;
+        item.PromotionName = presentation.PromotionName;
+        item.PromotionType = presentation.PromotionType;
+        item.PromotionValue = presentation.PromotionValue;
+        item.PromotionEndDate = presentation.PromotionEndDate is DateTime endDate
+            ? DateOnly.FromDateTime(endDate)
+            : null;
+        item.UnitPrice = presentation.ResolverPrecio(DateOnly.FromDateTime(DateTime.Today));
+        if (item.Quantity < (item.AllowsDecimal ? 0.001m : 1m))
+        {
+            item.Quantity = item.AllowsDecimal ? 0.001m : 1m;
+        }
+    }
+
+    private async Task<CartItem?> CreateCartItemAsync(
+        ProductListItem product,
+        decimal quantity,
+        decimal unitPrice,
+        decimal discountAmount,
+        int? idPresentacion,
+        string? lot = null,
+        DateOnly? expiration = null,
+        string? barcode = null,
+        int? idPromocion = null,
+        string? promotionName = null,
+        string? promotionType = null,
+        decimal? promotionValue = null,
+        DateOnly? promotionEnd = null,
+        bool applyPromotion = false)
+    {
+        var presentations = await Products.GetPresentationsAsync(
+            product.Id,
+            includeInactive: false,
+            CancellationToken.None);
+        if (presentations.Count == 0)
+        {
+            return null;
+        }
+
+        var selected = idPresentacion is int presentationId
+            ? presentations.FirstOrDefault(item => item.Id == presentationId)
+                ?? SelectPrincipal(presentations)
+            : SelectPrincipal(presentations);
+
+        var lots = await Products.GetLotsAsync(IdTienda, product.Id, CancellationToken.None);
+        var lotOptions = BuildLotOptions(lots);
+        var selectedLot = lotOptions[0];
+        if (!string.IsNullOrWhiteSpace(lot))
+        {
+            var match = lotOptions
+                .Skip(1)
+                .FirstOrDefault(option => option.Lot is not null
+                    && string.Equals(option.Lot.Lot, lot, StringComparison.OrdinalIgnoreCase)
+                    && (expiration is null || option.Lot.Expiration == expiration.Value));
+            if (match is not null)
+            {
+                selectedLot = match;
+            }
+            else
+            {
+                Snackbar.Add(
+                    $"El lote {lot} ya no tiene stock; se usará FEFO.",
+                    Severity.Warning);
+            }
+        }
+
+        return new CartItem(product, presentations, selected, lotOptions, selectedLot)
+        {
+            Quantity = quantity,
+            UnitPrice = unitPrice,
+            DiscountType = "$",
+            DiscountInput = discountAmount,
+            ScannedBarcode = barcode ?? selected.CodigoBarras,
+            ApplyPromotion = applyPromotion,
+            IdPromocion = idPromocion ?? selected.IdPromotion,
+            PromotionName = promotionName ?? selected.PromotionName,
+            PromotionType = promotionType ?? selected.PromotionType,
+            PromotionValue = promotionValue ?? selected.PromotionValue,
+            PromotionEndDate = promotionEnd
+                ?? (selected.PromotionEndDate is DateTime selectedEnd
+                    ? DateOnly.FromDateTime(selectedEnd)
+                    : null)
+        };
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (cart.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            openCashSession = await CashSession.GetOpenAsync(IdTienda, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+            return;
+        }
+
+        if (openCashSession is null)
+        {
+            cashChecked = true;
+            saleError = NoCashMessage;
+            Snackbar.Add(NoCashMessage, Severity.Warning);
+            return;
+        }
+
+        if (idVendedor is null)
+        {
+            saleError = "Seleccione un vendedor.";
+            return;
+        }
+
+        if (selectedClient is null)
+        {
+            saleError = "Seleccione un cliente.";
+            return;
+        }
+
+        if (idMetodoPago is null)
+        {
+            saleError = "Seleccione un método de pago.";
+            return;
+        }
+
+        if (AllowsBankSelection && idBanco is null)
+        {
+            saleError = "Seleccione un banco.";
+            return;
+        }
+
+        if (IsCashPayment && cashReceived < Total)
+        {
+            saleError = "El efectivo recibido debe ser mayor o igual al total.";
+            return;
+        }
+
+        busy = true;
+        saleError = null;
+        lastSale = null;
+        try
+        {
+            var items = cart.Select(item => new SaleItemInput(
+                item.Product.Id,
+                item.Quantity,
+                item.UnitPrice,
+                item.DiscountPercentValue,
+                item.DiscountAmount,
+                item.SelectedPresentation.Id,
+                item.SelectedLot.Lot?.Lot,
+                item.SelectedLot.Lot?.Expiration,
+                item.ResolvedBarcode,
+                item.ApplyPromotion,
+                item.IdPromocion,
+                item.PromotionName,
+                item.PromotionType,
+                item.PromotionValue,
+                item.PromotionEndDate)).ToList();
+
+            var paymentMethodId = idMetodoPago.Value;
+            IReadOnlyList<SalePaymentInput> payments;
+
+            if (IsMixedPayment)
+            {
+                var mixedPayments = await ShowMixedPaymentDialogAsync();
+                if (mixedPayments is null)
+                {
+                    return;
+                }
+
+                payments = mixedPayments;
+            }
+            else
+            {
+                var defaultBankId = GetDefaultBankId() ?? 1;
+                var bankId = AllowsBankSelection ? idBanco!.Value : defaultBankId;
+                var received = IsCashPayment ? cashReceived : Total;
+                var reference = ShowReference && !string.IsNullOrWhiteSpace(paymentReference)
+                    ? paymentReference.Trim()
+                    : null;
+
+                payments =
+                [
+                    new SalePaymentInput(paymentMethodId, bankId, Total, received, reference)
+                ];
+            }
+
+            lastSale = await SaleUseCase.ExecuteAsync(
+                new CreateSaleCommand(
+                    IdTienda,
+                    selectedClient.IdCliente,
+                    idVendedor.Value,
+                    paymentMethodId,
+                    items,
+                    payments,
+                    loadedQuotationId,
+                    suspendedSaleId,
+                    CajaSelection.Code),
+                CancellationToken.None);
+            suspendedSaleId = null;
+            await LoadSuspendedCountAsync();
+            loadedQuotationId = null;
+            loadedQuotationNumber = null;
+            cart.Clear();
+            cashReceived = 0m;
+            paymentReference = null;
+            NormalizePaymentState();
+            var refreshedQuickProducts = await LoadQuickProductsAsync(CancellationToken.None);
+            if (refreshedQuickProducts.Count > 0)
+            {
+                quickProducts = refreshedQuickProducts;
+            }
+            Snackbar.AddSuccess($"Venta {lastSale.Number} registrada.");
+
+            var receipt = lastSale.Receipt;
+            if (!string.IsNullOrWhiteSpace(receipt?.TxtError))
+            {
+                Snackbar.Add(
+                    $"No se pudo generar el TXT de la factura: {receipt.TxtError}",
+                    Severity.Warning);
+            }
+
+            if (receipt?.Queued == true && receipt.PrintJobId is long jobId)
+            {
+                busy = false;
+                StateHasChanged();
+                var status = await PrintStatusWaiter.WaitAsync(jobId);
+                PrintFeedback.Show(Snackbar, status, $"Factura {lastSale.Number} impresa.");
+            }
+            else if (!string.IsNullOrWhiteSpace(receipt?.PrintError))
+            {
+                Snackbar.Add(
+                    $"Factura guardada en TXT, pero no se pudo imprimir: {receipt.PrintError}",
+                    Severity.Warning);
+            }
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task<IReadOnlyList<SalePaymentInput>?> ShowMixedPaymentDialogAsync()
+    {
+        var parameters = new DialogParameters<MixedPaymentDialog>
+        {
+            { x => x.Total, Total },
+            { x => x.PaymentMethods, paymentMethods },
+            { x => x.Banks, banks },
+            { x => x.DefaultBankId, GetDefaultBankId() ?? 1 }
+        };
+
+        var options = new DialogOptions
+        {
+            CloseButton = true,
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<MixedPaymentDialog>("Métodos de pago", parameters, options);
+        var result = await dialog.Result;
+        return result is { Canceled: false, Data: IReadOnlyList<SalePaymentInput> payments }
+            ? payments
+            : null;
+    }
+
+    private async Task OnCashReceivedKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key != "Enter" || busy)
+        {
+            return;
+        }
+
+        await ConfirmAsync();
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private static IReadOnlyList<LotSelection> BuildLotOptions(
+        IReadOnlyList<ProductLotDto> lots)
+    {
+        var options = new List<LotSelection>
+        {
+            new("Automático (FEFO)", null)
+        };
+        options.AddRange(lots.Select(lot => new LotSelection(FormatLot(lot), lot)));
+        return options;
+    }
+
+    private static string FormatLot(ProductLotDto lot)
+        => $"{lot.Lot} · {FormatLotExpiration(lot.Expiration)} · {lot.Quantity:0.###}";
+
+    private static string FormatLotExpiration(DateOnly expiration)
+        => expiration >= new DateOnly(2099, 12, 31)
+            ? "Sin vencimiento"
+            : expiration.ToString("dd/MM/yyyy", Culture);
+
+    private static void OnDiscountTypeChanged(CartItem item, string value)
+    {
+        if (string.Equals(item.DiscountType, value, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        item.DiscountType = value;
+        item.DiscountInput = 0m;
+    }
+
+    private sealed class CartItem(
+        ProductListItem product,
+        IReadOnlyList<ProductPresentationDto> presentations,
+        ProductPresentationDto selectedPresentation,
+        IReadOnlyList<LotSelection> lots,
+        LotSelection selectedLot)
+    {
+        public ProductListItem Product { get; } = product;
+        public IReadOnlyList<ProductPresentationDto> Presentations { get; } = presentations;
+        public ProductPresentationDto SelectedPresentation { get; set; } = selectedPresentation;
+        public string? ScannedBarcode { get; set; }
+        public int? IdPromocion { get; set; }
+        public string? PromotionName { get; set; }
+        public string? PromotionType { get; set; }
+        public decimal? PromotionValue { get; set; }
+        public DateOnly? PromotionEndDate { get; set; }
+        public decimal PromotionBasePrice => SelectedPresentation.PrecioVenta;
+        public decimal PromotionDiscountAmount => PromotionBasePrice > UnitPrice
+            ? PromotionBasePrice - UnitPrice
+            : 0m;
+        public bool HasPromotion => !string.IsNullOrWhiteSpace(PromotionName);
+        public bool HasPromotionSavings => HasPromotion && PromotionDiscountAmount > 0m;
+        public string PromotionBenefit => string.IsNullOrWhiteSpace(PromotionType)
+            ? string.Empty
+            : string.Equals(PromotionType, "Porcentaje", StringComparison.OrdinalIgnoreCase)
+                ? $"{PromotionValue?.ToString("0.##", Culture) ?? "0"}% de descuento"
+                : $"Descuento fijo {Format(PromotionValue ?? 0m)}";
+        public string PromotionEndText => PromotionEndDate is DateOnly end
+            ? $"Vigente hasta {end.ToString("dd/MM/yyyy", Culture)}"
+            : string.Empty;
+        public bool ApplyPromotion { get; set; } = true;
+        public string? ResolvedBarcode => ScannedBarcode
+            ?? SelectedPresentation.CodigoBarras
+            ?? Product.Barcode;
+        public IReadOnlyList<LotSelection> Lots { get; } = lots;
+        public LotSelection SelectedLot { get; set; } = selectedLot;
+        public decimal FactorBase => SelectedPresentation.FactorBase;
+        public bool AllowsDecimal => SelectedPresentation.PermiteCantidadDecimal
+            || string.Equals(Product.SaleType, "PESO", StringComparison.Ordinal);
+        public decimal BaseQuantity => decimal.Round(
+            Quantity * FactorBase,
+            4,
+            MidpointRounding.AwayFromZero);
+        public decimal AvailableInPresentation => FactorBase > 0m
+            ? decimal.Round(Product.Stock / FactorBase, 4, MidpointRounding.AwayFromZero)
+            : Product.Stock;
+        public decimal Quantity { get; set; } = 1;
+        public decimal UnitPrice { get; set; } = selectedPresentation.ResolverPrecio(
+            DateOnly.FromDateTime(DateTime.Today));
+        public string DiscountType { get; set; } = "%";
+        public decimal DiscountInput { get; set; }
+
+        public decimal GrossSubtotal => decimal.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero);
+
+        public decimal DiscountAmount
+        {
+            get
+            {
+                if (DiscountType == "%")
+                {
+                    var percent = decimal.Clamp(DiscountInput, 0m, 100m);
+                    return decimal.Round(GrossSubtotal * percent / 100m, 2, MidpointRounding.AwayFromZero);
+                }
+
+                return decimal.Clamp(decimal.Round(DiscountInput, 2, MidpointRounding.AwayFromZero), 0m, GrossSubtotal);
+            }
+        }
+
+        public decimal DiscountPercentValue =>
+            GrossSubtotal <= 0m
+                ? 0m
+                : decimal.Clamp(decimal.Round(DiscountAmount / GrossSubtotal * 100m, 4, MidpointRounding.AwayFromZero), 0m, 100m);
+
+        public decimal TaxableAmount => decimal.Round(GrossSubtotal - DiscountAmount, 2, MidpointRounding.AwayFromZero);
+        public decimal TaxAmount => decimal.Round(TaxableAmount * Product.TaxRate / 100m, 2, MidpointRounding.AwayFromZero);
+        public decimal Total => decimal.Round(TaxableAmount + TaxAmount, 2, MidpointRounding.AwayFromZero);
+    }
+}

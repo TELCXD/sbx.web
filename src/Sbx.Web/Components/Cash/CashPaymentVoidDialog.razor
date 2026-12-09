@@ -1,0 +1,42 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Anular pago</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Class="mb-4">
+            ¿Anular el pago <strong>#@Payment.Id</strong> por <strong>@Format(Payment.Amount)</strong>?
+        </MudText>
+        <MudText Typo="Typo.body2" Class="mb-4">@Payment.Description</MudText>
+        <MudTextField T="string"
+                      @bind-Value="reason"
+                      Label="Motivo de anulación (opcional)"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      Lines="2"
+                      MaxLength="200" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Default" Variant="Variant.Filled" OnClick="Confirm">
+            Anular pago
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public CashPaymentDto Payment { get; set; } = default!;
+
+    private string? reason;
+
+    private void Confirm() => MudDialog.Close(DialogResult.Ok(reason?.Trim()));
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

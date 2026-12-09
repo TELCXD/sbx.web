@@ -1,0 +1,712 @@
+@page "/inventario"
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.InventarioRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject IInventoryQueries InventoryQueries
+@inject IInventoryStockQueries InventoryStockQueries
+@inject IProductQueries ProductQueries
+@inject IInventoryStockExcelExporter StockExcelExporter
+@inject IInventoryStockPdfExporter StockPdfExporter
+@inject IInventoryMovementExcelExporter MovementExcelExporter
+@inject IInventoryMovementPdfExporter MovementPdfExporter
+@inject ITiendaQueries TiendaQueries
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JsRuntime
+
+<PageTitle>Inventario</PageTitle>
+
+@* <MudText Typo="Typo.h5" Class="mb-4">Movimientos de inventario</MudText> *@
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<MudTabs Elevation="0" Class="mb-4">
+    <MudTabPanel Text="Movimientos" Icon="@Icons.Material.Filled.SwapVert">
+        <MudGrid Class="mb-4" Spacing="2">
+            <MudItem xs="12" sm="6">
+                <MudAutocomplete T="ProductListItem"
+                                 Value="selectedMovementProduct"
+                                 ValueChanged="OnMovementProductSelectedAsync"
+                                 SearchFunc="@SearchProductsAsync"
+                                 ToStringFunc="@FormatProduct"
+                                 Label="Producto"
+                                 Placeholder="Id, nombre, SKU o código de barras..."
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Clearable="true"
+                                 MinCharacters="0"
+                                 MaxItems="20"
+                                 DebounceInterval="150"
+                                 ShowProgressIndicator="true"
+                                 FullWidth="true" />
+            </MudItem>
+            <MudItem xs="12" sm="6" Class="d-flex align-center justify-end gap-2">
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.GridOn"
+                           OnClick="ExportMovementExcelAsync"
+                           Disabled="@(movements is null || busy)">
+                    Excel
+                </MudButton>
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                           OnClick="ExportMovementPdfAsync"
+                           Disabled="@(movements is null || busy)">
+                    PDF
+                </MudButton>
+            </MudItem>
+        </MudGrid>
+
+        <MudTable Items="movements ?? Array.Empty<InventoryMovementListItem>()"
+                  T="InventoryMovementListItem"
+                  Dense="true"
+                  Hover="true"
+                  Striped="true"
+                  Bordered="true"
+                  Loading="busy"
+                  Class="sbx-inventory-table"
+                  Height="500px"
+                  RowsPerPage="10">
+            <ToolBarContent>
+                <div class="sbx-inventory-toolbar">
+                    <AuthorizeView Policy="@MenuPolicies.InventarioCreate">
+                        <div class="sbx-inventory-actions">
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Default"
+                                       OnClick="@(() => OpenMovementAsync(StockMovementType.Entrada))"
+                                       Disabled="busy"
+                                       StartIcon="@Icons.Material.Filled.Add">
+                                Registrar entrada
+                            </MudButton>
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Default"
+                                       OnClick="@(() => OpenMovementAsync(StockMovementType.Salida))"
+                                       Disabled="busy"
+                                       StartIcon="@Icons.Material.Filled.Remove">
+                                Registrar salida
+                            </MudButton>
+                        </div>
+                    </AuthorizeView>
+                    <div class="sbx-inventory-filters">
+                        <div class="sbx-inventory-search">
+                            <MudTextField T="string"
+                                          @bind-Value="filterTerm"
+                                          Placeholder="Factura, lote o código de barras..."
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense"
+                                          Adornment="Adornment.Start"
+                                          AdornmentIcon="@Icons.Material.Filled.Search"
+                                          Immediate="true"
+                                          OnKeyDown="OnFilterKeyDownAsync"
+                                          FullWidth="true" />
+                        </div>
+                        <div class="sbx-inventory-fecha">
+                            <MudDateRangePicker DateRange="filterFecha"
+                                                DateRangeChanged="OnFechaChangedAsync"
+                                                Label="Fecha"
+                                                Variant="Variant.Outlined"
+                                                Margin="Margin.Dense"
+                                                DateFormat="dd/MM/yyyy"
+                                                PlaceholderStart="Inicio"
+                                                PlaceholderEnd="Fin"
+                                                Clearable="true" />
+                        </div>
+                        <MudSelect T="StockMovementType?"
+                                   Value="filterTipo"
+                                   ValueChanged="OnTipoChangedAsync"
+                                   Label="Tipo"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   OuterClass="sbx-inventory-tipo"
+                                   FullWidth="true"
+                                   Clearable="true">
+                            <MudSelectItem T="StockMovementType?" Value="@(StockMovementType.Entrada)">Entrada</MudSelectItem>
+                            <MudSelectItem T="StockMovementType?" Value="@(StockMovementType.Salida)">Salida</MudSelectItem>
+                        </MudSelect>
+                    </div>
+                </div>
+                @* <MudText Typo="Typo.h6">Movimientos</MudText> *@
+            </ToolBarContent>
+            <HeaderContent>
+                <MudTh><MudTableSortLabel T="InventoryMovementListItem" SortBy="x => x.CreationDate" InitialDirection="SortDirection.Descending">Fecha</MudTableSortLabel></MudTh>
+                <MudTh>Tipo</MudTh>
+                <MudTh><MudTableSortLabel T="InventoryMovementListItem" SortBy="x => x.IdMovimiento">Doc.</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="InventoryMovementListItem" SortBy="x => x.NumFactura">Factura</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="InventoryMovementListItem" SortBy="x => x.Producto">Producto</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="InventoryMovementListItem" SortBy="x => x.Barcode">Cód. barras</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="InventoryMovementListItem" SortBy="x => x.IdProducto">IdProducto</MudTableSortLabel></MudTh>
+                <MudTh>Lote</MudTh>
+                <MudTh>Vencimiento</MudTh>
+                <MudTh Style="text-align: right;"><MudTableSortLabel T="InventoryMovementListItem" SortBy="x => x.CantidadBase">Cantidad</MudTableSortLabel></MudTh>
+                <MudTh>Tipo doc.</MudTh>
+                <MudTh>Proveedor</MudTh>
+                <MudTh>Comentario</MudTh>
+                <MudTh>Usuario</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="row">
+                <MudTd DataLabel="Fecha">@row.CreationDate.ToString("g", Culture)</MudTd>
+                <MudTd DataLabel="Tipo">
+                    <MudChip T="string"
+                             Size="Size.Small"
+                             Color="@(row.Tipo == StockMovementType.Entrada ? Color.Success : Color.Error)"
+                             Variant="Variant.Text">
+                        @row.Tipo
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Doc.">@row.IdMovimiento</MudTd>
+                <MudTd DataLabel="Factura">@(string.IsNullOrWhiteSpace(row.NumFactura) ? "-" : row.NumFactura)</MudTd>
+                <MudTd DataLabel="Producto">@row.Producto</MudTd>
+                <MudTd DataLabel="Cód. barras">@(string.IsNullOrWhiteSpace(row.Barcode) ? "-" : row.Barcode)</MudTd>
+                <MudTd DataLabel="IdProducto">@row.IdProducto</MudTd>
+                <MudTd DataLabel="Lote">@row.CodigoLote</MudTd>
+                <MudTd DataLabel="Vencimiento">@(row.FechaVencimiento?.ToString("d", Culture) ?? "-")</MudTd>
+                <MudTd DataLabel="Cantidad" Style="text-align: right;">
+                    @if (!string.IsNullOrWhiteSpace(row.PresentationName))
+                    {
+                        <div>@FormatQuantity(row.CantidadPresentacion) @row.PresentationName</div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @FormatQuantity(row.CantidadBase) base
+                        </MudText>
+                    }
+                    else
+                    {
+                        <span>@FormatQuantity(row.CantidadBase)</span>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Tipo doc.">@row.TipoDocumento</MudTd>
+                <MudTd DataLabel="Proveedor">@(string.IsNullOrWhiteSpace(row.SupplierName) ? "-" : row.SupplierName)</MudTd>
+                <MudTd DataLabel="Comentario">@row.Comentario</MudTd>
+                <MudTd DataLabel="Usuario">@row.Usuario</MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Class="pa-4">No se encontraron movimientos de inventario.</MudText>
+            </NoRecordsContent>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+            </PagerContent>
+        </MudTable>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Stock total" Icon="@Icons.Material.Filled.Inventory2">
+        <div class="d-flex flex-wrap align-center gap-2 mb-4">
+            <MudAutocomplete T="ProductListItem"
+                             Value="selectedStockProduct"
+                             ValueChanged="OnStockProductSelectedAsync"
+                             SearchFunc="@SearchProductsAsync"
+                             ToStringFunc="@FormatProduct"
+                             Label="Producto"
+                             Placeholder="Id, nombre o SKU..."
+                             Variant="Variant.Outlined"
+                             Margin="Margin.Dense"
+                             Clearable="true"
+                             MinCharacters="0"
+                             MaxItems="20"
+                             DebounceInterval="150"
+                             ShowProgressIndicator="true"
+                             Style="min-width: 300px; max-width: 420px;" />
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.Refresh"
+                       OnClick="LoadStockAsync"
+                       Disabled="stockBusy">
+                Actualizar
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.GridOn"
+                       OnClick="ExportStockExcelAsync"
+                       Disabled="@(stockSummary is null || stockBusy)">
+                Excel
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                       OnClick="ExportStockPdfAsync"
+                       Disabled="@(stockSummary is null || stockBusy)">
+                PDF
+            </MudButton>
+        </div>
+
+        @if (stockBusy)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+        }
+
+        @if (stockSummary is { } summary)
+        {
+            <MudGrid Class="mb-4" Spacing="3">
+                <MudItem xs="12" sm="6" lg="3">
+                    <MudPaper Outlined="true" Class="pa-4 h-100">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Sin conversión</MudText>
+                        <MudText Typo="Typo.h6">@FormatQuantity(TotalFor(StockSummaryCategory.SinConversion))</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @CountFor(StockSummaryCategory.SinConversion) productos
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="3">
+                    <MudPaper Outlined="true" Class="pa-4 h-100">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Con conversión</MudText>
+                        <MudText Typo="Typo.h6">@FormatQuantity(TotalFor(StockSummaryCategory.ConConversion))</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @CountFor(StockSummaryCategory.ConConversion) productos
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="3">
+                    <MudPaper Outlined="true" Class="pa-4 h-100">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Peso</MudText>
+                        <MudText Typo="Typo.h6">@FormatQuantity(TotalFor(StockSummaryCategory.Peso))</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @CountFor(StockSummaryCategory.Peso) productos
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="3">
+                    <MudPaper Outlined="true" Class="pa-4 h-100">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Productos inventariables</MudText>
+                        <MudText Typo="Typo.h6">@summary.ProductCount</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @summary.UnitTotals.Count tipos de unidad
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
+            <MudTable Items="summary.Items"
+                      T="InventoryStockSummaryItem"
+                      Dense="true"
+                      Hover="true"
+                      Striped="true"
+                      Bordered="true"
+                      Loading="stockBusy"
+                      Class="sbx-inventory-table"
+                      Height="500px"
+                      RowsPerPage="10">
+                <HeaderContent>
+                    <MudTh><MudTableSortLabel T="InventoryStockSummaryItem" SortBy="x => x.ProductName">Producto</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="InventoryStockSummaryItem" SortBy="x => x.Category">Categoría</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="InventoryStockSummaryItem" SortBy="x => x.UnitName">Unidad</MudTableSortLabel></MudTh>
+                    <MudTh Style="text-align:right;"><MudTableSortLabel T="InventoryStockSummaryItem" SortBy="x => x.Stock">Stock base</MudTableSortLabel></MudTh>
+                    <MudTh>Presentación</MudTh>
+                    <MudTh Style="text-align:right;">Factor</MudTh>
+                    <MudTh Style="text-align:right;">Equivalente</MudTh>
+                    <MudTh Style="text-align:right;">Existencia total</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="item">
+                    <MudTd DataLabel="Producto">
+                        <div>@item.ProductName</div>
+                        @if (!string.IsNullOrWhiteSpace(item.Sku))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@item.Sku</MudText>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(item.Barcode))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Código: @item.Barcode</MudText>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="Categoría">
+                        <MudChip T="string"
+                                 Size="Size.Small"
+                                 Variant="Variant.Text"
+                                 Color="@CategoryColor(item.Category)">
+                            @CategoryLabel(item.Category)
+                        </MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Unidad">@item.UnitName</MudTd>
+                    <MudTd DataLabel="Stock base" Style="text-align:right;">@FormatQuantity(item.Stock)</MudTd>
+                    <MudTd DataLabel="Presentación">
+                        @(string.IsNullOrWhiteSpace(item.PrincipalPresentationName) ? "-" : item.PrincipalPresentationName)
+                    </MudTd>
+                    <MudTd DataLabel="Factor" Style="text-align:right;">@FormatQuantity(item.PrincipalFactor)</MudTd>
+                    <MudTd DataLabel="Equivalente" Style="text-align:right;">@FormatQuantity(item.Equivalent)</MudTd>
+                    <MudTd DataLabel="Existencia total" Style="text-align:right;">@FormatStockTotal(item)</MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Class="pa-4">No se encontraron productos inventariables.</MudText>
+                </NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+                </PagerContent>
+            </MudTable>
+
+            <MudGrid Class="mt-2" Spacing="3">
+                <MudItem xs="12" lg="6">
+                    <MudPaper Outlined="true" Class="pa-4">
+                        <MudText Typo="Typo.subtitle1" Class="mb-2">Totales por categoría</MudText>
+                        <MudSimpleTable Dense="true" Hover="true" Bordered="true">
+                            <thead>
+                                <tr>
+                                    <th>Categoría</th>
+                                    <th style="text-align:right;">Productos</th>
+                                    <th style="text-align:right;">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var total in summary.CategoryTotals)
+                                {
+                                    <tr>
+                                        <td>@CategoryLabel(total.Category)</td>
+                                        <td style="text-align:right;">@total.ProductCount</td>
+                                        <td style="text-align:right;">@FormatQuantity(total.Total)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" lg="6">
+                    <MudPaper Outlined="true" Class="pa-4">
+                        <MudText Typo="Typo.subtitle1" Class="mb-2">Totales por unidad</MudText>
+                        <MudSimpleTable Dense="true" Hover="true" Bordered="true">
+                            <thead>
+                                <tr>
+                                    <th>Unidad</th>
+                                    <th style="text-align:right;">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var total in summary.UnitTotals)
+                                {
+                                    <tr>
+                                        <td>@total.UnitName</td>
+                                        <td style="text-align:right;">@FormatQuantity(total.Total)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        }
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    private const string ExcelContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private const string PdfContentType = "application/pdf";
+
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private IReadOnlyList<InventoryMovementListItem>? movements;
+    private InventoryStockSummaryResult? stockSummary;
+    private StockMovementType? filterTipo;
+    private DateRange? filterFecha;
+    private string? filterTerm;
+    private ProductListItem? selectedMovementProduct;
+    private ProductListItem? selectedStockProduct;
+    private string? error;
+    private bool busy;
+    private bool stockBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+        await LoadStockAsync();
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnMovementProductSelectedAsync(ProductListItem? product)
+    {
+        selectedMovementProduct = product;
+        filterTerm = product?.Name;
+        await LoadAsync();
+    }
+
+    private async Task OnStockProductSelectedAsync(ProductListItem? product)
+    {
+        selectedStockProduct = product;
+        await LoadStockAsync();
+    }
+
+    private async Task<IEnumerable<ProductListItem>> SearchProductsAsync(
+        string? value,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ProductQueries.SearchAsync(value, 20, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            return [];
+        }
+    }
+
+    private async Task OnTipoChangedAsync(StockMovementType? value)
+    {
+        filterTipo = value;
+        await LoadAsync();
+    }
+
+    private async Task OnFechaChangedAsync(DateRange? value)
+    {
+        filterFecha = value is null
+            ? null
+            : new DateRange(value.Start?.Date, value.End?.Date);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            movements = await InventoryQueries.GetMovementsAsync(
+                IdTienda,
+                filterTipo,
+                filterTerm,
+                filterFecha?.Start,
+                filterFecha?.End,
+                500,
+                CancellationToken.None,
+                selectedMovementProduct?.Id);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task LoadStockAsync()
+    {
+        if (stockBusy)
+        {
+            return;
+        }
+
+        stockBusy = true;
+        error = null;
+        try
+        {
+            stockSummary = await InventoryStockQueries.GetStockSummaryAsync(
+                IdTienda,
+                null,
+                selectedStockProduct?.Id,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            stockBusy = false;
+        }
+    }
+
+    private async Task ExportStockExcelAsync()
+        => await ExportStockAsync(
+            "xlsx",
+            ExcelContentType,
+            model => StockExcelExporter.Generate(model));
+
+    private async Task ExportStockPdfAsync()
+        => await ExportStockAsync(
+            "pdf",
+            PdfContentType,
+            model => StockPdfExporter.Generate(model));
+
+    private async Task ExportStockAsync(
+        string extension,
+        string contentType,
+        Func<InventoryStockExportModel, byte[]> generate)
+    {
+        if (stockSummary is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            var model = new InventoryStockExportModel(
+                stockSummary,
+                tienda,
+                BuildStockFilters());
+            var bytes = generate(model);
+            var fileName = $"stock-total-{DateTime.Today:yyyyMMdd}.{extension}";
+            await DownloadAsync(fileName, contentType, bytes);
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task ExportMovementExcelAsync()
+        => await ExportMovementAsync(
+            "xlsx",
+            ExcelContentType,
+            model => MovementExcelExporter.Generate(model));
+
+    private async Task ExportMovementPdfAsync()
+        => await ExportMovementAsync(
+            "pdf",
+            PdfContentType,
+            model => MovementPdfExporter.Generate(model));
+
+    private async Task ExportMovementAsync(
+        string extension,
+        string contentType,
+        Func<InventoryMovementExportModel, byte[]> generate)
+    {
+        if (movements is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            var model = new InventoryMovementExportModel(
+                movements,
+                tienda,
+                BuildMovementFilters());
+            var bytes = generate(model);
+            var fileName = $"movimientos-inventario-{DateTime.Today:yyyyMMdd}.{extension}";
+            await DownloadAsync(fileName, contentType, bytes);
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task DownloadAsync(string fileName, string contentType, byte[] bytes)
+    {
+        await JsRuntime.InvokeVoidAsync(
+            "sbx.downloadFile",
+            fileName,
+            contentType,
+            Convert.ToBase64String(bytes));
+    }
+
+    private IReadOnlyList<InventoryExportFilter> BuildStockFilters()
+        =>
+        [
+            new("Producto", selectedStockProduct is null ? "Todos" : FormatProduct(selectedStockProduct))
+        ];
+
+    private IReadOnlyList<InventoryExportFilter> BuildMovementFilters()
+        =>
+        [
+            new("Producto", selectedMovementProduct is null ? "Todos" : FormatProduct(selectedMovementProduct)),
+            new("Tipo", filterTipo?.ToString() ?? "Todos"),
+            new("Factura/Lote", string.IsNullOrWhiteSpace(filterTerm) ? "Todos" : filterTerm!),
+            new("Desde", filterFecha?.Start?.ToString("dd/MM/yyyy", Culture) ?? "Sin límite"),
+            new("Hasta", filterFecha?.End?.ToString("dd/MM/yyyy", Culture) ?? "Sin límite")
+        ];
+
+    private async Task OpenMovementAsync(StockMovementType tipo)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Tipo"] = tipo
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<InventoryMovementDialog>(
+            tipo == StockMovementType.Entrada ? "Registrar entrada" : "Registrar salida",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        await LoadAsync();
+        await LoadStockAsync();
+    }
+
+    private decimal TotalFor(StockSummaryCategory category)
+        => stockSummary?.CategoryTotals
+            .Where(total => total.Category == category)
+            .Sum(total => total.Total) ?? 0m;
+
+    private int CountFor(StockSummaryCategory category)
+        => stockSummary?.CategoryTotals
+            .Where(total => total.Category == category)
+            .Sum(total => total.ProductCount) ?? 0;
+
+    private static string CategoryLabel(StockSummaryCategory category)
+        => category switch
+        {
+            StockSummaryCategory.SinConversion => "Sin conversión",
+            StockSummaryCategory.ConConversion => "Con conversión",
+            StockSummaryCategory.Peso => "Peso",
+            _ => "-"
+        };
+
+    private static Color CategoryColor(StockSummaryCategory category)
+        => category switch
+        {
+            StockSummaryCategory.SinConversion => Color.Default,
+            StockSummaryCategory.ConConversion => Color.Primary,
+            StockSummaryCategory.Peso => Color.Warning,
+            _ => Color.Default
+        };
+
+    private static string FormatStockTotal(InventoryStockSummaryItem item)
+    {
+        if (item.PrincipalFactor > 1m
+            && !string.IsNullOrWhiteSpace(item.PrincipalPresentationName))
+        {
+            return $"{FormatQuantity(item.Equivalent)} {item.PrincipalPresentationName} "
+                   + $"({FormatQuantity(item.Stock)} base)";
+        }
+
+        return $"{FormatQuantity(item.Stock)} {item.UnitName}";
+    }
+
+    private static string FormatProduct(ProductListItem? product)
+    {
+        if (product is null)
+        {
+            return string.Empty;
+        }
+
+        var sku = string.IsNullOrWhiteSpace(product.Sku) ? string.Empty : $" ({product.Sku})";
+        var barcode = string.IsNullOrWhiteSpace(product.Barcode) ? string.Empty : $" [{product.Barcode}]";
+        return $"{product.Id} - {product.Name}{sku}{barcode}";
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private static string FormatQuantity(decimal value) => value.ToString("0.####", Culture);
+}

@@ -1,0 +1,671 @@
+@using System.ComponentModel.DataAnnotations
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (loadError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@loadError</MudAlert>
+        }
+
+        <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudSelect T="int?"
+                               Value="selectedTypeId"
+                               ValueChanged="OnTypeChanged"
+                               Label="@(Tipo == StockMovementType.Entrada ? "Tipo de entrada" : "Tipo de salida")"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Required="true">
+                        @foreach (var type in movementTypes)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)type.Id)">@type.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+
+                @if (showSupplier)
+                {
+                    <MudItem xs="12">
+                        <AuthorizeView Policy="@MenuPolicies.ProveedoresRead" Context="supplierRead">
+                            <div class="d-flex align-center gap-2">
+                                <div style="flex: 1 1 auto; min-width: 0;">
+                                    <MudAutocomplete T="SupplierRecordListItem"
+                                                     Value="selectedSupplier"
+                                                     ValueChanged="OnSupplierChanged"
+                                                     SearchFunc="SearchSuppliersAsync"
+                                                     ToStringFunc="@FormatSupplier"
+                                                     Label="Proveedor"
+                                                     Placeholder="Documento o razón social..."
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     Clearable="true"
+                                                     MinCharacters="0"
+                                                     MaxItems="50"
+                                                     DebounceInterval="150"
+                                                     ShowProgressIndicator="true" />
+                                </div>
+                                <AuthorizeView Policy="@MenuPolicies.ProveedoresCreate" Context="supplierCreate">
+                                    <MudIconButton Icon="@Icons.Material.Filled.PersonAdd"
+                                                   Color="Color.Default"
+                                                   Variant="Variant.Outlined"
+                                                   OnClick="CreateSupplierAsync"
+                                                   title="Crear proveedor" />
+                                </AuthorizeView>
+                            </div>
+                        </AuthorizeView>
+                    </MudItem>
+                }
+
+                <MudItem xs="12">
+                    <ProductBarcodeScanner OnScanned="OnBarcodeScannedAsync"
+                                           Disabled="busy"
+                                           Class="mb-2" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <MudAutocomplete T="ProductListItem"
+                                     Value="model.Producto"
+                                     ValueChanged="OnProductChangedAsync"
+                                     For="() => model.Producto"
+                                     SearchFunc="@SearchProductsAsync"
+                                     ToStringFunc="@FormatProduct"
+                                     Label="Producto"
+                                     Placeholder="Id, SKU, nombre o código de barras..."
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense"
+                                     Clearable="true"
+                                     ResetValueOnEmptyText="true"
+                                     MinCharacters="0"
+                                     MaxItems="50"
+                                     DebounceInterval="150"
+                                     ShowProgressIndicator="true" />
+                </MudItem>
+                @if (model.Producto is not null)
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="ProductPresentationDto"
+                                   Value="selectedPresentation"
+                                   ValueChanged="OnPresentationChanged"
+                                   ToStringFunc="@FormatPresentation"
+                                   Label="Presentación"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   FullWidth="true">
+                            @foreach (var presentation in presentations)
+                            {
+                                <MudSelectItem T="ProductPresentationDto" Value="@presentation">@FormatPresentation(presentation)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @StockText()
+                        </MudText>
+                    </MudItem>
+                }
+                @if (model.Producto is not null && lots.Count > 0)
+                {
+                    <MudItem xs="12">
+                        <MudSelect T="LotSelection"
+                                   Value="selectedLotSelection"
+                                   ValueChanged="OnLotSelectionChanged"
+                                   ToStringFunc="@(option => option.Label)"
+                                   Label="@(Tipo == StockMovementType.Entrada ? "Lote" : "Lote de salida")"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   FullWidth="true">
+                            @foreach (var option in lotOptions)
+                            {
+                                <MudSelectItem T="LotSelection" Value="@option">@option.Label</MudSelectItem>
+                            }
+                        </MudSelect>
+                        @if (Tipo == StockMovementType.Salida)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-1">
+                                Automático: descuenta primero el lote que vence antes.
+                            </MudText>
+                        }
+                    </MudItem>
+                }
+                @if (Tipo == StockMovementType.Entrada)
+                {
+                    @if (selectedLot is null)
+                    {
+                        <MudItem xs="12" md="6">
+                            <MudTextField T="string"
+                                          @bind-Value="model.Lot"
+                                          Label="Lote nuevo"
+                                          MaxLength="40"
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudDatePicker @bind-Date="expirationDate"
+                                           Label="Vencimiento"
+                                           Variant="Variant.Outlined"
+                                           Margin="Margin.Dense"
+                                           DateFormat="dd/MM/yyyy"
+                                           Clearable="true" />
+                        </MudItem>
+                    }
+                    else
+                    {
+                        <MudItem xs="12">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                Se sumará al lote @selectedLot.Lot con vencimiento
+                                @FormatLotExpiration(selectedLot.Expiration).
+                            </MudText>
+                        </MudItem>
+                    }
+                    <MudItem xs="12" md="6">
+                        <MudNumericField T="decimal"
+                                         @bind-Value="model.Cost"
+                                         Label="Costo por presentación"
+                                         Min="0m"
+                                         Step="0.01m"
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField T="string"
+                                      @bind-Value="model.NumFactura"
+                                      Label="Factura"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                }
+                else
+                {
+                    <MudItem xs="12">
+                        @if (selectedLot is null)
+                        {
+                            <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true">
+                                La salida se distribuye automáticamente entre los lotes disponibles (FEFO).
+                            </MudAlert>
+                        }
+                        else
+                        {
+                            <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true">
+                                La salida se descontará del lote @selectedLot.Lot con vencimiento
+                                @FormatLotExpiration(selectedLot.Expiration).
+                            </MudAlert>
+                        }
+                    </MudItem>
+                }
+                <MudItem xs="12" md="6">
+                    <MudNumericField T="decimal"
+                                     @bind-Value="model.Quantity"
+                                     Label="Cantidad"
+                                     Min="@(AllowsDecimal ? 0.001m : 1m)"
+                                     Step="@(AllowsDecimal ? 0.001m : 1m)"
+                                     Format="0.####"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string"
+                                  @bind-Value="model.Comentario"
+                                  Label="Comentario"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Default"
+                   Variant="Variant.Filled"
+                   OnClick="SubmitAsync"
+                   Disabled="busy || form is null">
+            @(busy ? "Guardando..." : "Guardar")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public StockMovementType Tipo { get; set; }
+
+    [Inject]
+    private IReceiveInventoryUseCase ReceiveInventory { get; set; } = default!;
+
+    [Inject]
+    private IInventoryMovementUseCase InventoryMovement { get; set; } = default!;
+
+    [Inject]
+    private IInventoryQueries InventoryQueries { get; set; } = default!;
+
+    [Inject]
+    private ISupplierQueries SupplierQueries { get; set; } = default!;
+
+    [Inject]
+    private IDialogService DialogService { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar Snackbar { get; set; } = default!;
+
+    [Inject]
+    private ICurrentUser CurrentUser { get; set; } = default!;
+
+    [Inject]
+    private IProductQueries ProductQueries { get; set; } = default!;
+
+    private int IdTienda => CurrentUser.IdTienda
+        ?? throw new InvalidOperationException("No hay tienda activa para el usuario.");
+
+    private int IdUser => CurrentUser.UserId
+        ?? throw new InvalidOperationException("No hay usuario autenticado.");
+
+    private MudForm? form;
+    private bool isValid;
+    private bool busy;
+    private string? loadError;
+    private readonly MovementModel model = new();
+    private IReadOnlyList<InventoryMovementTypeOption> movementTypes = [];
+    private int? selectedTypeId;
+    private SupplierRecordListItem? selectedSupplier;
+    private bool showSupplier;
+    private IReadOnlyList<ProductLotDto> lots = [];
+    private ProductLotDto? selectedLot;
+    private IReadOnlyList<LotSelection> lotOptions = [];
+    private LotSelection selectedLotSelection = new("Nuevo lote", null);
+    private IReadOnlyList<ProductPresentationDto> presentations = [];
+    private ProductPresentationDto? selectedPresentation;
+
+    private bool AllowsDecimal => string.Equals(
+            model.Producto?.SaleType,
+            "PESO",
+            StringComparison.Ordinal)
+        || selectedPresentation?.PermiteCantidadDecimal == true;
+
+    private DateTime? expirationDate
+    {
+        get => model.Expiration?.ToDateTime(TimeOnly.MinValue);
+        set => model.Expiration = value.HasValue ? DateOnly.FromDateTime(value.Value) : null;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        model.Lot = string.Empty;
+        selectedLotSelection = new LotSelection(DefaultLotLabel, null);
+        try
+        {
+            movementTypes = await InventoryQueries.GetMovementTypesAsync(
+                Tipo,
+                CancellationToken.None);
+            var defaultName = Tipo == StockMovementType.Entrada
+                ? "Compra a proveedor"
+                : "Ajuste negativo";
+            selectedTypeId = movementTypes
+                .FirstOrDefault(type => string.Equals(type.Name, defaultName, StringComparison.OrdinalIgnoreCase))?.Id
+                ?? movementTypes.FirstOrDefault()?.Id;
+            showSupplier = RequiresSupplier(selectedTypeId);
+        }
+        catch (Exception exception)
+        {
+            loadError = exception.Message;
+        }
+    }
+
+    private void OnTypeChanged(int? value)
+    {
+        selectedTypeId = value;
+        showSupplier = RequiresSupplier(value);
+        if (!showSupplier)
+        {
+            selectedSupplier = null;
+        }
+    }
+
+    private bool RequiresSupplier(int? typeId)
+    {
+        var type = movementTypes.FirstOrDefault(item => item.Id == typeId);
+        return type is not null
+               && type.Name.Contains("proveedor", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private Task OnProductChangedAsync(ProductListItem? product)
+        => OnProductChangedAsync(product, null);
+
+    private async Task OnBarcodeScannedAsync(ProductBarcodeMatchDto match)
+    {
+        if (!match.Product.IsInventoryTracked)
+        {
+            Snackbar.Add(
+                $"{match.Product.Name} no es inventariable.",
+                Severity.Warning);
+            return;
+        }
+
+        if (Tipo == StockMovementType.Salida && match.Product.Stock <= 0m)
+        {
+            Snackbar.Add(
+                $"{match.Product.Name} no tiene stock disponible.",
+                Severity.Warning);
+            return;
+        }
+
+        await OnProductChangedAsync(match.Product, match.Presentation?.Id);
+    }
+
+    private async Task OnProductChangedAsync(ProductListItem? product, int? idPresentacion)
+    {
+        model.Producto = product!;
+        lots = [];
+        lotOptions = [];
+        selectedLot = null;
+        presentations = [];
+        selectedPresentation = null;
+        model.Lot = string.Empty;
+        model.Expiration = null;
+        model.Quantity = 1m;
+        OnLotSelectionChanged(new LotSelection(DefaultLotLabel, null));
+
+        if (product is null)
+        {
+            return;
+        }
+
+        try
+        {
+            presentations = await ProductQueries.GetPresentationsAsync(
+                product.Id,
+                includeInactive: false,
+                CancellationToken.None);
+            selectedPresentation = idPresentacion is int presentationId
+                ? presentations.FirstOrDefault(presentation => presentation.Id == presentationId)
+                    ?? presentations.FirstOrDefault(presentation => presentation.EsPrincipal)
+                    ?? presentations.FirstOrDefault()
+                : presentations.FirstOrDefault(presentation => presentation.EsPrincipal)
+                    ?? presentations.FirstOrDefault();
+            model.Cost = selectedPresentation is not null
+                ? selectedPresentation.Costo(product.BaseCost)
+                : product.BaseCost;
+            lots = await ProductQueries.GetLotsAsync(
+                IdTienda,
+                product.Id,
+                CancellationToken.None);
+            BuildLotOptions();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private void OnPresentationChanged(ProductPresentationDto? presentation)
+    {
+        selectedPresentation = presentation;
+        if (model.Producto is not null)
+        {
+            model.Cost = presentation is not null
+                ? presentation.Costo(model.Producto.BaseCost)
+                : model.Producto.BaseCost;
+        }
+
+        if (model.Quantity <= 0m)
+        {
+            model.Quantity = 1m;
+        }
+    }
+
+    private static string FormatPresentation(ProductPresentationDto? presentation)
+        => presentation is null
+            ? string.Empty
+            : $"{presentation.Nombre} · factor {presentation.FactorBase:0.####}";
+
+    private void BuildLotOptions()
+    {
+        var options = new List<LotSelection>
+        {
+            new(DefaultLotLabel, null)
+        };
+        options.AddRange(lots.Select(lot => new LotSelection(FormatLot(lot), lot)));
+        lotOptions = options;
+        OnLotSelectionChanged(options[0]);
+    }
+
+    private string DefaultLotLabel
+        => Tipo == StockMovementType.Entrada ? "Nuevo lote" : "Automático (FEFO)";
+
+    private void OnLotSelectionChanged(LotSelection selection)
+    {
+        selectedLotSelection = selection;
+        selectedLot = selection.Lot;
+        model.Lot = selection.Lot?.Lot ?? string.Empty;
+        model.Expiration = selection.Lot?.Expiration;
+    }
+
+    private string FormatLot(ProductLotDto lot)
+        => $"{lot.Lot} · {FormatLotExpiration(lot.Expiration)} · {lot.Quantity:0.###}";
+
+    private static string FormatLotExpiration(DateOnly expiration)
+        => expiration >= new DateOnly(2099, 12, 31)
+            ? "sin vencimiento"
+            : expiration.ToString("dd/MM/yyyy", Culture);
+
+    private string StockText()
+    {
+        if (model.Producto is null)
+        {
+            return string.Empty;
+        }
+
+        var stock = model.Producto.Stock;
+        var basePresentation = presentations.FirstOrDefault(presentation => presentation.EsBase);
+        var baseName = basePresentation?.Nombre ?? "unidad base";
+        var others = presentations
+            .Where(presentation => !presentation.EsBase && presentation.FactorBase > 0m)
+            .Select(presentation => $"{FormatQuantity(stock / presentation.FactorBase)} {presentation.Nombre}")
+            .ToList();
+
+        return others.Count == 0
+            ? $"Stock: {FormatQuantity(stock)} {baseName}"
+            : $"Stock: {FormatQuantity(stock)} {baseName} · {string.Join(" · ", others)}";
+    }
+
+    private static string FormatQuantity(decimal value) => value.ToString("0.####", Culture);
+
+    private void OnSupplierChanged(SupplierRecordListItem? supplier)
+        => selectedSupplier = supplier;
+
+    private static string FormatSupplier(SupplierRecordListItem? supplier)
+        => supplier is null
+            ? string.Empty
+            : $"{supplier.Document} - {supplier.Name}";
+
+    private async Task<IEnumerable<SupplierRecordListItem>> SearchSuppliersAsync(
+        string? value,
+        CancellationToken token)
+    {
+        try
+        {
+            var term = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            return await SupplierQueries.ListAsync(term, true, 50, token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            return [];
+        }
+    }
+
+    private async Task CreateSupplierAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["SupplierId"] = null
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true
+        };
+        var dialog = await DialogService.ShowAsync<SupplierEditDialog>(
+            "Nuevo proveedor",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: SupplierEditorResult created })
+        {
+            selectedSupplier = new SupplierRecordListItem(
+                created.IdProveedor,
+                created.Document,
+                created.Name,
+                null,
+                null,
+                "-",
+                true,
+                false,
+                null);
+            Snackbar.AddSuccess($"Proveedor {created.Name} seleccionado.");
+        }
+    }
+
+    private async Task<IEnumerable<ProductListItem>> SearchProductsAsync(string? value, CancellationToken token)
+    {
+        try
+        {
+            var term = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            var products = await ProductQueries.SearchAsync(term, 50, token);
+            return products
+                .Where(product => product.IsInventoryTracked
+                    && (Tipo != StockMovementType.Salida || product.Stock > 0))
+                .ToList();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            return [];
+        }
+    }
+
+    private static string FormatProduct(ProductListItem product)
+    {
+        if (product is null)
+        {
+            return string.Empty;
+        }
+
+        var stock = product.PrincipalFactor > 1m
+                    && !string.IsNullOrWhiteSpace(product.PrincipalPresentationName)
+            ? $"{product.StockPrincipalEquivalent:0.####} {product.PrincipalPresentationName}"
+            : $"{product.Stock:0.####}";
+        var barcode = string.IsNullOrWhiteSpace(product.Barcode) ? string.Empty : $" · {product.Barcode}";
+        return $"{product.Id} · {product.Sku ?? "-"} · {product.Name}{barcode} · Stock {stock}";
+    }
+
+    private string Title => Tipo == StockMovementType.Entrada ? "Registrar entrada" : "Registrar salida";
+
+    private async Task SubmitAsync()
+    {
+        if (form is null || busy)
+        {
+            return;
+        }
+
+        if (selectedTypeId is null)
+        {
+            Snackbar.Add("Seleccione el tipo de movimiento.", Severity.Warning);
+            return;
+        }
+
+        await form.ValidateAsync();
+        if (!isValid || model.Producto is null)
+        {
+            return;
+        }
+
+        var idProducto = model.Producto.Id;
+        busy = true;
+        try
+        {
+            if (Tipo == StockMovementType.Entrada)
+            {
+                var lot = string.IsNullOrWhiteSpace(model.Lot)
+                    ? "SIN-LOTE"
+                    : model.Lot.Trim();
+                var line = new StockReceiptLine(
+                    idProducto,
+                    lot,
+                    model.Expiration ?? StockReceiptLine.NoExpiration,
+                    model.Quantity,
+                    model.Cost,
+                    0,
+                    0,
+                    selectedPresentation?.Id,
+                    selectedPresentation?.Nombre,
+                    selectedPresentation?.FactorBase ?? 1m);
+                var header = new StockReceiptHeader(
+                    IdTienda,
+                    selectedTypeId.Value,
+                    selectedSupplier?.IdProveedor,
+                    null,
+                    model.NumFactura,
+                    model.Comentario,
+                    IdUser,
+                    [line]);
+                await ReceiveInventory.ExecuteAsync(header, CancellationToken.None);
+            }
+            else
+            {
+                var request = new StockMovementRequest(
+                    IdTienda,
+                    idProducto,
+                    StockMovementType.Salida,
+                    model.Quantity,
+                    model.Cost,
+                    model.Comentario,
+                    IdTipoSalida: selectedTypeId,
+                    IdProveedor: selectedSupplier?.IdProveedor,
+                    IdPresentacion: selectedPresentation?.Id,
+                    Lot: selectedLot?.Lot,
+                    Expiration: selectedLot?.Expiration);
+                await InventoryMovement.ExecuteAsync(request, CancellationToken.None);
+            }
+
+            Snackbar.AddSuccess($"{Title} registrada correctamente.");
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private sealed class MovementModel
+    {
+        [Required(ErrorMessage = "Seleccione un producto.")]
+        public ProductListItem Producto { get; set; } = default!;
+        public string Lot { get; set; } = string.Empty;
+        public DateOnly? Expiration { get; set; }
+        public decimal Quantity { get; set; } = 1;
+        public decimal Cost { get; set; }
+        public string? NumFactura { get; set; }
+        public string? Comentario { get; set; }
+    }
+}

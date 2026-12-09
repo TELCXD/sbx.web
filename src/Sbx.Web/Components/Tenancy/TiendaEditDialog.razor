@@ -1,0 +1,443 @@
+@using System.ComponentModel.DataAnnotations
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Editar tienda</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (loadError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@loadError</MudAlert>
+        }
+
+        <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
+            <MudGrid>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="int"
+                                  Value="@Tienda.IdTienda"
+                                  Label="IdTienda"
+                                  ReadOnly="true"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudSelect T="int?"
+                               For="() => model.IdIdentificationType"
+                               @bind-Value="model.IdIdentificationType"
+                               Label="Tipo de identificación"
+                               Variant="Variant.Outlined"
+                               Margin="MudBlazor.Margin.Dense"
+                               Clearable="true">
+                        @foreach (var option in IdentificationTypes)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  For="() => model.NumeroDocumento"
+                                  @bind-Value="model.NumeroDocumento"
+                                  Label="Número de documento"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  For="() => model.NombreRazonSocial"
+                                  @bind-Value="model.NombreRazonSocial"
+                                  Label="Nombre o razón social"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudSelect T="int?"
+                               For="() => model.IdTipoResponsabilidad"
+                               @bind-Value="model.IdTipoResponsabilidad"
+                               Label="Tipo de responsabilidad"
+                               Variant="Variant.Outlined"
+                               Margin="MudBlazor.Margin.Dense"
+                               Clearable="true">
+                        @foreach (var option in TipoResponsabilidades)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudSelect T="int?"
+                               For="() => model.IdResponsabilidadTributaria"
+                               @bind-Value="model.IdResponsabilidadTributaria"
+                               Label="Responsabilidad tributaria"
+                               Variant="Variant.Outlined"
+                               Margin="MudBlazor.Margin.Dense"
+                               Clearable="true">
+                        @foreach (var option in ResponsabilidadesTributarias)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudSelect T="int?"
+                               For="() => model.IdTipoContribuyente"
+                               @bind-Value="model.IdTipoContribuyente"
+                               Label="Tipo de contribuyente"
+                               Variant="Variant.Outlined"
+                               Margin="MudBlazor.Margin.Dense"
+                               Clearable="true">
+                        @foreach (var option in TipoContribuyentes)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  For="() => model.CorreoDistribucion"
+                                  @bind-Value="model.CorreoDistribucion"
+                                  Label="Correo de distribución"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudTextField T="string"
+                                  For="() => model.Telefono"
+                                  @bind-Value="model.Telefono"
+                                  Label="Teléfono"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField T="string"
+                                  For="() => model.Direccion"
+                                  @bind-Value="model.Direccion"
+                                  Label="Dirección"
+                                  Variant="Variant.Outlined"
+                                  Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudSelect T="int?"
+                               For="() => model.IdCountry"
+                               Value="model.IdCountry"
+                               ValueChanged="OnCountryChanged"
+                               Label="País"
+                               Variant="Variant.Outlined"
+                               Margin="MudBlazor.Margin.Dense"
+                               Clearable="true">
+                        @foreach (var option in Countries)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudSelect T="int?"
+                               For="() => model.IdDepartament"
+                               Value="model.IdDepartament"
+                               ValueChanged="OnDepartmentChanged"
+                               Label="Departamento"
+                               Variant="Variant.Outlined"
+                               Margin="MudBlazor.Margin.Dense"
+                               Clearable="true">
+                        @foreach (var option in Departments)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudSelect T="int?"
+                               For="() => model.IdCity"
+                               @bind-Value="model.IdCity"
+                               Label="Ciudad"
+                               Variant="Variant.Outlined"
+                               Margin="MudBlazor.Margin.Dense"
+                               Clearable="true">
+                        @foreach (var option in Cities)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudSelect T="int?"
+                               For="() => model.IdCodigoPostal"
+                               @bind-Value="model.IdCodigoPostal"
+                               Label="Código postal"
+                               Variant="Variant.Outlined"
+                               Margin="MudBlazor.Margin.Dense"
+                               Clearable="true">
+                        @foreach (var option in PostalCodes)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudSelect T="int?"
+                               For="() => model.IdActividadEconomica"
+                               @bind-Value="model.IdActividadEconomica"
+                               Label="Actividad económica"
+                               Variant="Variant.Outlined"
+                               Margin="MudBlazor.Margin.Dense"
+                               Clearable="true">
+                        @foreach (var option in ActividadesEconomicas)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudCheckBox T="bool"
+                                 @bind-Value="removeLogo"
+                                 Label="Quitar logo" />
+                    <InputFile OnChange="OnLogoSelectedAsync"
+                               accept="image/png,image/jpeg,image/webp" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    @if (LogoDataUri is not null)
+                    {
+                        <img src="@LogoDataUri" alt="Logo de la tienda" style="max-width: 180px; max-height: 180px;" />
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2">Sin logo</MudText>
+                    }
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Default"
+                   Variant="Variant.Filled"
+                   OnClick="SubmitAsync"
+                   Disabled="busy || options is null">
+            Guardar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private const long MaxLogoSize = 2L * 1024 * 1024;
+    private static readonly string[] AllowedLogoTypes = ["image/png", "image/jpeg", "image/webp"];
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public TiendaDetailsDto Tienda { get; set; } = default!;
+
+    [Parameter]
+    public TiendaFormOptions? Options { get; set; }
+
+    private MudForm? form;
+    private bool isValid;
+    private bool busy;
+    private bool removeLogo;
+    private string? loadError;
+    private TiendaFormOptions? options;
+    private byte[]? originalLogo;
+    private byte[]? selectedLogo;
+    private TiendaModel model = new();
+
+    private IReadOnlyList<TiendaLookupOption> IdentificationTypes => options?.IdentificationTypes ?? [];
+    private IReadOnlyList<TiendaLookupOption> TipoResponsabilidades => options?.TipoResponsabilidades ?? [];
+    private IReadOnlyList<TiendaLookupOption> ResponsabilidadesTributarias => options?.ResponsabilidadesTributarias ?? [];
+    private IReadOnlyList<TiendaLookupOption> TipoContribuyentes => options?.TipoContribuyentes ?? [];
+    private IReadOnlyList<TiendaLookupOption> Countries => options?.Countries ?? [];
+    private IReadOnlyList<TiendaLookupOption> Departments => options?.Departments
+        .Where(option => option.ParentId == model.IdCountry)
+        .ToList() ?? [];
+    private IReadOnlyList<TiendaLookupOption> Cities => options?.Cities
+        .Where(option => option.ParentId == model.IdDepartament)
+        .ToList() ?? [];
+    private IReadOnlyList<TiendaLookupOption> PostalCodes => options?.PostalCodes ?? [];
+    private IReadOnlyList<TiendaLookupOption> ActividadesEconomicas => options?.ActividadesEconomicas ?? [];
+
+    private byte[]? CurrentLogo => removeLogo ? null : selectedLogo ?? originalLogo;
+
+    private string? LogoDataUri
+    {
+        get
+        {
+            var logo = CurrentLogo;
+            return logo is { Length: > 0 }
+                ? $"data:{GetImageMimeType(logo)};base64,{Convert.ToBase64String(logo)}"
+                : null;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        originalLogo = Tienda.Logo;
+        model = new TiendaModel
+        {
+            IdIdentificationType = Tienda.IdIdentificationType,
+            NumeroDocumento = Tienda.NumeroDocumento,
+            NombreRazonSocial = Tienda.NombreRazonSocial ?? string.Empty,
+            IdTipoResponsabilidad = Tienda.IdTipoResponsabilidad,
+            IdResponsabilidadTributaria = Tienda.IdResponsabilidadTributaria,
+            IdTipoContribuyente = Tienda.IdTipoContribuyente,
+            CorreoDistribucion = Tienda.CorreoDistribucion,
+            Telefono = Tienda.Telefono,
+            Direccion = Tienda.Direccion,
+            IdCountry = Tienda.IdCountry,
+            IdDepartament = Tienda.IdDepartament,
+            IdCity = Tienda.IdCity,
+            IdCodigoPostal = Tienda.IdCodigoPostal,
+            IdActividadEconomica = Tienda.IdActividadEconomica
+        };
+
+        options = Options;
+        if (options is null)
+        {
+            loadError = "No se pudieron cargar los catálogos de la tienda.";
+        }
+    }
+
+    private void OnCountryChanged(int? value)
+    {
+        model.IdCountry = value;
+        model.IdDepartament = null;
+        model.IdCity = null;
+    }
+
+    private void OnDepartmentChanged(int? value)
+    {
+        model.IdDepartament = value;
+        model.IdCity = null;
+    }
+
+    private async Task OnLogoSelectedAsync(InputFileChangeEventArgs args)
+    {
+        var file = args.File;
+        if (file is null)
+        {
+            return;
+        }
+
+        if (!AllowedLogoTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
+        {
+            Snackbar.Add("El logo debe ser PNG, JPEG o WEBP.", Severity.Warning);
+            return;
+        }
+
+        if (file.Size > MaxLogoSize)
+        {
+            Snackbar.Add("El logo no puede superar 2 MB.", Severity.Warning);
+            return;
+        }
+
+        await using var stream = file.OpenReadStream(MaxLogoSize);
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        selectedLogo = memory.ToArray();
+        removeLogo = false;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (form is null || busy || options is null)
+        {
+            return;
+        }
+
+        await form.ValidateAsync();
+        if (!isValid)
+        {
+            return;
+        }
+
+        busy = true;
+        var request = new TiendaWriteRequest(
+            model.IdIdentificationType,
+            model.NumeroDocumento,
+            model.NombreRazonSocial,
+            model.IdTipoResponsabilidad,
+            model.IdResponsabilidadTributaria,
+            model.IdTipoContribuyente,
+            model.CorreoDistribucion,
+            model.Telefono,
+            model.Direccion,
+            model.IdCountry,
+            model.IdDepartament,
+            model.IdCity,
+            model.IdCodigoPostal,
+            model.IdActividadEconomica,
+            CurrentLogo);
+        MudDialog.Close(DialogResult.Ok(request));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private static string GetImageMimeType(byte[] logo)
+    {
+        if (logo.Length > 8 && logo[0] == 0x89 && logo[1] == 0x50 && logo[2] == 0x4E && logo[3] == 0x47)
+        {
+            return "image/png";
+        }
+
+        if (logo.Length > 3 && logo[0] == 0xFF && logo[1] == 0xD8 && logo[2] == 0xFF)
+        {
+            return "image/jpeg";
+        }
+
+        if (logo.Length > 11 && logo[0] == 0x52 && logo[1] == 0x49 && logo[2] == 0x46 && logo[3] == 0x46
+            && logo[8] == 0x57 && logo[9] == 0x45 && logo[10] == 0x42 && logo[11] == 0x50)
+        {
+            return "image/webp";
+        }
+
+        return "image/png";
+    }
+
+    private sealed class TiendaModel
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "El tipo de identificación es inválido.")]
+        public int? IdIdentificationType { get; set; }
+
+        [StringLength(11, ErrorMessage = "El número de documento no puede superar 11 caracteres.")]
+        public string? NumeroDocumento { get; set; }
+
+        [Required(ErrorMessage = "La razón social es obligatoria.")]
+        [StringLength(100, ErrorMessage = "La razón social no puede superar 100 caracteres.")]
+        public string NombreRazonSocial { get; set; } = string.Empty;
+
+        [Range(1, int.MaxValue, ErrorMessage = "El tipo de responsabilidad es inválido.")]
+        public int? IdTipoResponsabilidad { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "La responsabilidad tributaria es inválida.")]
+        public int? IdResponsabilidadTributaria { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "El tipo de contribuyente es inválido.")]
+        public int? IdTipoContribuyente { get; set; }
+
+        [EmailAddress(ErrorMessage = "El correo de distribución no es válido.")]
+        [StringLength(100, ErrorMessage = "El correo de distribución no puede superar 100 caracteres.")]
+        public string? CorreoDistribucion { get; set; }
+
+        [StringLength(10, ErrorMessage = "El teléfono no puede superar 10 caracteres.")]
+        public string? Telefono { get; set; }
+
+        [StringLength(200, ErrorMessage = "La dirección no puede superar 200 caracteres.")]
+        public string? Direccion { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "El país es inválido.")]
+        public int? IdCountry { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "El departamento es inválido.")]
+        public int? IdDepartament { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "La ciudad es inválida.")]
+        public int? IdCity { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "El código postal es inválido.")]
+        public int? IdCodigoPostal { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "La actividad económica es inválida.")]
+        public int? IdActividadEconomica { get; set; }
+    }
+}

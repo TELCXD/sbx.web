@@ -1,0 +1,87 @@
+@inject IProductQueries ProductQueries
+@inject ISnackbar Snackbar
+
+<MudTextField T="string"
+              @bind-Value="code"
+              @ref="input"
+              Label="@Label"
+              Placeholder="Escanee o escriba el código y presione Enter"
+              Variant="Variant.Outlined"
+              Margin="Margin.Dense"
+              Adornment="Adornment.Start"
+              AdornmentIcon="@Icons.Material.Filled.QrCodeScanner"
+              Immediate="true"
+              Clearable="true"
+              Disabled="@Disabled"
+              OnKeyDown="OnKeyDownAsync"
+              FullWidth="@FullWidth"
+              Class="@Class" />
+
+@code {
+    private string? code;
+
+    [Parameter]
+    public string Label { get; set; } = "Escanear código de barras";
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool FullWidth { get; set; } = true;
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public EventCallback<ProductBarcodeMatchDto> OnScanned { get; set; }
+
+    [Parameter]
+    public bool AutoFocus { get; set; } = true;
+
+    private MudTextField<string> input = default!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && AutoFocus)
+        {
+            await input.FocusAsync();
+        }
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key != "Enter" || Disabled || string.IsNullOrWhiteSpace(code))
+        {
+            return;
+        }
+
+        var scanned = code.Trim();
+        try
+        {
+            var match = await ProductQueries.FindByBarcodeAsync(scanned, CancellationToken.None);
+            if (match is null)
+            {
+                Snackbar.Add($"No se encontró un producto con el código de barras {scanned}.", Severity.Warning);
+                return;
+            }
+
+            if (match.IsAmbiguous)
+            {
+                Snackbar.Add(
+                    $"El código {scanned} está repetido. Se usó {match.Product.Name}.",
+                    Severity.Warning);
+            }
+
+            await OnScanned.InvokeAsync(match);
+            code = string.Empty;
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            await input.FocusAsync();
+        }
+    }
+}

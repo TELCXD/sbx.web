@@ -1,0 +1,47 @@
+{
+  "version": 2,
+  "skills": {
+    "blazor": {
+      "source": "managedcode/dotnet-skills",
+      "commit": "6c69830ec1b82bc69b1b3ffe576dc9214f51aa15",
+      "sourceType": "github",
+      "skillPath": "catalog/Frameworks/Blazor/skills/blazor/SKILL.md",
+      "computedHash": "de8aa5f454cfe330c0e502d3faa78583761484edde58f1c108799f6238338237"
+    },
+    "dotnet-backend-patterns": {
+      "source": "wshobson/agents",
+      "commit": "c96b5f6552dba32e4492307493ee613581430715",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-contribution/skills/dotnet-backend-patterns/SKILL.md",
+      "computedHash": "afad41d2d4878462a6d49dfc9ef7844e413f58d797ecbe9fd998b84d4e68d342"
+    },
+    "dotnet-blazor-patterns": {
+      "source": "wshaddix/dotnet-skills",
+      "commit": "09da68dc1f3c06f3bde05f49a6301c75478ab123",
+      "sourceType": "github",
+      "skillPath": "skills/dotnet-blazor-patterns/SKILL.md",
+      "computedHash": "c8ce407123e2ef9f0d4ea226eebb534adecfa8e43f9a532220e88a45bb309a46"
+    },
+    "dotnet-dapper": {
+      "source": "Magh97/opencode-skills",
+      "commit": "1b8a4250a4d75ec67bae8a7034b46bb80f6657ab",
+      "sourceType": "github",
+      "skillPath": "skills/dotnet-dapper/SKILL.md",
+      "computedHash": "4f31a1f01ae107c9fe379bc13641b2ff2fa5230fb6b9d5be9ac6d5df452566fd"
+    },
+    "dotnet-sqlserver-best-practices": {
+      "source": "ronnythedev/dotnet-clean-architecture-skills",
+      "commit": "9075ef3b9b86e576a86d634b9c8e8cebf50cf1a0",
+      "sourceType": "github",
+      "skillPath": "skills/25.2-dotnet-sqlserver-best-practices/SKILL.md",
+      "computedHash": "03473c892c1afbc3f0003d9f1f0034d10c8dcbc85391768a8fd4e859b90231c7"
+    },
+    "mudblazor": {
+      "source": "StuartF303/vandaemon",
+      "commit": "744d32a61fbc33b9ba8b34dca7a6799ffe5b8fdd",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/mudblazor/SKILL.md",
+      "computedHash": "4f4175187a8425928a5a5b2e6067973a18fde53e95e2579c04fa7d799b4e912d"
+    }
+  }
+}

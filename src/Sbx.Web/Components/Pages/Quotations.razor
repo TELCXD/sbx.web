@@ -1,0 +1,323 @@
+@page "/cotizaciones"
+@using System.Globalization
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.CotizacionesRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject IQuotationQueries QuotationQueries
+@inject ICancelQuotationUseCase CancelQuotation
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IClock Clock
+@inject NavigationManager Navigation
+
+<PageTitle>Cotizaciones</PageTitle>
+
+@* <MudText Typo="Typo.h5" Class="mb-4">Cotizaciones</MudText> *@
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<div class="d-flex flex-wrap align-center gap-2 mb-4">
+    <MudTextField T="string"
+                  @bind-Value="filterTerm"
+                  Placeholder="Buscar número, cliente, vendedor o código de barras..."
+                  Variant="Variant.Outlined"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true"
+                  Margin="Margin.Dense"
+                  Clearable="true"
+                  OnKeyDown="OnFilterKeyDownAsync"
+                  Style="max-width: 420px;" />
+</div>
+
+<MudTable Items="quotations ?? Array.Empty<QuotationListItem>()"
+          T="QuotationListItem"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="loading"
+          Class="sbx-inventory-table"
+          RowsPerPage="10"
+          Height="500px">
+    <ToolBarContent>
+        <div class="sbx-inventory-toolbar">
+            <AuthorizeView Policy="@MenuPolicies.CotizacionesCreate" Context="createQuotation">
+                <div class="sbx-inventory-actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenCreate">
+                        Nueva cotización
+                    </MudButton>
+                </div>
+            </AuthorizeView>
+            <div class="sbx-inventory-filters">
+                <div class="sbx-inventory-fecha">
+                    <MudDateRangePicker DateRange="filterDateRange"
+                                        DateRangeChanged="OnDateRangeChangedAsync"
+                                        Label="Rango de fechas"
+                                        Variant="Variant.Outlined"
+                                        Margin="Margin.Dense"
+                                        DateFormat="dd/MM/yyyy"
+                                        PlaceholderStart="Inicio"
+                                        PlaceholderEnd="Fin"
+                                        Clearable="true"
+                                        MaxDate="maxDate" />
+                </div>
+            </div>
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh><MudTableSortLabel T="QuotationListItem" SortBy="x => x.IdCotizacion" InitialDirection="SortDirection.Descending">Id</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="QuotationListItem" SortBy="x => x.CreationDate">Fecha</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="QuotationListItem" SortBy="x => x.Number">Número</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="QuotationListItem" SortBy="x => x.ClientName">Cliente</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="QuotationListItem" SortBy="x => x.SellerName">Vendedor</MudTableSortLabel></MudTh>
+        <MudTh Style="text-align:right;"><MudTableSortLabel T="QuotationListItem" SortBy="x => x.Total">Total</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="QuotationListItem" SortBy="x => x.Estado">Estado</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="QuotationListItem" SortBy="x => x.FechaVencimiento">Vence</MudTableSortLabel></MudTh>
+        <MudTh><MudTableSortLabel T="QuotationListItem" SortBy="x => x.UserName">Usuario</MudTableSortLabel></MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Id">@row.IdCotizacion</MudTd>
+        <MudTd DataLabel="Fecha">@row.CreationDate.ToString("g", Culture)</MudTd>
+        <MudTd DataLabel="Número">@row.Number</MudTd>
+        <MudTd DataLabel="Cliente">@row.ClientName</MudTd>
+        <MudTd DataLabel="Vendedor">@row.SellerName</MudTd>
+        <MudTd DataLabel="Total" Style="text-align:right;">@Format(row.Total)</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@StateColor(row)">
+                @StateText(row)
+            </MudChip>
+            @if (row.IdVenta is not null && !string.IsNullOrWhiteSpace(row.SaleNumber))
+            {
+                <MudText Typo="Typo.caption" Color="Color.Default">Venta @row.SaleNumber</MudText>
+            }
+        </MudTd>
+        <MudTd DataLabel="Vence">@(row.FechaVencimiento?.ToString("d", Culture) ?? "-")</MudTd>
+        <MudTd DataLabel="Usuario">@row.UserName</MudTd>
+        <MudTd DataLabel="Acciones">
+            <div class="d-flex">
+                <MudIconButton Icon="@Icons.Material.Filled.Visibility"
+                               Color="Color.Default"
+                               Size="Size.Small"
+                               OnClick="@(() => OpenDetailAsync(row))"
+                               title="Ver detalle" />
+                @if (row.Estado == "PENDIENTE")
+                {
+                    <AuthorizeView Policy="@MenuPolicies.CotizacionesUpdate" Context="editQuotation">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => Edit(row))"
+                                       title="Editar cotización" />
+                    </AuthorizeView>
+                    @if (!IsExpired(row))
+                    {
+                        <AuthorizeView Policy="@MenuPolicies.CotizacionesUpdate" Context="billQuotation">
+                            <AuthorizeView Policy="@MenuPolicies.VentasCreate" Context="billQuotationSale">
+                                <MudIconButton Icon="@Icons.Material.Filled.PointOfSale"
+                                               Color="Color.Default"
+                                               Size="Size.Small"
+                                               OnClick="@(() => Bill(row))"
+                                               title="Facturar cotización" />
+                            </AuthorizeView>
+                        </AuthorizeView>
+                    }
+                    <AuthorizeView Policy="@MenuPolicies.CotizacionesDelete" Context="cancelQuotation">
+                        <MudIconButton Icon="@Icons.Material.Filled.Cancel"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => CancelAsync(row))"
+                                       title="Anular cotización" />
+                    </AuthorizeView>
+                }
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No se encontraron cotizaciones.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private IReadOnlyList<QuotationListItem>? quotations;
+    private bool loading;
+    private bool loadPending;
+    private string? error;
+    private string? filterTerm;
+    private DateRange? filterDateRange;
+    private DateTime? maxDate;
+    private DateOnly today;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        var todayValue = await Clock.TodayAsync(CancellationToken.None);
+        today = todayValue;
+        maxDate = todayValue.ToDateTime(TimeOnly.MinValue);
+        await LoadAsync();
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OnDateRangeChangedAsync(DateRange? value)
+    {
+        filterDateRange = value?.Start is null && value?.End is null
+            ? null
+            : new DateRange(value?.Start?.Date, value?.End?.Date);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            loadPending = true;
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            do
+            {
+                loadPending = false;
+                error = null;
+                quotations = await QuotationQueries.ListAsync(
+                    IdTienda,
+                    filterTerm,
+                    filterDateRange?.Start,
+                    filterDateRange?.End,
+                    200,
+                    CancellationToken.None);
+            }
+            while (loadPending);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            quotations ??= Array.Empty<QuotationListItem>();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private bool IsExpired(QuotationListItem row)
+        => string.Equals(row.Estado, "PENDIENTE", StringComparison.OrdinalIgnoreCase)
+           && row.FechaVencimiento is { } expiration
+           && DateOnly.FromDateTime(expiration) < today;
+
+    private string StateText(QuotationListItem row)
+        => IsExpired(row) ? "VENCIDA" : row.Estado;
+
+    private Color StateColor(QuotationListItem row)
+    {
+        if (IsExpired(row))
+        {
+            return Color.Warning;
+        }
+
+        return row.Estado switch
+        {
+            "FACTURADA" => Color.Success,
+            "ANULADA" => Color.Error,
+            _ => Color.Primary
+        };
+    }
+
+    private void OpenCreate() => Navigation.NavigateTo("/cotizaciones/nueva");
+
+    private void Edit(QuotationListItem row)
+        => Navigation.NavigateTo($"/cotizaciones/{row.IdCotizacion}/editar");
+
+    private void Bill(QuotationListItem row)
+        => Navigation.NavigateTo($"/ventas?cotizacion={row.IdCotizacion}");
+
+    private async Task CancelAsync(QuotationListItem row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Title"] = "Anular cotización",
+            ["Message"] = $"¿Está seguro de anular la cotización {row.Number}?",
+            ["ConfirmText"] = "Anular"
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.ExtraSmall,
+            FullWidth = true
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>(
+            "Anular cotización",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        try
+        {
+            await CancelQuotation.ExecuteAsync(IdTienda, row.IdCotizacion, CancellationToken.None);
+            Snackbar.AddSuccess($"Cotización {row.Number} anulada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task OpenDetailAsync(QuotationListItem row)
+    {
+        try
+        {
+            var detail = await QuotationQueries.GetByIdAsync(IdTienda, row.IdCotizacion, CancellationToken.None);
+            if (detail is null)
+            {
+                Snackbar.Add("La cotización ya no está disponible.", Severity.Warning);
+                return;
+            }
+
+            var parameters = new DialogParameters { ["Quotation"] = detail };
+            var options = new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true
+            };
+            var dialog = await DialogService.ShowAsync<QuotationDetailDialog>(
+                $"Cotización {detail.Number}",
+                parameters,
+                options);
+            await dialog.Result;
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

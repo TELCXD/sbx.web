@@ -1,0 +1,262 @@
+﻿@using System.Security.Claims
+@inherits LayoutComponentBase
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu"
+                       Color="Color.Inherit"
+                       Edge="Edge.Start"
+                       OnClick="ToggleDrawer"
+                       aria-label="Alternar menú" />
+        <MudText Typo="Typo.h6" Class="ml-2">SBX</MudText>
+        <MudSpacer />
+        <AuthorizeView>
+            <Authorized Context="auth">
+                <MudMenu AnchorOrigin="Origin.BottomRight"
+                         TransformOrigin="Origin.TopRight"
+                         Dense="true"
+                         Class="sbx-user-menu">
+                    <ActivatorContent Context="menuContext">
+                        <div class="sbx-user-avatar-button"
+                             @onclick="@(() => menuContext.ToggleAsync())">
+                            <MudAvatar Color="Color.Default"
+                                       Size="Size.Medium"
+                                       
+                                       Class="sbx-user-avatar">
+                                @GetInitials(auth.User)
+                            </MudAvatar>
+                        </div>
+                    </ActivatorContent>
+                    <ChildContent>
+                        <div class="sbx-user-menu-header">
+                            <MudAvatar Color="Color.Default" Variant="Variant.Outlined" Size="Size.Large">
+                                @GetInitials(auth.User)
+                            </MudAvatar>
+                            <div class="sbx-user-menu-info">
+                                <MudText Typo="Typo.subtitle2">@GetDisplayName(auth.User)</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Default">
+                                    @GetUserName(auth.User)
+                                </MudText>
+                                <MudChip T="string"
+                                         Size="Size.Small"
+                                         Variant="Variant.Text"
+                                         Color="@(IsAdmin(auth.User) ? Color.Primary : Color.Default)">
+                                    @(IsAdmin(auth.User) ? "Administrador" : "Usuario")
+                                </MudChip>
+                            </div>
+                        </div>
+                        <MudDivider />
+                        <CajaMenu />
+                        <MudMenuItem Href="/auth/signout"
+                                     ForceLoad="true"
+                                     Icon="@Icons.Material.Filled.Logout"
+                                     IconColor="Color.Error">
+                            Cerrar sesión
+                        </MudMenuItem>
+                    </ChildContent>
+                </MudMenu>
+            </Authorized>
+            <NotAuthorized>
+                <MudButton Href="/login" Variant="Variant.Text" Color="Color.Inherit">
+                    Iniciar sesión
+                </MudButton>
+            </NotAuthorized>
+        </AuthorizeView>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="drawerOpen"
+               Variant="DrawerVariant.Responsive"
+               ClipMode="DrawerClipMode.Always"
+               Elevation="1">
+        <MudNavMenu>
+            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">
+                Inicio
+            </MudNavLink>
+            <AuthorizeView Policy="@MenuPolicies.ProductosRead">
+                <MudNavLink Href="/productos" Icon="@Icons.Material.Filled.Inventory2">
+                    Productos
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.ClientesRead">
+                <MudNavLink Href="/clientes" Icon="@Icons.Material.Filled.People">
+                    Clientes
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.VendedoresRead">
+                <MudNavLink Href="/vendedores" Icon="@Icons.Material.Filled.SupportAgent">
+                    Vendedores
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.ProveedoresRead">
+                <MudNavLink Href="/proveedores" Icon="@Icons.Material.Filled.LocalShipping">
+                    Proveedores
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.TiendaRead">
+                <MudNavLink Href="/tienda" Icon="@Icons.Material.Filled.Store">
+                    Tienda
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.VentasRead">
+                <MudNavLink Href="/ventas" Icon="@Icons.Material.Filled.PointOfSale">
+                    Ventas
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.VentasRead">
+                <MudNavLink Href="/ventas/registradas" Icon="@Icons.Material.Filled.ReceiptLong">
+                    Ventas registradas
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.ReportesRead">
+                <MudNavGroup Title="Reportes" Expanded="true" Icon="@Icons.Material.Filled.BarChart">
+                    <MudNavLink Href="/reportes/ventas" Icon="@Icons.Material.Filled.PointOfSale">
+                        Reporte de ventas
+                    </MudNavLink>
+                    <MudNavLink Href="/reportes/gastos" Icon="@Icons.Material.Filled.ReceiptLong">
+                        Reporte de gastos
+                    </MudNavLink>
+                    <MudNavLink Href="/reportes/ganancias-perdidas" Icon="@Icons.Material.Filled.TrendingUp">
+                        Ganancias y pérdidas
+                    </MudNavLink>
+                </MudNavGroup>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.PromocionesRead">
+                <MudNavLink Href="/promociones" Icon="@Icons.Material.Filled.LocalOffer">
+                    Promociones
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.NotasCreditoRead">
+                <MudNavLink Href="/notas-credito" Icon="@Icons.Material.Filled.NoteAlt">
+                    Notas crédito
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.CotizacionesRead">
+                <MudNavLink Href="/cotizaciones" Icon="@Icons.Material.Filled.RequestQuote">
+                    Cotizaciones
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.InventarioRead">
+                <MudNavLink Href="/inventario" Icon="@Icons.Material.Filled.Warehouse">
+                    Inventario
+                </MudNavLink>
+                <MudNavLink Href="/inventario/alertas" Icon="@Icons.Material.Filled.NotificationImportant">
+                    Alertas de inventario
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.CajaRead">
+                <MudNavLink Href="/caja" Icon="@Icons.Material.Filled.AccountBalanceWallet">
+                    Caja
+                </MudNavLink>
+                <MudNavLink Href="/caja/pagos" Icon="@Icons.Material.Filled.Payments">
+                    Pagos de caja
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.GastosRead">
+                <MudNavLink Href="/gastos" Icon="@Icons.Material.Filled.ReceiptLong">
+                    Gastos
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.ConfiguracionRead">
+                <MudNavLink Href="/configuracion" Icon="@Icons.Material.Filled.Settings">
+                    Configuración
+                </MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.PlatformTenantsRead">
+                <MudNavGroup Title="Plataforma" Expanded="true" Icon="@Icons.Material.Filled.AdminPanelSettings">
+                    <MudNavLink Href="/plataforma/tenants" Icon="@Icons.Material.Filled.Business">
+                        Empresas / Tenants
+                    </MudNavLink>
+                </MudNavGroup>
+            </AuthorizeView>
+        </MudNavMenu>
+    </MudDrawer>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-6">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+<MudThemeProvider @ref="themeProvider" @bind-IsDarkMode="isDarkMode" Theme="theme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<div id="blazor-error-ui" data-nosnippet>
+    Se produjo un error no controlado.
+    <a href="." class="reload">Recargar</a>
+    <span class="dismiss">x</span>
+</div>
+
+@code {
+    private bool drawerOpen = true;
+    private bool isDarkMode;
+    private MudThemeProvider? themeProvider;
+
+    private readonly MudTheme theme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#2563EB",
+            Secondary = "#14B8A6",
+            AppbarBackground = "#256F46",
+            AppbarText = "#FFFFFF"
+        },
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#60A5FA",
+            Secondary = "#2DD4BF",
+            AppbarBackground = "#256F46",
+            AppbarText = "#FFFFFF"
+        }
+    };
+
+    private static string GetDisplayName(ClaimsPrincipal user)
+        => user.FindFirst("name")?.Value
+           ?? user.Identity?.Name
+           ?? "Usuario";
+
+    private static string GetUserName(ClaimsPrincipal user)
+        => user.FindFirst(ClaimTypes.Name)?.Value
+           ?? user.Identity?.Name
+           ?? string.Empty;
+
+    private static bool IsAdmin(ClaimsPrincipal user)
+        => string.Equals(
+            user.FindFirst(SbxClaims.IsAdmin)?.Value,
+            "1",
+            StringComparison.Ordinal);
+
+    private static string GetInitials(ClaimsPrincipal user)
+    {
+        var name = GetDisplayName(user).Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "?";
+        }
+
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 1)
+        {
+            return parts[0].Length <= 2
+                ? parts[0].ToUpperInvariant()
+                : parts[0][..2].ToUpperInvariant();
+        }
+
+        return string.Concat(parts[0][0], parts[^1][0]).ToUpperInvariant();
+    }
+
+    private void ToggleDrawer() => drawerOpen = !drawerOpen;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || themeProvider is null)
+        {
+            return;
+        }
+
+        isDarkMode = await themeProvider.GetSystemDarkModeAsync();
+        StateHasChanged();
+    }
+}

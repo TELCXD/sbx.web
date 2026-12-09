@@ -1,0 +1,181 @@
+@using System.ComponentModel.DataAnnotations
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Rango is null ? "Nuevo rango" : "Editar rango")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudSelect T="int" @bind-Value="model.IdTipoDocumento" Label="Tipo de documento"
+                               Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense">
+                        @foreach (var option in TiposDocumento)
+                        {
+                            <MudSelectItem T="int" Value="@option.Id">@option.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string" @bind-Value="model.Prefijo" Label="Prefijo"
+                                  Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="long" @bind-Value="model.NumeroDesde" Label="Número desde"
+                                  Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="long" @bind-Value="model.NumeroHasta" Label="Número hasta"
+                                  Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                @if (Rango is not null)
+                {
+                    <MudItem xs="12" md="6">
+                        <MudTextField T="long" Value="@Rango.Consecutivo" Label="Consecutivo actual"
+                                      ReadOnly="true" Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
+                    </MudItem>
+                }
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string" @bind-Value="model.NumeroResolucion" Label="Número de resolución"
+                                  Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string" @bind-Value="model.ClaveTecnica" Label="Clave técnica"
+                                  Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="model.FechaExpedicion" Label="Fecha de expedición"
+                                   Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudDatePicker @bind-Date="model.FechaVencimiento" Label="Fecha de vencimiento"
+                                   Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudCheckBox T="bool" @bind-Value="model.Active" Label="Activo" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudCheckBox T="bool" @bind-Value="model.EnUso" Label="En uso" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudCheckBox T="bool" @bind-Value="model.Vencido" Label="Vencido" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudCheckBox T="bool" @bind-Value="model.DocElectronico" Label="Documento electrónico" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Default" Disabled="busy || !isValid"
+                   OnClick="SubmitAsync">
+            Guardar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public RangoNumeracionItem? Rango { get; set; }
+
+    [Parameter]
+    public ConfigurationFormOptions? Options { get; set; }
+
+    [Parameter]
+    public int IdTienda { get; set; }
+
+    private MudForm? form;
+    private bool isValid;
+    private bool busy;
+    private RangoModel model = new();
+
+    private IReadOnlyList<LookupOption> TiposDocumento => Options?.TiposDocumento ?? [];
+
+    protected override void OnInitialized()
+    {
+        model = new RangoModel
+        {
+            IdTipoDocumento = Rango?.IdTipoDocumento ?? 0,
+            Prefijo = Rango?.Prefijo ?? string.Empty,
+            NumeroDesde = Rango?.NumeroDesde ?? 1,
+            NumeroHasta = Rango?.NumeroHasta ?? 999999999,
+            NumeroResolucion = Rango?.NumeroResolucion ?? string.Empty,
+            ClaveTecnica = Rango?.ClaveTecnica ?? string.Empty,
+            FechaExpedicion = Rango?.FechaExpedicion,
+            FechaVencimiento = Rango?.FechaVencimiento,
+            Vencido = Rango?.Vencido ?? false,
+            Active = Rango?.Active ?? true,
+            EnUso = Rango?.EnUso ?? false,
+            DocElectronico = Rango?.DocElectronico ?? false
+        };
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (form is null || busy || Options is null)
+        {
+            return;
+        }
+
+        await form.ValidateAsync();
+        if (!isValid)
+        {
+            return;
+        }
+
+        busy = true;
+        var request = new RangoNumeracionWriteRequest(
+            IdTienda,
+            model.IdTipoDocumento,
+            model.Prefijo,
+            model.NumeroDesde,
+            model.NumeroHasta,
+            model.NumeroResolucion,
+            model.ClaveTecnica,
+            model.FechaExpedicion,
+            model.FechaVencimiento,
+            model.Vencido,
+            model.Active,
+            model.EnUso,
+            model.DocElectronico);
+        MudDialog.Close(DialogResult.Ok(request));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private sealed class RangoModel
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "Seleccione el tipo de documento.")]
+        public int IdTipoDocumento { get; set; }
+
+        [Required(ErrorMessage = "El prefijo es obligatorio.")]
+        [StringLength(10, ErrorMessage = "El prefijo no puede superar 10 caracteres.")]
+        public string Prefijo { get; set; } = string.Empty;
+
+        [Range(1, long.MaxValue, ErrorMessage = "El número desde debe ser mayor que cero.")]
+        public long NumeroDesde { get; set; }
+
+        [Range(1, long.MaxValue, ErrorMessage = "El número hasta debe ser mayor que cero.")]
+        public long NumeroHasta { get; set; }
+
+        public string NumeroResolucion { get; set; } = string.Empty;
+
+        public string ClaveTecnica { get; set; } = string.Empty;
+
+        public DateTime? FechaExpedicion { get; set; }
+
+        public DateTime? FechaVencimiento { get; set; }
+
+        public bool Vencido { get; set; }
+
+        public bool Active { get; set; }
+
+        public bool EnUso { get; set; }
+
+        public bool DocElectronico { get; set; }
+    }
+}

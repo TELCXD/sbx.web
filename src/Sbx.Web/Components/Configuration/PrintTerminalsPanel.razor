@@ -1,0 +1,305 @@
+@using Sbx.Application.Printing
+@inject IPrintTerminalService Terminals
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject ICurrentUser CurrentUser
+@inject PrintStatusWaiter PrintStatusWaiter
+@inject CajaSelection CajaSelection
+
+<MudTable Items="@Items" Loading="loading" Dense="true" Hover="true"
+          Bordered="true" Class="mt-3 sbx-inventory-table">
+    <ToolBarContent>
+        <div class="d-flex justify-end w-100">
+            @if (CanCreate)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.Add" Disabled="busy"
+                           OnClick="CreateAsync">
+                    Nueva caja
+                </MudButton>
+            }
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>Código</MudTh>
+        <MudTh>Nombre</MudTh>
+        <MudTh>Estado</MudTh>
+        <MudTh>Última conexión</MudTh>
+        <MudTh>Pendientes</MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Código">@context.Code</MudTd>
+        <MudTd DataLabel="Nombre">@context.Name</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string" Size="Size.Small"
+                     Color="@(context.Active ? Color.Success : Color.Default)">
+                @(context.Active ? "Activa" : "Inactiva")
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Última conexión">
+            @(context.LastSeenAt?.ToLocalTime().ToString("g") ?? "Nunca")
+        </MudTd>
+        <MudTd DataLabel="Pendientes">@context.PendingJobs</MudTd>
+        <MudTd DataLabel="Acciones">
+            @if (CanUpdate)
+            {
+                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                               aria-label="Editar caja" Disabled="busy"
+                               OnClick="@(() => EditAsync(context))" />
+                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.VpnKey"
+                               aria-label="Regenerar clave" Disabled="busy"
+                               OnClick="@(() => RegenerateAsync(context))" />
+                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Print"
+                               aria-label="Probar impresión" Disabled="busy"
+                               OnClick="@(() => TestAsync(context))" />
+                <MudIconButton Size="Size.Small"
+                               Icon="@(context.Active ? Icons.Material.Filled.ToggleOn : Icons.Material.Filled.ToggleOff)"
+                               aria-label="Activar o desactivar" Disabled="busy"
+                               OnClick="@(() => ToggleAsync(context))" />
+            }
+            @if (CanDelete)
+            {
+                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
+                               Color="Color.Default" aria-label="Eliminar caja" Disabled="busy"
+                               OnClick="@(() => DeleteAsync(context))" />
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">
+            No hay cajas de impresión. Cree una y configure su código y API Key en el agente.
+        </MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private IReadOnlyList<PrintTerminalInfo>? terminals;
+    private bool loading = true;
+    private bool busy;
+
+    private IReadOnlyList<PrintTerminalInfo> Items => terminals ?? [];
+    private bool CanCreate => CurrentUser.HasPermission("configuracion", "create");
+    private bool CanUpdate => CurrentUser.HasPermission("configuracion", "update");
+    private bool CanDelete => CurrentUser.HasPermission("configuracion", "delete");
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        try
+        {
+            terminals = await Terminals.ListAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        var dialog = await DialogService.ShowAsync<PrintTerminalEditDialog>(
+            "Nueva caja de impresión",
+            new DialogParameters(),
+            DialogOptions());
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not PrintTerminalEditResult edit)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var created = await Terminals.CreateAsync(
+                edit.Code,
+                edit.Name,
+                null,
+                CancellationToken.None);
+            await ShowKeyAsync(created.Terminal.Code, created.ApiKey);
+            await LoadAsync();
+            CajaSelection.NotifyTerminalsChanged();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task EditAsync(PrintTerminalInfo terminal)
+    {
+        var dialog = await DialogService.ShowAsync<PrintTerminalEditDialog>(
+            "Editar caja de impresión",
+            new DialogParameters { ["Terminal"] = terminal },
+            DialogOptions());
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not PrintTerminalEditResult edit)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await Terminals.UpdateAsync(
+                terminal.Id,
+                new PrintTerminalUpdate(edit.Name, terminal.IdTienda, edit.Active),
+                CancellationToken.None);
+            Snackbar.AddSuccess("Caja actualizada.");
+            await LoadAsync();
+            CajaSelection.NotifyTerminalsChanged();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ToggleAsync(PrintTerminalInfo terminal)
+    {
+        busy = true;
+        try
+        {
+            await Terminals.UpdateAsync(
+                terminal.Id,
+                new PrintTerminalUpdate(terminal.Name, terminal.IdTienda, !terminal.Active),
+                CancellationToken.None);
+            Snackbar.AddSuccess(terminal.Active ? "Caja desactivada." : "Caja activada.");
+            await LoadAsync();
+            CajaSelection.NotifyTerminalsChanged();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task RegenerateAsync(PrintTerminalInfo terminal)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Regenerar clave",
+            $"La clave actual de {terminal.Code} dejará de funcionar. ¿Continuar?",
+            yesText: "Regenerar",
+            cancelText: "Cancelar");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var apiKey = await Terminals.RegenerateKeyAsync(terminal.Id, CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                Snackbar.Add("No se pudo regenerar la clave.", Severity.Warning);
+                return;
+            }
+
+            await ShowKeyAsync(terminal.Code, apiKey);
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task TestAsync(PrintTerminalInfo terminal)
+    {
+        busy = true;
+        try
+        {
+            var jobId = await Terminals.EnqueueTestAsync(terminal.Id, CancellationToken.None);
+            if (jobId is null)
+            {
+                Snackbar.Add("No se encontró la caja de impresión.", Severity.Warning);
+                return;
+            }
+
+            Snackbar.Add($"Trabajo de prueba encolado para {terminal.Code}.", Severity.Info);
+            var status = await PrintStatusWaiter.WaitAsync(jobId.Value);
+            PrintFeedback.Show(Snackbar, status, $"Prueba impresa en {terminal.Code}.");
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(PrintTerminalInfo terminal)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Eliminar caja",
+            $"¿Eliminar la caja {terminal.Code}? El agente dejará de imprimir.",
+            yesText: "Eliminar",
+            cancelText: "Cancelar");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await Terminals.DeleteAsync(terminal.Id, CancellationToken.None);
+            Snackbar.AddSuccess("Caja eliminada.");
+            await LoadAsync();
+            CajaSelection.NotifyTerminalsChanged();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ShowKeyAsync(string code, string apiKey)
+    {
+        await DialogService.ShowAsync<PrintTerminalKeyDialog>(
+            "API Key",
+            new DialogParameters { ["Code"] = code, ["ApiKey"] = apiKey },
+            new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Small,
+                FullWidth = true
+            });
+    }
+
+    private static DialogOptions DialogOptions() => new()
+    {
+        CloseOnEscapeKey = true,
+        MaxWidth = MaxWidth.Small,
+        FullWidth = true
+    };
+}

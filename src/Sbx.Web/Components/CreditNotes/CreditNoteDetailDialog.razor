@@ -1,0 +1,86 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Nota crédito @Note.Number</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudSimpleTable Dense="true" Class="mb-4">
+            <tbody>
+                <tr><th>Número</th><td>@Note.Number</td></tr>
+                <tr><th>Fecha</th><td>@Note.CreationDate.ToString("g", Culture)</td></tr>
+                <tr><th>Venta</th><td>@Note.SaleNumber</td></tr>
+                <tr><th>Cliente</th><td>@Note.ClientName</td></tr>
+                <tr><th>Motivo</th><td>@(string.IsNullOrWhiteSpace(Note.Motivo) ? "-" : Note.Motivo)</td></tr>
+                <tr><th>Estado</th><td>@Note.Estado</td></tr>
+                <tr><th>Estado DIAN</th><td>@(string.IsNullOrWhiteSpace(Note.EstadoDIAN) ? "-" : Note.EstadoDIAN)</td></tr>
+                <tr><th>Usuario</th><td>@Note.UserName</td></tr>
+                <tr><th>Total</th><td style="text-align:right;">@Format(Note.Total)</td></tr>
+            </tbody>
+        </MudSimpleTable>
+
+        <MudText Typo="Typo.subtitle1" Class="mb-2">Líneas</MudText>
+        <MudTable Items="Note.Lines" Dense="true" Hover="true" Striped="true" Bordered="true">
+            <HeaderContent>
+                <MudTh>Producto</MudTh>
+                <MudTh>Lote</MudTh>
+                <MudTh Style="text-align:right;">Cant.</MudTh>
+                <MudTh Style="text-align:right;">Precio</MudTh>
+                <MudTh Style="text-align:right;">Descuento</MudTh>
+                <MudTh Style="text-align:right;">Impuesto</MudTh>
+                <MudTh Style="text-align:right;">Total</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="line">
+                <MudTd DataLabel="Producto">
+                    @line.ProductName
+                    @if (!string.IsNullOrWhiteSpace(line.PresentationName))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @QuantityFormatting.PresentationSuffix(line.PresentationName)
+                        </MudText>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(line.Barcode))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Código: @line.Barcode</MudText>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(line.NombrePromocion))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Success">@line.NombrePromocion</MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Lote">@FormatLot(line.Lot)</MudTd>
+                <MudTd DataLabel="Cant." Style="text-align:right;">
+                    @QuantityFormatting.Format(line.Quantity)
+                    @if (!string.IsNullOrWhiteSpace(line.PresentationName))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @QuantityFormatting.BaseSuffix(line.BaseQuantity)
+                        </MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Precio" Style="text-align:right;">@Format(line.UnitPrice)</MudTd>
+                <MudTd DataLabel="Descuento" Style="text-align:right;">@Format(line.DiscountAmount)</MudTd>
+                <MudTd DataLabel="Impuesto" Style="text-align:right;">@Format(line.TaxAmount)</MudTd>
+                <MudTd DataLabel="Total" Style="text-align:right;">@Format(line.Total)</MudTd>
+            </RowTemplate>
+        </MudTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Default" Variant="Variant.Filled" OnClick="Close">Cerrar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public CreditNoteDetailDto Note { get; set; } = default!;
+
+    private void Close() => MudDialog.Close();
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private static string FormatLot(string? lot)
+        => string.IsNullOrWhiteSpace(lot) ? "-" : lot;
+}

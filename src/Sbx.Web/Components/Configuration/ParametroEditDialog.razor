@@ -1,0 +1,73 @@
+@using System.ComponentModel.DataAnnotations
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Parametro is null ? "Nuevo parámetro" : "Editar parámetro")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
+            <MudTextField T="string" @bind-Value="model.Nombre" Label="Nombre"
+                          Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
+            <MudTextField T="string" @bind-Value="model.Value" Label="Valor"
+                          Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" Lines="3" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Default" Disabled="busy || !isValid"
+                   OnClick="SubmitAsync">
+            Guardar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public ParametroItem? Parametro { get; set; }
+
+    private MudForm? form;
+    private bool isValid;
+    private bool busy;
+    private ParametroModel model = new();
+
+    protected override void OnInitialized()
+    {
+        model = new ParametroModel
+        {
+            Nombre = Parametro?.Nombre ?? string.Empty,
+            Value = Parametro?.Value ?? string.Empty
+        };
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (form is null || busy)
+        {
+            return;
+        }
+
+        await form.ValidateAsync();
+        if (!isValid)
+        {
+            return;
+        }
+
+        busy = true;
+        MudDialog.Close(DialogResult.Ok(new ParametroWriteRequest(model.Nombre, model.Value)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private sealed class ParametroModel
+    {
+        [Required(ErrorMessage = "El nombre es obligatorio.")]
+        [StringLength(100, ErrorMessage = "El nombre no puede superar 100 caracteres.")]
+        public string Nombre { get; set; } = string.Empty;
+
+        [Required(AllowEmptyStrings = true, ErrorMessage = "El valor es obligatorio.")]
+        public string Value { get; set; } = string.Empty;
+    }
+}

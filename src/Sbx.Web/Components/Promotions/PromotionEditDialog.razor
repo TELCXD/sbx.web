@@ -1,0 +1,386 @@
+@using Sbx.Application.Catalog
+@using Sbx.Application.Promotions
+@using Sbx.Application.Services
+@inject IProductQueries ProductQueries
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(Promotion is null ? "Nueva promoción" : "Editar promoción")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        <MudGrid Spacing="2">
+            <MudItem xs="12">
+                <MudTextField T="string"
+                              @bind-Value="nombre"
+                              Label="Nombre"
+                              MaxLength="100"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Required="true" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudSelect T="int"
+                           @bind-Value="idTipoPromocion"
+                           Label="Tipo"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Required="true">
+                    @foreach (var type in Types)
+                    {
+                        <MudSelectItem T="int" Value="@type.Id">@type.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                @if (IsPercentage)
+                {
+                    <MudNumericField T="decimal"
+                                     @bind-Value="porcentaje"
+                                     Label="Porcentaje"
+                                     Min="0.01m"
+                                     Max="100m"
+                                     Step="0.01m"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense"
+                                     Required="true" />
+                }
+                else
+                {
+                    <MudNumericField T="decimal"
+                                     @bind-Value="valor"
+                                     Label="Valor fijo"
+                                     Min="0.01m"
+                                     Step="0.01m"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense"
+                                     Required="true" />
+                }
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudDatePicker Date="fechaInicio"
+                               DateChanged="OnFechaInicioChanged"
+                               Label="Fecha inicio"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               DateFormat="dd/MM/yyyy"
+                               Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudDatePicker Date="fechaFin"
+                               DateChanged="OnFechaFinChanged"
+                               Label="Fecha fin"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               DateFormat="dd/MM/yyyy"
+                               Clearable="true" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudSwitch T="bool" @bind-Value="activo" Color="Color.Primary" Label="Activa" />
+            </MudItem>
+        </MudGrid>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">Productos o presentaciones</MudText>
+
+        <MudGrid Spacing="2" Class="mb-2">
+            <MudItem xs="12" sm="6">
+                <MudAutocomplete T="ProductListItem"
+                                 Value="selectedProduct"
+                                 ValueChanged="OnProductSelected"
+                                 SearchFunc="SearchProductsAsync"
+                                 ToStringFunc="@FormatProduct"
+                                 Label="Producto"
+                                 Placeholder="Id, nombre, SKU o código de barras..."
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Clearable="true"
+                                 ResetValueOnEmptyText="true"
+                                 MinCharacters="0"
+                                 MaxItems="20"
+                                 DebounceInterval="150"
+                                 ShowProgressIndicator="true" />
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudSelect T="int?"
+                           Value="selectedPresentationId"
+                           ValueChanged="OnPresentationSelected"
+                           Label="Presentación"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Disabled="@(selectedProduct is null)">
+                    <MudSelectItem T="int?" Value="@((int?)null)">Todas las presentaciones</MudSelectItem>
+                    @foreach (var presentation in presentations)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)presentation.Id)">@presentation.Nombre</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="2" Class="d-flex align-center">
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="AddTarget"
+                           Disabled="@(selectedProduct is null)">
+                    Agregar
+                </MudButton>
+            </MudItem>
+        </MudGrid>
+
+        <MudTable Items="targets" Dense="true" Hover="true" Bordered="true" Class="mb-2">
+            <HeaderContent>
+                <MudTh>Producto</MudTh>
+                <MudTh>SKU</MudTh>
+                <MudTh>Código de barras</MudTh>
+                <MudTh>Presentación</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate Context="target">
+                <MudTd DataLabel="Producto">@target.ProductName</MudTd>
+                <MudTd DataLabel="SKU">@(string.IsNullOrWhiteSpace(target.Sku) ? "-" : target.Sku)</MudTd>
+                <MudTd DataLabel="Código de barras">@(string.IsNullOrWhiteSpace(target.Barcode) ? "-" : target.Barcode)</MudTd>
+                <MudTd DataLabel="Presentación">@(string.IsNullOrWhiteSpace(target.PresentationName) ? "Todas" : target.PresentationName)</MudTd>
+                <MudTd DataLabel="Acciones">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                   Color="Color.Error"
+                                   Size="Size.Small"
+                                   OnClick="@(() => RemoveTarget(target))"
+                                   title="Quitar" />
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Class="pa-3">Agregue al menos un producto o presentación.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   OnClick="SubmitAsync">
+            Guardar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public PromotionDetailsDto? Promotion { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<PromotionTypeOption> Types { get; set; } = [];
+
+    private string nombre = string.Empty;
+    private int idTipoPromocion;
+    private decimal porcentaje;
+    private decimal valor;
+    private DateTime? fechaInicio;
+    private DateTime? fechaFin;
+    private bool activo = true;
+    private string? error;
+
+    private ProductListItem? selectedProduct;
+    private int? selectedPresentationId;
+    private IReadOnlyList<ProductPresentationDto> presentations = [];
+    private readonly List<TargetRow> targets = [];
+
+    private bool IsPercentage
+        => string.Equals(
+            Types.FirstOrDefault(type => type.Id == idTipoPromocion)?.Name,
+            PromotionTypeNames.Percentage,
+            StringComparison.OrdinalIgnoreCase);
+
+    protected override void OnInitialized()
+    {
+        idTipoPromocion = Types.FirstOrDefault()?.Id ?? 0;
+        if (Promotion is null)
+        {
+            return;
+        }
+
+        nombre = Promotion.Nombre;
+        idTipoPromocion = Promotion.IdTipoPromocion;
+        porcentaje = Promotion.Porcentaje ?? 0m;
+        valor = Promotion.Valor ?? 0m;
+        fechaInicio = Promotion.FechaInicio?.ToDateTime(TimeOnly.MinValue);
+        fechaFin = Promotion.FechaFin?.ToDateTime(TimeOnly.MinValue);
+        activo = Promotion.Activo;
+        targets.AddRange(Promotion.Targets.Select(target => new TargetRow(
+            target.IdProducto,
+            target.Sku,
+            target.Barcode,
+            target.ProductName,
+            target.IdPresentacion,
+            target.PresentationName)));
+    }
+
+    private async Task<IEnumerable<ProductListItem>> SearchProductsAsync(
+        string? value,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ProductQueries.SearchAsync(value, 20, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            return [];
+        }
+    }
+
+    private async Task OnProductSelected(ProductListItem? product)
+    {
+        selectedProduct = product;
+        selectedPresentationId = null;
+        presentations = [];
+
+        if (product is null)
+        {
+            return;
+        }
+
+        try
+        {
+            presentations = await ProductQueries.GetPresentationsAsync(
+                product.Id,
+                includeInactive: false,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private void OnPresentationSelected(int? value)
+        => selectedPresentationId = value;
+
+    private void OnFechaInicioChanged(DateTime? value)
+        => fechaInicio = value;
+
+    private void OnFechaFinChanged(DateTime? value)
+        => fechaFin = value;
+
+    private void AddTarget()
+    {
+        error = null;
+        if (selectedProduct is null)
+        {
+            error = "Seleccione un producto.";
+            return;
+        }
+
+        var presentation = selectedPresentationId is int id
+            ? presentations.FirstOrDefault(item => item.Id == id)
+            : null;
+
+        if (targets.Any(target =>
+                target.IdProducto == selectedProduct.Id
+                && target.IdPresentacion == presentation?.Id))
+        {
+            error = "Ese producto o presentación ya está agregado.";
+            return;
+        }
+
+        targets.Add(new TargetRow(
+            selectedProduct.Id,
+            selectedProduct.Sku,
+            selectedProduct.Barcode,
+            selectedProduct.Name,
+            presentation?.Id,
+            presentation?.Nombre));
+
+        selectedProduct = null;
+        selectedPresentationId = null;
+        presentations = [];
+    }
+
+    private void RemoveTarget(TargetRow target)
+        => targets.Remove(target);
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void SubmitAsync()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(nombre))
+        {
+            error = "El nombre es obligatorio.";
+            return;
+        }
+
+        if (idTipoPromocion <= 0)
+        {
+            error = "Seleccione el tipo de promoción.";
+            return;
+        }
+
+        if (IsPercentage)
+        {
+            if (porcentaje <= 0m || porcentaje > 100m)
+            {
+                error = "El porcentaje debe ser mayor que 0 y menor o igual a 100.";
+                return;
+            }
+        }
+        else if (valor <= 0m)
+        {
+            error = "El valor fijo debe ser mayor que cero.";
+            return;
+        }
+
+        if (fechaInicio is DateTime start
+            && fechaFin is DateTime end
+            && end.Date < start.Date)
+        {
+            error = "La fecha final no puede ser menor que la fecha inicial.";
+            return;
+        }
+
+        if (targets.Count == 0)
+        {
+            error = "Agregue al menos un producto o presentación.";
+            return;
+        }
+
+        var request = new PromotionWriteRequest(
+            nombre.Trim(),
+            idTipoPromocion,
+            IsPercentage ? porcentaje : null,
+            IsPercentage ? null : valor,
+            fechaInicio is DateTime inicio ? DateOnly.FromDateTime(inicio) : null,
+            fechaFin is DateTime fin ? DateOnly.FromDateTime(fin) : null,
+            activo,
+            targets.Select(target => new PromotionTargetInput(
+                target.IdProducto,
+                target.IdPresentacion)).ToList());
+
+        MudDialog.Close(DialogResult.Ok(request));
+    }
+
+    private static string FormatProduct(ProductListItem product)
+        => product is null
+            ? string.Empty
+            : $"{product.Id} - {product.Name}"
+              + (string.IsNullOrWhiteSpace(product.Sku) ? string.Empty : $" ({product.Sku})")
+              + (string.IsNullOrWhiteSpace(product.Barcode) ? string.Empty : $" [{product.Barcode}]");
+
+    private sealed record TargetRow(
+        int IdProducto,
+        string? Sku,
+        string? Barcode,
+        string ProductName,
+        int? IdPresentacion,
+        string? PresentationName);
+}

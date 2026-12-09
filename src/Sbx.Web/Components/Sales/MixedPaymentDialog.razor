@@ -1,0 +1,271 @@
+@using Sbx.Application.Sales
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Métodos de pago</MudText>
+    </TitleContent>
+    <DialogContent>
+        <div class="mixed-payment-mobile mb-4">
+            @foreach (var row in rows)
+            {
+                <MudPaper Outlined="true" Class="pa-3 mb-3">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">@row.Method.Name</MudText>
+                    <MudNumericField T="decimal"
+                                     @bind-Value="row.Amount"
+                                     Label="Valor"
+                                     Min="0m"
+                                     Immediate="true"
+                                     HideSpinButtons="true"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense"
+                                     FullWidth="true"
+                                     Class="mb-2" />
+                    @if (row.AllowsReference)
+                    {
+                        <MudTextField @bind-Value="row.Reference"
+                                      Label="Referencia"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      MaxLength="100"
+                                      Clearable="true"
+                                      FullWidth="true"
+                                      Class="@(row.AllowsBank ? "mb-2" : null)" />
+                    }
+                    else
+                    {
+                        <MudTextField T="string"
+                                      Value="@("N/A")"
+                                      Label="Referencia"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Disabled="true"
+                                      FullWidth="true"
+                                      Class="@(row.AllowsBank ? "mb-2" : null)" />
+                    }
+                    @if (row.AllowsBank)
+                    {
+                        <MudSelect T="int?"
+                                   @bind-Value="row.IdBanco"
+                                   Label="Banco"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   FullWidth="true">
+                            @foreach (var bank in Banks)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)bank.IdBanco)">@bank.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
+                    else
+                    {
+                        <MudTextField T="string"
+                                      Value="@("N/A")"
+                                      Label="Banco"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Disabled="true"
+                                      FullWidth="true" />
+                    }
+                </MudPaper>
+            }
+        </div>
+
+        <div class="mixed-payment-desktop mb-4">
+            <MudSimpleTable Dense="true" Hover="true" Class="mixed-payment-table">
+                <thead>
+                    <tr>
+                        <th>Medio de pago</th>
+                        <th style="width:140px;">Valor</th>
+                        <th>Referencia</th>
+                        <th style="width:220px;">Banco</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        <tr>
+                            <td>@row.Method.Name</td>
+                            <td>
+                                <MudNumericField T="decimal"
+                                                 @bind-Value="row.Amount"
+                                                 Min="0m"
+                                                 Immediate="true"
+                                                 HideSpinButtons="true"
+                                                 Variant="Variant.Outlined"
+                                                 Margin="Margin.Dense" />
+                            </td>
+                            <td>
+                                @if (row.AllowsReference)
+                                {
+                                    <MudTextField @bind-Value="row.Reference"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense"
+                                                  MaxLength="100"
+                                                  Clearable="true" />
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">N/A</MudText>
+                                }
+                            </td>
+                            <td>
+                                @if (row.AllowsBank)
+                                {
+                                    <MudSelect T="int?"
+                                               @bind-Value="row.IdBanco"
+                                               Variant="Variant.Outlined"
+                                               Margin="Margin.Dense">
+                                        @foreach (var bank in Banks)
+                                        {
+                                            <MudSelectItem T="int?" Value="@((int?)bank.IdBanco)">@bank.Name</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">N/A</MudText>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        <div class="d-flex flex-column align-end gap-1">
+            <MudText Typo="Typo.body1"><strong>Total venta:</strong> @Format(Total)</MudText>
+            <MudText Typo="Typo.body1"><strong>Abonado:</strong> @Format(PaidAmount)</MudText>
+            <MudText Typo="Typo.body1" Color="@MissingColor"><strong>Faltante:</strong> @Format(MissingAmount)</MudText>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancelar</MudButton>
+        <MudButton Color="Color.Default"
+                   Variant="Variant.Filled"
+                   Disabled="@(MissingAmount != 0m)"
+                   OnClick="Submit">
+            Guardar Venta
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+    private readonly List<PaymentRow> rows = [];
+    private string? error;
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public decimal Total { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<PaymentMethodListItem> PaymentMethods { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<BankListItem> Banks { get; set; } = [];
+
+    [Parameter]
+    public int DefaultBankId { get; set; } = 1;
+
+    private decimal PaidAmount => decimal.Round(rows.Sum(row => row.Amount < 0m ? 0m : row.Amount), 2, MidpointRounding.AwayFromZero);
+    private decimal MissingAmount => decimal.Round(Total - PaidAmount, 2, MidpointRounding.AwayFromZero);
+    private Color MissingColor => MissingAmount == 0m ? Color.Success : Color.Error;
+
+    protected override void OnParametersSet()
+    {
+        if (rows.Count > 0)
+        {
+            return;
+        }
+
+        foreach (var method in PaymentMethods.Where(method => !string.Equals(method.Code, "VR", StringComparison.OrdinalIgnoreCase)))
+        {
+            rows.Add(new PaymentRow(method, GetDefaultBankId(method)));
+        }
+    }
+
+    private int GetDefaultBankId(PaymentMethodListItem method)
+    {
+        var defaultBank = Banks.FirstOrDefault(bank => bank.IdBanco == DefaultBankId)?.IdBanco
+            ?? Banks.FirstOrDefault()?.IdBanco
+            ?? 1;
+
+        if (string.Equals(method.Code, "BN", StringComparison.OrdinalIgnoreCase))
+        {
+            return Banks.FirstOrDefault(bank => bank.Name.Contains("Bancolombia", StringComparison.OrdinalIgnoreCase))?.IdBanco
+                ?? defaultBank;
+        }
+
+        return defaultBank;
+    }
+
+    private void Submit()
+    {
+        error = null;
+
+        var selected = rows.Where(row => row.Amount > 0m).ToList();
+        if (selected.Count == 0)
+        {
+            error = "Ingrese al menos un valor de pago.";
+            return;
+        }
+
+        if (rows.Any(row => row.Amount < 0m))
+        {
+            error = "Los valores de pago no pueden ser negativos.";
+            return;
+        }
+
+        if (MissingAmount != 0m)
+        {
+            error = "El abonado debe ser igual al total de la venta.";
+            return;
+        }
+
+        var payments = new List<SalePaymentInput>();
+        foreach (var row in selected)
+        {
+            var amount = decimal.Round(row.Amount, 2, MidpointRounding.AwayFromZero);
+            var reference = string.IsNullOrWhiteSpace(row.Reference)
+                ? null
+                : row.Reference.Trim();
+            var idBanco = row.AllowsBank ? row.IdBanco : GetFallbackBankId();
+
+            if (row.AllowsBank && idBanco is null)
+            {
+                error = $"Seleccione el banco para {row.Method.Name}.";
+                return;
+            }
+
+            payments.Add(new SalePaymentInput(row.Method.IdMetodoPago, idBanco ?? 1, amount, amount, reference));
+        }
+
+        MudDialog.Close(DialogResult.Ok(payments));
+    }
+
+    private int? GetFallbackBankId()
+        => Banks.FirstOrDefault(bank => bank.IdBanco == DefaultBankId)?.IdBanco
+            ?? Banks.FirstOrDefault()?.IdBanco;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private sealed class PaymentRow(PaymentMethodListItem method, int defaultBankId)
+    {
+        public PaymentMethodListItem Method { get; } = method;
+        public string Code { get; } = method.Code?.Trim().ToUpperInvariant() ?? string.Empty;
+        public decimal Amount { get; set; }
+        public string? Reference { get; set; }
+        public int? IdBanco { get; set; } = defaultBankId;
+        public bool AllowsReference => Code != "EF";
+        public bool AllowsBank => Code is "TR" or "TC" or "TD" or "BN";
+    }
+}

@@ -1,0 +1,172 @@
+@using Sbx.Application.Receipts
+@inject IPosReceiptService PosReceiptService
+@inject IQuotationPdfGenerator QuotationPdfGenerator
+@inject ITiendaQueries TiendaQueries
+@inject ISnackbar Snackbar
+@inject IJSRuntime JsRuntime
+@inject CajaSelection CajaSelection
+@inject PrintStatusWaiter PrintStatusWaiter
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Cotización @Quotation.Number</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudSimpleTable Dense="true" Class="mb-4">
+            <tbody>
+                <tr><th>Número</th><td>@Quotation.Number</td></tr>
+                <tr><th>Fecha</th><td>@Quotation.CreationDate.ToString("g", Culture)</td></tr>
+                <tr><th>Cliente</th><td>@Quotation.ClientName</td></tr>
+                <tr><th>Vendedor</th><td>@Quotation.SellerName</td></tr>
+                <tr><th>Estado</th><td>@Quotation.Estado</td></tr>
+                <tr><th>Vence</th><td>@(Quotation.FechaVencimiento?.ToString("d", Culture) ?? "-")</td></tr>
+                <tr><th>Venta</th><td>@(string.IsNullOrWhiteSpace(Quotation.SaleNumber) ? "-" : Quotation.SaleNumber)</td></tr>
+                <tr><th>Usuario</th><td>@Quotation.UserName</td></tr>
+                <tr><th>Total</th><td style="text-align:right;">@Format(Quotation.Total)</td></tr>
+            </tbody>
+        </MudSimpleTable>
+
+        <MudText Typo="Typo.subtitle1" Class="mb-2">Líneas</MudText>
+        <MudTable Items="Quotation.Lines" Dense="true" Hover="true" Striped="true" Bordered="true">
+            <HeaderContent>
+                <MudTh>Producto</MudTh>
+                <MudTh Style="text-align:right;">Cant.</MudTh>
+                <MudTh Style="text-align:right;">Precio</MudTh>
+                <MudTh Style="text-align:right;">Descuento</MudTh>
+                <MudTh Style="text-align:right;">Impuesto</MudTh>
+                <MudTh Style="text-align:right;">Total</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="line">
+                <MudTd DataLabel="Producto">
+                    @line.ProductName
+                    @if (!string.IsNullOrWhiteSpace(line.PresentationName))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @QuantityFormatting.PresentationSuffix(line.PresentationName)
+                        </MudText>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(line.Barcode))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Código: @line.Barcode</MudText>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(line.NombrePromocion))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Success">@line.NombrePromocion</MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Cant." Style="text-align:right;">
+                    @QuantityFormatting.Format(line.Quantity)
+                    @if (!string.IsNullOrWhiteSpace(line.PresentationName))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @QuantityFormatting.BaseSuffix(line.BaseQuantity)
+                        </MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Precio" Style="text-align:right;">@Format(line.UnitPrice)</MudTd>
+                <MudTd DataLabel="Descuento" Style="text-align:right;">@Format(line.DiscountAmount)</MudTd>
+                <MudTd DataLabel="Impuesto" Style="text-align:right;">@Format(line.TaxAmount)</MudTd>
+                <MudTd DataLabel="Total" Style="text-align:right;">@Format(line.Total)</MudTd>
+            </RowTemplate>
+        </MudTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton StartIcon="@Icons.Material.Filled.Print"
+                   Color="Color.Default"
+                   Variant="Variant.Outlined"
+                   OnClick="PrintPosAsync"
+                   Disabled="busy">
+            POS
+        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                   Color="Color.Default"
+                   Variant="Variant.Outlined"
+                   OnClick="GeneratePdfAsync"
+                   Disabled="busy">
+            PDF
+        </MudButton>
+        <MudSpacer />
+        <MudButton Color="Color.Default" Variant="Variant.Filled" OnClick="Close" Disabled="busy">
+            Cerrar
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public QuotationDetailDto Quotation { get; set; } = default!;
+
+    private bool busy;
+
+    private void Close() => MudDialog.Close();
+
+    private async Task PrintPosAsync()
+    {
+        busy = true;
+        try
+        {
+            var result = await PosReceiptService.GenerateAndPrintQuotationAsync(
+                Quotation.IdCotizacion,
+                CajaSelection.Code,
+                CancellationToken.None);
+            if (result.Queued && result.PrintJobId is long jobId)
+            {
+                var status = await PrintStatusWaiter.WaitAsync(jobId);
+                PrintFeedback.Show(Snackbar, status, "Ticket impreso.");
+            }
+            else if (result.Printed)
+            {
+                Snackbar.AddSuccess("Impresión enviada a la térmica.");
+            }
+            else
+            {
+                Snackbar.Add($"Error al imprimir: {result.PrintError}", Severity.Warning);
+            }
+
+            if (!string.IsNullOrWhiteSpace(result.TxtError))
+            {
+                Snackbar.Add($"No se pudo generar el TXT: {result.TxtError}", Severity.Warning);
+            }
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task GeneratePdfAsync()
+    {
+        busy = true;
+        try
+        {
+            var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
+            if (tienda is null)
+            {
+                Snackbar.Add("No se pudo obtener la información de la tienda.", Severity.Warning);
+                return;
+            }
+
+            var pdf = QuotationPdfGenerator.Generate(Quotation, tienda);
+            await JsRuntime.InvokeVoidAsync("sbx.openPdf", pdf);
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

@@ -69,7 +69,7 @@
                             MaxDate="maxDate" />
     </MudItem>
     <MudItem xs="12" md="3">
-        <MudAutocomplete T="SupplierLookupItem"
+        <MudAutocomplete ShrinkLabel="true" T="SupplierLookupItem"
                          Value="filterSupplier"
                          ValueChanged="OnSupplierChangedAsync"
                          SearchFunc="SearchSuppliersAsync"
@@ -85,7 +85,7 @@
                          ShowProgressIndicator="true" />
     </MudItem>
     <MudItem xs="12" md="2">
-        <MudSelect T="string"
+        <MudSelect ShrinkLabel="true" T="string"
                    Value="filterCategory"
                    ValueChanged="OnCategoryChangedAsync"
                    Label="Categoría"
@@ -100,7 +100,7 @@
         </MudSelect>
     </MudItem>
     <MudItem xs="12" md="2">
-        <MudSelect T="string"
+        <MudSelect ShrinkLabel="true" T="string"
                    Value="filterState"
                    ValueChanged="OnStateChangedAsync"
                    Label="Estado"
@@ -113,7 +113,7 @@
         </MudSelect>
     </MudItem>
     <MudItem xs="12" md="2">
-        <MudTextField T="string"
+        <MudTextField ShrinkLabel="true" T="string"
                       @bind-Value="filterTerm"
                       Placeholder="Descripción o referencia..."
                       Variant="Variant.Outlined"
@@ -140,13 +140,12 @@
     <ToolBarContent>
         <div class="d-flex justify-end w-100">
             <AuthorizeView Policy="@MenuPolicies.CajaCreate">
-                <MudButton Variant="Variant.Outlined"
-                           Color="Color.Default"
-                           StartIcon="@Icons.Material.Filled.Payments"
-                           OnClick="OpenPaymentDialogAsync"
-                           Disabled="openSession is null">
-                    Registrar pago
-                </MudButton>
+                <SbxIconButton Icon="@Icons.Material.Filled.Payments"
+                               Tooltip="Registrar pago"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="OpenPaymentDialogAsync"
+                               Disabled="openSession is null" />
             </AuthorizeView>
         </div>
     </ToolBarContent>
@@ -183,11 +182,11 @@
             @if (row.State == "REGISTRADO" && row.SessionState == "ABIERTA" && row.SessionId == openSession?.Id)
             {
                 <AuthorizeView Policy="@MenuPolicies.CajaCreate">
-                    <MudIconButton Icon="@Icons.Material.Filled.Undo"
+                    <SbxIconButton Icon="@Icons.Material.Filled.Undo"
+                                   Tooltip="Anular pago"
                                    Color="Color.Default"
                                    Size="Size.Small"
-                                   OnClick="@(() => VoidPaymentAsync(row))"
-                                   title="Anular pago" />
+                                   OnClick="@(() => VoidPaymentAsync(row))" />
                 </AuthorizeView>
             }
         </MudTd>

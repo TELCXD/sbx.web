@@ -8,7 +8,7 @@
         <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
             <MudGrid>
                 <MudItem xs="12" md="6">
-                    <MudSelect T="int" @bind-Value="model.IdTipoDocumento" Label="Tipo de documento"
+                    <MudSelect ShrinkLabel="true" T="int" @bind-Value="model.IdTipoDocumento" Label="Tipo de documento"
                                Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense">
                         @foreach (var option in TiposDocumento)
                         {
@@ -17,38 +17,38 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string" @bind-Value="model.Prefijo" Label="Prefijo"
+                    <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.Prefijo" Label="Prefijo"
                                   Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="long" @bind-Value="model.NumeroDesde" Label="Número desde"
+                    <MudTextField ShrinkLabel="true" T="long" @bind-Value="model.NumeroDesde" Label="Número desde"
                                   Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="long" @bind-Value="model.NumeroHasta" Label="Número hasta"
+                    <MudTextField ShrinkLabel="true" T="long" @bind-Value="model.NumeroHasta" Label="Número hasta"
                                   Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 @if (Rango is not null)
                 {
                     <MudItem xs="12" md="6">
-                        <MudTextField T="long" Value="@Rango.Consecutivo" Label="Consecutivo actual"
+                        <MudTextField ShrinkLabel="true" T="long" Value="@Rango.Consecutivo" Label="Consecutivo actual"
                                       ReadOnly="true" Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
                     </MudItem>
                 }
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string" @bind-Value="model.NumeroResolucion" Label="Número de resolución"
+                    <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.NumeroResolucion" Label="Número de resolución"
                                   Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string" @bind-Value="model.ClaveTecnica" Label="Clave técnica"
+                    <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.ClaveTecnica" Label="Clave técnica"
                                   Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudDatePicker @bind-Date="model.FechaExpedicion" Label="Fecha de expedición"
+                    <MudDatePicker ShrinkLabel="true" @bind-Date="model.FechaExpedicion" Label="Fecha de expedición"
                                    Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudDatePicker @bind-Date="model.FechaVencimiento" Label="Fecha de vencimiento"
+                    <MudDatePicker ShrinkLabel="true" @bind-Date="model.FechaVencimiento" Label="Fecha de vencimiento"
                                    Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" md="4">
@@ -67,11 +67,14 @@
         </MudForm>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Default" Disabled="busy || !isValid"
-                   OnClick="SubmitAsync">
-            Guardar
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Variant="Variant.Filled"
+                   Color="Color.Default"
+                   Disabled="busy || !isValid"
+                   OnClick="SubmitAsync">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

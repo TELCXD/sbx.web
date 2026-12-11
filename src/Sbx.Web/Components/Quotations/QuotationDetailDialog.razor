@@ -71,24 +71,25 @@
         </MudTable>
     </DialogContent>
     <DialogActions>
-        <MudButton StartIcon="@Icons.Material.Filled.Print"
-                   Color="Color.Default"
-                   Variant="Variant.Outlined"
-                   OnClick="PrintPosAsync"
-                   Disabled="busy">
-            POS
-        </MudButton>
-        <MudButton StartIcon="@Icons.Material.Filled.PictureAsPdf"
-                   Color="Color.Default"
-                   Variant="Variant.Outlined"
-                   OnClick="GeneratePdfAsync"
-                   Disabled="busy">
-            PDF
-        </MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Print"
+                       Tooltip="Imprimir POS"
+                       Color="Color.Default"
+                       Variant="Variant.Outlined"
+                       OnClick="PrintPosAsync"
+                       Disabled="busy" />
+        <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                       Tooltip="PDF"
+                       Color="Color.Default"
+                       Variant="Variant.Outlined"
+                       OnClick="GeneratePdfAsync"
+                       Disabled="busy" />
         <MudSpacer />
-        <MudButton Color="Color.Default" Variant="Variant.Filled" OnClick="Close" Disabled="busy">
-            Cerrar
-        </MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Close"
+                       Tooltip="Cerrar"
+                       Color="Color.Default"
+                       Variant="Variant.Filled"
+                       OnClick="Close"
+                       Disabled="busy" />
     </DialogActions>
 </MudDialog>
 

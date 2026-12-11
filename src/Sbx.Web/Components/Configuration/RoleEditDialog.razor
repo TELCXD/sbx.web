@@ -15,7 +15,7 @@
             <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
                 <MudGrid>
                     <MudItem xs="12">
-                        <MudTextField T="string"
+                        <MudTextField ShrinkLabel="true" T="string"
                                       @bind-Value="model.Name"
                                       Label="Nombre del rol"
                                       Variant="Variant.Outlined"
@@ -24,7 +24,7 @@
                                       Required="true" />
                     </MudItem>
                     <MudItem xs="12" sm="6">
-                        <MudSelect T="int"
+                        <MudSelect ShrinkLabel="true" T="int"
                                    @bind-Value="model.IdProfile"
                                    Label="Perfil"
                                    Variant="Variant.Outlined"
@@ -43,12 +43,14 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                   Disabled="busy || !isValid || Options is null"
-                   OnClick="SubmitAsync">
-            Guardar
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   Disabled="@(busy || !isValid || Options is null)"
+                   OnClick="SubmitAsync">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

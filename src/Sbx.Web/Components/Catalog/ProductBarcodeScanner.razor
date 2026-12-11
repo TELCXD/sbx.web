@@ -1,7 +1,7 @@
 @inject IProductQueries ProductQueries
 @inject ISnackbar Snackbar
 
-<MudTextField T="string"
+<MudTextField ShrinkLabel="true" T="string"
               @bind-Value="code"
               @ref="input"
               Label="@Label"

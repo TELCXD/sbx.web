@@ -6,18 +6,21 @@
     </TitleContent>
     <DialogContent>
         <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
-            <MudTextField T="string" @bind-Value="model.Nombre" Label="Nombre"
+            <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.Nombre" Label="Nombre"
                           Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
-            <MudTextField T="string" @bind-Value="model.Value" Label="Valor"
+            <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.Value" Label="Valor"
                           Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" Lines="3" />
         </MudForm>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Default" Disabled="busy || !isValid"
-                   OnClick="SubmitAsync">
-            Guardar
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Variant="Variant.Filled"
+                   Color="Color.Default"
+                   Disabled="busy || !isValid"
+                   OnClick="SubmitAsync">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

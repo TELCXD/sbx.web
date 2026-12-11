@@ -12,7 +12,8 @@ public sealed class ProductQueries(
     IProductPresentationRepository presentationRepository,
     IPromotionPricingService promotionPricingService,
     IStockRepository stockRepository,
-    ICurrentUser currentUser) : IProductQueries
+    ICurrentUser currentUser,
+    IProductPackageRepository? packageRepository = null) : IProductQueries
 {
     public async Task<IReadOnlyList<ProductListItem>> SearchAsync(
         string? term,
@@ -186,6 +187,20 @@ public sealed class ProductQueries(
             product.StockMaximo);
     }
 
+    public async Task<ProductListItem?> GetByIdIncludingInactiveAsync(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var product = await repository.GetByIdIncludingInactiveAsync(id, cancellationToken);
+        if (product is null)
+        {
+            return null;
+        }
+
+        var items = await WithCurrentStoreStockAsync([product], cancellationToken);
+        return items.FirstOrDefault();
+    }
+
     public Task<ProductFormOptions> GetFormOptionsAsync(CancellationToken cancellationToken)
         => repository.GetFormOptionsAsync(cancellationToken);
 
@@ -260,5 +275,20 @@ public sealed class ProductQueries(
                 lot.Available,
                 lot.Cost))
             .ToList();
+    }
+
+    public async Task<IReadOnlyList<ProductPackageComponentDto>> GetPackageComponentsAsync(
+        int idProducto,
+        CancellationToken cancellationToken)
+    {
+        if (packageRepository is null)
+        {
+            return [];
+        }
+
+        return await packageRepository.GetComponentsAsync(
+            TenantScope.GetTenantId(currentUser),
+            idProducto,
+            cancellationToken);
     }
 }

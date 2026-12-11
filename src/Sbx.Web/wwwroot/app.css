@@ -520,3 +520,129 @@ a {
     margin-top: 0.2rem;
 }
 
+/* Tema compacto POS */
+body {
+    font-size: 13px;
+}
+
+.mud-input-slot {
+    font-size: 13px;
+}
+
+.mud-input-root-outlined,
+div.mud-input-slot.mud-input-root-outlined {
+    padding-top: 5px !important;
+    padding-bottom: 5px !important;
+}
+
+.mud-input-root-outlined.mud-input-root-margin-dense,
+div.mud-input-slot.mud-input-root-outlined.mud-input-root-margin-dense {
+    padding-top: 5px !important;
+    padding-bottom: 5px !important;
+}
+
+.mud-input-control.mud-input-outlined-with-label {
+    margin-top: 4px !important;
+    margin-bottom: 0 !important;
+}
+
+.mud-input-control,
+.mud-input {
+    min-height: 30px;
+}
+
+.mud-table-cell {
+    padding: 4px 8px !important;
+    font-size: 12px;
+}
+
+.mud-table-dense .mud-table-cell {
+    padding: 3px 6px !important;
+}
+
+.mud-simple-table td,
+.mud-simple-table th,
+.sales-cart-table td,
+.sales-cart-table th {
+    padding: 4px 8px !important;
+    font-size: 12px;
+}
+
+.mud-input-label {
+    font-size: 12px;
+}
+
+.mud-button-root,
+.mud-button {
+    min-height: 30px;
+}
+
+.mud-icon-button {
+    width: 32px;
+    height: 32px;
+}
+
+.mud-list-item {
+    min-height: 32px;
+}
+
+.mud-nav-link {
+    min-height: 32px;
+    padding: 4px 8px;
+}
+
+/* Ventas: productos rápidos + carrito */
+.sales-layout {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+}
+
+.sales-quick-panel {
+    flex: 0 0 calc(30% - 0.5rem);
+    max-width: calc(30% - 0.5rem);
+    min-width: 0;
+}
+
+.sales-cart-panel {
+    flex: 1 1 calc(70% - 0.5rem);
+    min-width: 0;
+}
+
+.sales-quick-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    max-height: calc(100vh - 260px);
+    overflow-y: auto;
+}
+
+.sales-quick-card {
+    min-width: 0;
+}
+
+.sbx-products-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+@media (max-width: 959px) {
+    .sales-layout {
+        flex-direction: column;
+    }
+
+    .sales-quick-panel,
+    .sales-cart-panel {
+        flex: 1 1 100%;
+        max-width: 100%;
+        width: 100%;
+    }
+
+    .sales-quick-list {
+        max-height: none;
+    }
+}
+

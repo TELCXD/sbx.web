@@ -26,7 +26,7 @@
 
         <MudGrid>
             <MudItem xs="12">
-                <MudSelect T="string"
+                <MudSelect ShrinkLabel="true" T="string"
                            @bind-Value="model.Category"
                            Label="Categoría"
                            Variant="Variant.Outlined"
@@ -40,7 +40,7 @@
             </MudItem>
 
             <MudItem xs="12">
-                <MudAutocomplete T="SupplierLookupItem"
+                <MudAutocomplete ShrinkLabel="true" T="SupplierLookupItem"
                                  @bind-Value="model.Supplier"
                                  SearchFunc="SearchSuppliersAsync"
                                  ToStringFunc="@FormatSupplier"
@@ -56,7 +56,7 @@
             </MudItem>
 
             <MudItem xs="12" md="6">
-                <MudNumericField T="decimal"
+                <MudNumericField ShrinkLabel="true" T="decimal"
                                  @bind-Value="model.Amount"
                                  Label="Valor"
                                  Min="0m"
@@ -67,7 +67,7 @@
             </MudItem>
 
             <MudItem xs="12" md="6">
-                <MudTextField T="string"
+                <MudTextField ShrinkLabel="true" T="string"
                               @bind-Value="model.Reference"
                               Label="Referencia / comprobante"
                               Variant="Variant.Outlined"
@@ -76,7 +76,7 @@
             </MudItem>
 
             <MudItem xs="12">
-                <MudTextField T="string"
+                <MudTextField ShrinkLabel="true" T="string"
                               @bind-Value="model.Description"
                               Label="Descripción / concepto"
                               Variant="Variant.Outlined"
@@ -95,13 +95,16 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Color="Color.Default"
-                   Variant="Variant.Filled"
-                   OnClick="SubmitAsync"
-                   Disabled="busy || availability is null">
-            @(busy ? "Guardando..." : "Guardar pago")
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Save"
+                       Tooltip="@(busy ? "Guardando..." : "Guardar pago")"
+                       Color="Color.Default"
+                       Variant="Variant.Filled"
+                       OnClick="SubmitAsync"
+                       Disabled="availability is null"
+                       Busy="busy" />
     </DialogActions>
 </MudDialog>
 

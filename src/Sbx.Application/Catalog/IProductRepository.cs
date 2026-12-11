@@ -12,6 +12,8 @@ public interface IProductRepository
         bool includeInactive = false);
     Task<IReadOnlyList<Product>> GetTopSellingAsync(int idTienda, int take, CancellationToken cancellationToken);
     Task<IReadOnlyList<Product>> GetByIdsAsync(IReadOnlyList<int> ids, CancellationToken cancellationToken);
+    Task<Product?> GetByIdIncludingInactiveAsync(int id, CancellationToken cancellationToken)
+        => throw new NotSupportedException();
     Task<Product?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken);
     Task<int> CreateAsync(
         ProductWriteRequest request,

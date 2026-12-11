@@ -21,7 +21,7 @@
 }
 
 <div class="d-flex flex-wrap align-center gap-2 mb-4">
-    <MudTextField T="string"
+    <MudTextField ShrinkLabel="true" T="string"
                   @bind-Value="filterTerm"
                   Placeholder="Buscar documento, nombre, email o teléfono..."
                   Variant="Variant.Outlined"
@@ -32,20 +32,18 @@
                   Clearable="true"
                   OnKeyDown="OnFilterKeyDownAsync"
                   Style="max-width: 460px;" />
-    <MudButton Variant="Variant.Outlined"
-               Color="Color.Default"
-               StartIcon="@Icons.Material.Filled.GridOn"
-               OnClick="ExportExcelAsync"
-               Disabled="@(suppliers is null || loading)">
-        Excel
-    </MudButton>
-    <MudButton Variant="Variant.Outlined"
-               Color="Color.Default"
-               StartIcon="@Icons.Material.Filled.PictureAsPdf"
-               OnClick="ExportPdfAsync"
-               Disabled="@(suppliers is null || loading)">
-        PDF
-    </MudButton>
+    <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                   Tooltip="Excel"
+                   Variant="Variant.Outlined"
+                   Color="Color.Default"
+                   OnClick="ExportExcelAsync"
+                   Disabled="@(suppliers is null || loading)" />
+    <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                   Tooltip="PDF"
+                   Variant="Variant.Outlined"
+                   Color="Color.Default"
+                   OnClick="ExportPdfAsync"
+                   Disabled="@(suppliers is null || loading)" />
 </div>
 
 <MudTable Items="suppliers ?? Array.Empty<SupplierRecordListItem>()"
@@ -63,16 +61,15 @@
         <div class="sbx-inventory-toolbar">
             <AuthorizeView Policy="@MenuPolicies.ProveedoresCreate" Context="createSupplier">
                 <div class="sbx-inventory-actions">
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.AddBusiness"
-                               OnClick="OpenCreateAsync">
-                        Nuevo proveedor
-                    </MudButton>
+                    <SbxIconButton Icon="@Icons.Material.Filled.AddBusiness"
+                                   Tooltip="Nuevo proveedor"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="OpenCreateAsync" />
                 </div>
             </AuthorizeView>
             <div class="sbx-inventory-filters">
-                <MudSelect T="bool?"
+                <MudSelect ShrinkLabel="true" T="bool?"
                            Value="filterActive"
                            ValueChanged="OnActiveChangedAsync"
                            Label="Estado"
@@ -115,30 +112,30 @@
         <MudTd DataLabel="Acciones">
             <div class="d-flex">
                 <AuthorizeView Policy="@MenuPolicies.ProveedoresUpdate" Context="editSupplier">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                    <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Tooltip="Editar proveedor"
                                    Color="Color.Default"
                                    Size="Size.Small"
-                                   OnClick="@(() => OpenEditAsync(row))"
-                                   title="Editar proveedor" />
+                                   OnClick="@(() => OpenEditAsync(row))" />
                 </AuthorizeView>
                 @if (!row.IsDefault)
                 {
                     <AuthorizeView Policy="@MenuPolicies.ProveedoresDelete" Context="toggleSupplier">
                         @if (row.Active)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Block"
+                            <SbxIconButton Icon="@Icons.Material.Filled.Block"
+                                           Tooltip="Desactivar proveedor"
                                            Color="Color.Default"
                                            Size="Size.Small"
-                                           OnClick="@(() => DeactivateAsync(row))"
-                                           title="Desactivar proveedor" />
+                                           OnClick="@(() => DeactivateAsync(row))" />
                         }
                         else
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                            <SbxIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                                           Tooltip="Activar proveedor"
                                            Color="Color.Default"
                                            Size="Size.Small"
-                                           OnClick="@(() => ActivateAsync(row))"
-                                           title="Activar proveedor" />
+                                           OnClick="@(() => ActivateAsync(row))" />
                         }
                     </AuthorizeView>
                 }
@@ -344,7 +341,8 @@
         {
             ["Title"] = "Desactivar proveedor",
             ["Message"] = $"¿Está seguro de desactivar el proveedor {row.Name}?",
-            ["ConfirmText"] = "Desactivar"
+            ["ConfirmText"] = "Desactivar",
+            ["ConfirmIcon"] = Icons.Material.Filled.Block
         };
         var options = new DialogOptions
         {

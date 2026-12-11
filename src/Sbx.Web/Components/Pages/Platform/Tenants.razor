@@ -29,21 +29,19 @@
     <ToolBarContent>
         <div class="d-flex align-center w-100 gap-2 flex-wrap">
             <AuthorizeView Policy="@MenuPolicies.PlatformTenantsCreate" Context="createTenant">
-                <MudButton Variant="Variant.Outlined"
-                           Color="Color.Default"
-                           StartIcon="@Icons.Material.Filled.AddBusiness"
-                           OnClick="OpenCreateAsync"
-                           Disabled="loading">
-                    Registrar empresa
-                </MudButton>
+                <SbxIconButton Icon="@Icons.Material.Filled.AddBusiness"
+                               Tooltip="Registrar empresa"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="OpenCreateAsync"
+                               Disabled="loading" />
             </AuthorizeView>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.Refresh"
-                       OnClick="LoadAsync"
-                       Disabled="loading">
-                Actualizar
-            </MudButton>
+            <SbxIconButton Icon="@Icons.Material.Filled.Refresh"
+                           Tooltip="Actualizar"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="LoadAsync"
+                           Disabled="loading" />
         </div>
     </ToolBarContent>
     <HeaderContent>
@@ -87,43 +85,39 @@
         <MudTd DataLabel="Acciones">
             <div class="d-flex flex-wrap gap-2">
                 <AuthorizeView Policy="@MenuPolicies.PlatformTenantsRead" Context="viewTenant">
-                    <MudButton Size="Size.Small"
-                               Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.Visibility"
-                               OnClick="@(() => OpenDetailsAsync(row))">
-                        Ver
-                    </MudButton>
+                    <SbxIconButton Icon="@Icons.Material.Filled.Visibility"
+                                   Tooltip="Ver"
+                                   Size="Size.Small"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="@(() => OpenDetailsAsync(row))" />
                 </AuthorizeView>
                 <AuthorizeView Policy="@MenuPolicies.PlatformTenantsUpdate" Context="updateTenant">
-                    <MudButton Size="Size.Small"
-                               Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.Edit"
-                               OnClick="@(() => OpenEditAsync(row))">
-                        Editar
-                    </MudButton>
+                    <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Tooltip="Editar"
+                                   Size="Size.Small"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="@(() => OpenEditAsync(row))" />
                 </AuthorizeView>
                 <AuthorizeView Policy="@MenuPolicies.PlatformTenantsBlock" Context="blockTenant">
                     @if (row.Activo)
                     {
-                        <MudButton Size="Size.Small"
-                                   Variant="Variant.Outlined"
-                                   Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.Block"
-                                   OnClick="@(() => SetActiveAsync(row, false))">
-                            Bloquear
-                        </MudButton>
+                        <SbxIconButton Icon="@Icons.Material.Filled.Block"
+                                       Tooltip="Bloquear"
+                                       Size="Size.Small"
+                                       Variant="Variant.Outlined"
+                                       Color="Color.Default"
+                                       OnClick="@(() => SetActiveAsync(row, false))" />
                     }
                     else
                     {
-                        <MudButton Size="Size.Small"
-                                   Variant="Variant.Outlined"
-                                   Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.CheckCircle"
-                                   OnClick="@(() => SetActiveAsync(row, true))">
-                            Reactivar
-                        </MudButton>
+                        <SbxIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                                       Tooltip="Reactivar"
+                                       Size="Size.Small"
+                                       Variant="Variant.Outlined"
+                                       Color="Color.Default"
+                                       OnClick="@(() => SetActiveAsync(row, true))" />
                     }
                 </AuthorizeView>
             </div>

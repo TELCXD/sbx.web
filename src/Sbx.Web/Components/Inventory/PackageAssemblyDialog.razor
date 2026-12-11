@@ -1,0 +1,317 @@
+@using Sbx.Application.Inventory
+@inject IAssemblePackageUseCase AssemblyUseCase
+@inject IProductQueries ProductQueries
+@inject ICurrentUser CurrentUser
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Armar paquete</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">
+                @error
+            </MudAlert>
+        }
+
+        <MudGrid>
+            <MudItem xs="12">
+                <MudAutocomplete ShrinkLabel="true" T="ProductListItem"
+                                 Value="selectedPackage"
+                                 ValueChanged="OnPackageChangedAsync"
+                                 SearchFunc="@SearchPackagesAsync"
+                                 ToStringFunc="@FormatPackage"
+                                 Label="Paquete"
+                                 Placeholder="Nombre, SKU o código de barras..."
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Clearable="true"
+                                 MinCharacters="0"
+                                 MaxItems="20"
+                                 DebounceInterval="150"
+                                 ShowProgressIndicator="true"
+                                 FullWidth="true" />
+            </MudItem>
+
+            @if (selectedPackage is not null)
+            {
+                <MudItem xs="12" sm="6">
+                    <MudNumericField ShrinkLabel="true" T="decimal"
+                                     Value="quantity"
+                                     ValueChanged="OnQuantityChangedAsync"
+                                     Label="Cantidad a armar"
+                                     Min="1"
+                                     Step="1"
+                                     Format="0"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker ShrinkLabel="true" Date="expirationDate"
+                                   DateChanged="OnExpirationChanged"
+                                   Label="Vencimiento del paquete"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   DateFormat="dd/MM/yyyy"
+                                   Clearable="true" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField ShrinkLabel="true" T="string"
+                                  @bind-Value="comment"
+                                  Label="Comentario"
+                                  MaxLength="255"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        El lote del paquete se generará automáticamente como ARM-000001.
+                    </MudText>
+                </MudItem>
+            }
+
+            @if (preview is not null)
+            {
+                <MudItem xs="12">
+                    @if (preview.Message is not null)
+                    {
+                        <MudAlert Severity="@(preview.CanAssemble ? Severity.Info : Severity.Warning)"
+                                  Variant="Variant.Outlined"
+                                  Class="mb-2">
+                            @preview.Message
+                        </MudAlert>
+                    }
+
+                    <MudSimpleTable Dense="true" Bordered="true" Hover="true">
+                        <thead>
+                            <tr>
+                                <th>Componente</th>
+                                <th>Presentación</th>
+                                <th style="text-align:right;">Por paquete</th>
+                                <th style="text-align:right;">Requerido</th>
+                                <th style="text-align:right;">Disponible</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in preview.Lines)
+                            {
+                                <tr>
+                                    <td>@line.ProductName</td>
+                                    <td>@(line.PresentationName ?? "-")</td>
+                                    <td style="text-align:right;">@FormatQuantity(line.CantidadPorPaquete)</td>
+                                    <td style="text-align:right;">@FormatQuantity(line.Requerido)</td>
+                                    <td style="text-align:right;">
+                                        @FormatQuantity(line.Disponible)
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+
+                    <div class="d-flex flex-wrap justify-space-between mt-3 gap-2">
+                        <MudText Typo="Typo.body2">
+                            Costo estimado total: <strong>@Format(preview.CostoTotalEstimado)</strong>
+                        </MudText>
+                        <MudText Typo="Typo.body2">
+                            Costo por paquete: <strong>@Format(preview.CostoUnitarioEstimado)</strong>
+                        </MudText>
+                    </div>
+                </MudItem>
+            }
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Inventory2"
+                       Tooltip="@(busy ? "Armando..." : "Armar paquete")"
+                       Color="Color.Default"
+                       Variant="Variant.Filled"
+                       OnClick="SubmitAsync"
+                       Disabled="@(preview is null || !preview.CanAssemble)"
+                       Busy="busy" />
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int? IdProductoPaquete { get; set; }
+
+    private ProductListItem? selectedPackage;
+    private decimal quantity = 1m;
+    private DateTime? expirationDate;
+    private bool expirationManuallyChanged;
+    private string? comment;
+    private PackageAssemblyPreview? preview;
+    private string? error;
+    private bool busy;
+    private int previewVersion;
+
+    private int IdTienda => CurrentUser.IdTienda
+        ?? throw new InvalidOperationException("No hay tienda activa para el usuario.");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (IdProductoPaquete is not int id)
+        {
+            return;
+        }
+
+        try
+        {
+            var products = await ProductQueries.GetByIdsAsync([id], CancellationToken.None);
+            selectedPackage = products.FirstOrDefault();
+            await RefreshPreviewAsync();
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task<IEnumerable<ProductListItem>> SearchPackagesAsync(
+        string? value,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var products = await ProductQueries.SearchAsync(value, 20, cancellationToken);
+            return products
+                .Where(product => string.Equals(
+                    product.TipoProducto,
+                    ProductTypes.Paquete,
+                    StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            return [];
+        }
+    }
+
+    private async Task OnPackageChangedAsync(ProductListItem? product)
+    {
+        selectedPackage = product;
+        preview = null;
+        expirationDate = null;
+        expirationManuallyChanged = false;
+        error = null;
+        if (product is null)
+        {
+            return;
+        }
+
+        await RefreshPreviewAsync();
+    }
+
+    private void OnExpirationChanged(DateTime? value)
+    {
+        expirationDate = value;
+        expirationManuallyChanged = true;
+    }
+
+    private async Task OnQuantityChangedAsync(decimal value)
+    {
+        quantity = value < 1m ? 1m : decimal.Truncate(value);
+        await RefreshPreviewAsync();
+    }
+
+    private async Task RefreshPreviewAsync()
+    {
+        if (selectedPackage is null)
+        {
+            return;
+        }
+
+        var version = ++previewVersion;
+        try
+        {
+            var result = await AssemblyUseCase.PreviewAsync(
+                IdTienda,
+                selectedPackage.Id,
+                quantity,
+                CancellationToken.None);
+            if (version != previewVersion)
+            {
+                return;
+            }
+
+            preview = result;
+            if (!expirationManuallyChanged)
+            {
+                expirationDate = preview.SuggestedExpiration?.ToDateTime(TimeOnly.MinValue);
+            }
+        }
+        catch (Exception exception)
+        {
+            if (version == previewVersion)
+            {
+                error = exception.Message;
+                preview = null;
+            }
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (busy || selectedPackage is null)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await AssemblyUseCase.ExecuteAsync(
+                new PackageAssemblyRequest(
+                    IdTienda,
+                    selectedPackage.Id,
+                    quantity,
+                    expirationDate is DateTime date
+                        ? DateOnly.FromDateTime(date)
+                        : null,
+                    string.IsNullOrWhiteSpace(comment) ? null : comment.Trim()),
+                CancellationToken.None);
+
+            Snackbar.AddSuccess(
+                $"Paquete armado {result.Numero}: {FormatQuantity(result.Cantidad)} unidad(es).");
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private static string FormatPackage(ProductListItem? product)
+        => product is null
+            ? string.Empty
+            : $"{product.Id} - {product.Name}";
+
+    private static string FormatQuantity(decimal value)
+        => value.ToString("0.####", Culture);
+
+    private static string Format(decimal value)
+        => value.ToString("N2", Culture);
+}

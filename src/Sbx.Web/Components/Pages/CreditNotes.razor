@@ -18,7 +18,7 @@
 }
 
 <div class="d-flex flex-wrap align-center gap-2 mb-4">
-    <MudTextField T="string"
+    <MudTextField ShrinkLabel="true" T="string"
                   @bind-Value="filterTerm"
                   Placeholder="Buscar nota, venta, cliente, motivo o código de barras..."
                   Variant="Variant.Outlined"
@@ -46,12 +46,11 @@
         <div class="sbx-inventory-toolbar">
             <AuthorizeView Policy="@MenuPolicies.NotasCreditoCreate">
                 <div class="sbx-inventory-actions">
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.Add"
-                               OnClick="OpenCreateAsync">
-                        Nueva nota crédito
-                    </MudButton>
+                    <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                   Tooltip="Nueva nota crédito"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="OpenCreateAsync" />
                 </div>
             </AuthorizeView>
             <div class="sbx-inventory-filters">
@@ -97,11 +96,11 @@
         </MudTd>
         <MudTd DataLabel="Usuario">@row.UserName</MudTd>
         <MudTd DataLabel="Acciones">
-            <MudIconButton Icon="@Icons.Material.Filled.Visibility"
+            <SbxIconButton Icon="@Icons.Material.Filled.Visibility"
+                           Tooltip="Ver detalle"
                            Color="Color.Default"
                            Size="Size.Small"
-                           OnClick="@(() => OpenDetailAsync(row))"
-                           title="Ver detalle" />
+                           OnClick="@(() => OpenDetailAsync(row))" />
         </MudTd>
     </RowTemplate>
     <NoRecordsContent>

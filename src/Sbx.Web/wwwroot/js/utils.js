@@ -32,5 +32,36 @@ window.sbx = {
         } catch {
             return false;
         }
+    },
+    clearProductSearchLoop: function () {
+        const first = document.querySelector('#sales-product-search input');
+        if (!first) {
+            return;
+        }
+
+        let cancelled = false;
+        setTimeout(function () {
+            const input = document.querySelector('#sales-product-search input');
+            if (input) {
+                input.addEventListener('keydown', function () {
+                    cancelled = true;
+                }, { once: true });
+            }
+        }, 100);
+
+        const deadline = Date.now() + 10000;
+        const timer = setInterval(function () {
+            const input = document.querySelector('#sales-product-search input');
+            if (!input || cancelled || Date.now() > deadline) {
+                clearInterval(timer);
+                return;
+            }
+
+            if (!input.value) {
+                return;
+            }
+
+            input.value = '';
+        }, 250);
     }
 };

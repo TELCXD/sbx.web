@@ -8,14 +8,14 @@
             <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@loadError</MudAlert>
         }
 
-        <MudTextField T="string"
+        <MudTextField ShrinkLabel="true" T="string"
                       @bind-Value="nombre"
                       Label="Nombre"
                       Variant="Variant.Outlined"
                       Margin="Margin.Dense"
                       MaxLength="100"
                       Required="true" />
-        <MudNumericField T="int"
+        <MudNumericField ShrinkLabel="true" T="int"
                          @bind-Value="orden"
                          Label="Orden"
                          Min="0"
@@ -28,13 +28,14 @@
                    Class="mt-4" />
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Color="Color.Default"
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Color="Color.Default"
                    Variant="Variant.Filled"
                    OnClick="SubmitAsync"
-                   Disabled="busy || loadError is not null">
-            @(busy ? "Guardando..." : "Guardar")
-        </MudButton>
+                   Disabled="@(busy || loadError is not null)">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

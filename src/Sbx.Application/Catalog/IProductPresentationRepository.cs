@@ -102,4 +102,11 @@ public interface IProductPresentationRepository
         int idUserAction,
         DateTime now,
         CancellationToken cancellationToken);
+
+    Task DeactivateNonBaseAsync(
+        int tenantId,
+        int idProducto,
+        int idUserAction,
+        DateTime now,
+        CancellationToken cancellationToken);
 }

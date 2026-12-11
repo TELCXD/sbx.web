@@ -23,11 +23,10 @@
             <ToolBarContent>
                 <div class="d-flex justify-end w-100">
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionCreate" Context="createRango">
-                        <MudButton Variant="Variant.Outlined" Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.Add" Disabled="busy"
-                                   OnClick="@(() => OpenRangoDialogAsync(null))">
-                            Nuevo rango
-                        </MudButton>
+                        <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                       Tooltip="Nuevo rango"
+                                       Variant="Variant.Outlined" Color="Color.Default" Disabled="busy"
+                                       OnClick="@(() => OpenRangoDialogAsync(null))" />
                     </AuthorizeView>
                 </div>
             </ToolBarContent>
@@ -64,13 +63,13 @@
                 </MudTd>
                 <MudTd DataLabel="Acciones">
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="editRango">
-                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
-                                       aria-label="Editar rango" Disabled="busy"
+                        <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                       Tooltip="Editar rango" Disabled="busy"
                                        OnClick="@(() => OpenRangoDialogAsync(context))" />
                     </AuthorizeView>
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionDelete" Context="deleteRango">
-                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
-                                       Color="Color.Default" aria-label="Eliminar rango" Disabled="busy"
+                        <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
+                                       Tooltip="Eliminar rango" Color="Color.Default" Disabled="busy"
                                        OnClick="@(() => DeleteRangoAsync(context))" />
                     </AuthorizeView>
                 </MudTd>
@@ -87,11 +86,10 @@
             <ToolBarContent>
                 <div class="d-flex justify-end w-100">
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionCreate" Context="createParametro">
-                        <MudButton Variant="Variant.Outlined" Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.Add" Disabled="busy"
-                                   OnClick="@(() => OpenParametroDialogAsync(null))">
-                            Nuevo parámetro
-                        </MudButton>
+                        <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                       Tooltip="Nuevo parámetro"
+                                       Variant="Variant.Outlined" Color="Color.Default" Disabled="busy"
+                                       OnClick="@(() => OpenParametroDialogAsync(null))" />
                     </AuthorizeView>
                 </div>
             </ToolBarContent>
@@ -105,13 +103,13 @@
                 <MudTd DataLabel="Valor">@context.Value</MudTd>
                 <MudTd DataLabel="Acciones">
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="editParametro">
-                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
-                                       aria-label="Editar parámetro" Disabled="busy"
+                        <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                       Tooltip="Editar parámetro" Disabled="busy"
                                        OnClick="@(() => OpenParametroDialogAsync(context))" />
                     </AuthorizeView>
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionDelete" Context="deleteParametro">
-                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
-                                       Color="Color.Default" aria-label="Eliminar parámetro" Disabled="busy"
+                        <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
+                                       Tooltip="Eliminar parámetro" Color="Color.Default" Disabled="busy"
                                        OnClick="@(() => DeleteParametroAsync(context))" />
                     </AuthorizeView>
                 </MudTd>
@@ -128,11 +126,10 @@
             <ToolBarContent>
                 <div class="d-flex justify-end w-100">
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionCreate" Context="createUsuario">
-                        <MudButton Variant="Variant.Outlined" Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.Add" Disabled="busy"
-                                   OnClick="@(() => OpenUsuarioDialogAsync(null))">
-                            Nuevo usuario
-                        </MudButton>
+                        <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                       Tooltip="Nuevo usuario"
+                                       Variant="Variant.Outlined" Color="Color.Default" Disabled="busy"
+                                       OnClick="@(() => OpenUsuarioDialogAsync(null))" />
                     </AuthorizeView>
                 </div>
             </ToolBarContent>
@@ -158,13 +155,13 @@
                 </MudTd>
                 <MudTd DataLabel="Acciones">
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="editUsuario">
-                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
-                                       aria-label="Editar usuario" Disabled="busy"
+                        <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                       Tooltip="Editar usuario" Disabled="busy"
                                        OnClick="@(() => OpenUsuarioDialogAsync(context))" />
                     </AuthorizeView>
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionDelete" Context="deleteUsuario">
-                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.PersonOff"
-                                       Color="Color.Default" aria-label="Desactivar usuario" Disabled="busy"
+                        <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.PersonOff"
+                                       Tooltip="Desactivar usuario" Color="Color.Default" Disabled="busy"
                                        OnClick="@(() => DeleteUsuarioAsync(context))" />
                     </AuthorizeView>
                 </MudTd>
@@ -185,11 +182,10 @@
             <ToolBarContent>
                 <div class="d-flex justify-end w-100">
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionCreate" Context="createRole">
-                        <MudButton Variant="Variant.Outlined" Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.Add" Disabled="busy"
-                                   OnClick="@(() => OpenRoleDialogAsync(null))">
-                            Nuevo rol
-                        </MudButton>
+                        <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                       Tooltip="Nuevo rol"
+                                       Variant="Variant.Outlined" Color="Color.Default" Disabled="busy"
+                                       OnClick="@(() => OpenRoleDialogAsync(null))" />
                     </AuthorizeView>
                 </div>
             </ToolBarContent>
@@ -220,22 +216,20 @@
                 <MudTd DataLabel="Acciones">
                     <div class="d-flex flex-wrap gap-2">
                         <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="editRole">
-                            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
-                                           aria-label="Editar rol" Disabled="busy"
+                            <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                           Tooltip="Editar rol" Disabled="busy"
                                            OnClick="@(() => OpenRoleDialogAsync(role))" />
                         </AuthorizeView>
                         <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="rolePermissions">
-                            <MudButton Size="Size.Small" Variant="Variant.Outlined"
-                                       StartIcon="@Icons.Material.Filled.Lock" Disabled="busy"
-                                       OnClick="@(() => OpenRolePermissionsAsync(role))">
-                                Permisos
-                            </MudButton>
+                            <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Lock"
+                                           Tooltip="Permisos" Variant="Variant.Outlined" Disabled="busy"
+                                           OnClick="@(() => OpenRolePermissionsAsync(role))" />
                         </AuthorizeView>
                         <AuthorizeView Policy="@MenuPolicies.ConfiguracionDelete" Context="deleteRole">
                             @if (role.Active)
                             {
-                                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Block"
-                                               Color="Color.Default" aria-label="Desactivar rol" Disabled="busy"
+                                <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Block"
+                                               Tooltip="Desactivar rol" Color="Color.Default" Disabled="busy"
                                                OnClick="@(() => DeleteRoleAsync(role))" />
                             }
                         </AuthorizeView>
@@ -249,9 +243,9 @@
     </MudTabPanel>
 
     <MudTabPanel Text="Permisos" Icon="@Icons.Material.Filled.Lock">
-        <MudGrid Spacing="3" Class="pt-3">
+        <MudGrid Spacing="1" Class="pt-3">
             <MudItem xs="12" md="5">
-                <MudSelect T="int?" Label="Usuario" Variant="Variant.Outlined"
+                <MudSelect ShrinkLabel="true" T="int?" Label="Usuario" Variant="Variant.Outlined"
                            Value="selectedUserId" ValueChanged="OnSelectedUserChangedAsync"
                            Disabled="busy || usuariosLoading" Margin="Margin.Dense">
                     @foreach (var usuario in Usuarios)
@@ -276,11 +270,11 @@
             <ToolBarContent>
                 <div class="d-flex justify-end w-100">
                     <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate" Context="editPermisos">
-                        <MudButton Variant="Variant.Outlined" Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.Edit" Disabled="busy || selectedUserId is null"
-                                   OnClick="OpenPermisosDialogAsync">
-                            Editar permisos
-                        </MudButton>
+                        <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                       Tooltip="Editar permisos"
+                                       Variant="Variant.Outlined" Color="Color.Default"
+                                       Disabled="busy || selectedUserId is null"
+                                       OnClick="OpenPermisosDialogAsync" />
                     </AuthorizeView>
                 </div>
             </ToolBarContent>

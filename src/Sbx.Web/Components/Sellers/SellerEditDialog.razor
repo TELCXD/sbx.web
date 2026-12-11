@@ -22,7 +22,7 @@
             <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
                 <MudGrid>
                     <MudItem xs="12" sm="6">
-                        <MudSelect T="int?"
+                        <MudSelect ShrinkLabel="true" T="int?"
                                    For="() => model.IdIdentificationType"
                                    @bind-Value="model.IdIdentificationType"
                                    Label="Tipo de identificación"
@@ -37,7 +37,7 @@
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" sm="6">
-                        <MudTextField T="string"
+                        <MudTextField ShrinkLabel="true" T="string"
                                       For="() => model.NumeroDocumento"
                                       @bind-Value="model.NumeroDocumento"
                                       Label="Número de documento"
@@ -46,7 +46,7 @@
                                       Required="true" />
                     </MudItem>
                     <MudItem xs="12" sm="6">
-                        <MudTextField T="string"
+                        <MudTextField ShrinkLabel="true" T="string"
                                       For="() => model.Nombre"
                                       @bind-Value="model.Nombre"
                                       Label="Nombre"
@@ -55,7 +55,7 @@
                                       Required="true" />
                     </MudItem>
                     <MudItem xs="12" sm="6">
-                        <MudTextField T="string"
+                        <MudTextField ShrinkLabel="true" T="string"
                                       For="() => model.Apellido"
                                       @bind-Value="model.Apellido"
                                       Label="Apellido"
@@ -63,7 +63,7 @@
                                       Margin="Margin.Dense" />
                     </MudItem>
                     <MudItem xs="12" sm="6">
-                        <MudTextField T="string"
+                        <MudTextField ShrinkLabel="true" T="string"
                                       For="() => model.Telefono"
                                       @bind-Value="model.Telefono"
                                       Label="Teléfono"
@@ -71,7 +71,7 @@
                                       Margin="Margin.Dense" />
                     </MudItem>
                     <MudItem xs="12" sm="6">
-                        <MudTextField T="string"
+                        <MudTextField ShrinkLabel="true" T="string"
                                       For="() => model.Email"
                                       @bind-Value="model.Email"
                                       Label="Email"
@@ -79,7 +79,7 @@
                                       Margin="Margin.Dense" />
                     </MudItem>
                     <MudItem xs="12">
-                        <MudTextField T="string"
+                        <MudTextField ShrinkLabel="true" T="string"
                                       For="() => model.Direccion"
                                       @bind-Value="model.Direccion"
                                       Label="Dirección"
@@ -97,14 +97,16 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel"
+                   Disabled="busy">Cancelar</MudButton>
         <AuthorizeView Policy="@SavePolicy" Context="saveSeller">
-            <MudButton Variant="Variant.Filled"
+            <MudButton StartIcon="@Icons.Material.Filled.Save"
+                       Variant="Variant.Filled"
                        Color="Color.Default"
                        OnClick="SaveAsync"
-                       Disabled="busy || options is null">
-                @(busy ? "Guardando..." : "Guardar")
-            </MudButton>
+                       Disabled="busy || options is null">@(busy ? "Guardando..." : "Guardar")</MudButton>
         </AuthorizeView>
     </DialogActions>
 </MudDialog>

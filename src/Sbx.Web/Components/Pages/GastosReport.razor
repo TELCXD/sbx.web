@@ -35,7 +35,7 @@
                                 Clearable="true" />
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudSelect T="int?"
+            <MudSelect ShrinkLabel="true" T="int?"
                        Value="filterCategoriaId"
                        ValueChanged="OnCategoriaChangedAsync"
                        Label="Categoría"
@@ -49,7 +49,7 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudSelect T="int?"
+            <MudSelect ShrinkLabel="true" T="int?"
                        Value="filterSubcategoriaId"
                        ValueChanged="OnSubcategoriaChangedAsync"
                        Label="Subcategoría"
@@ -64,7 +64,7 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="3">
-            <MudAutocomplete T="GastoReportSupplierOption"
+            <MudAutocomplete ShrinkLabel="true" T="GastoReportSupplierOption"
                              Value="filterSupplier"
                              ValueChanged="OnSupplierChangedAsync"
                              SearchFunc="SearchSuppliersAsync"
@@ -79,7 +79,7 @@
                              ShowProgressIndicator="true" />
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudSelect T="string"
+            <MudSelect ShrinkLabel="true" T="string"
                        Value="filterState"
                        ValueChanged="OnStateChangedAsync"
                        Label="Estado"
@@ -91,7 +91,7 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="4">
-            <MudTextField T="string"
+            <MudTextField ShrinkLabel="true" T="string"
                           @bind-Value="filterTerm"
                           Placeholder="Buscar detalle, referencia o proveedor..."
                           Variant="Variant.Outlined"
@@ -103,34 +103,30 @@
                           OnKeyDown="OnFilterKeyDownAsync" />
         </MudItem>
         <MudItem xs="12" md="4" Class="d-flex align-center gap-2">
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.FilterAlt"
-                       OnClick="LoadAsync"
-                       Disabled="loading">
-                Aplicar
-            </MudButton>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.Clear"
-                       OnClick="ClearAsync"
-                       Disabled="loading">
-                Limpiar
-            </MudButton>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.GridOn"
-                       OnClick="ExportExcelAsync"
-                       Disabled="@(report is null || loading)">
-                Excel
-            </MudButton>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.PictureAsPdf"
-                       OnClick="ExportPdfAsync"
-                       Disabled="@(report is null || loading)">
-                PDF
-            </MudButton>
+            <SbxIconButton Icon="@Icons.Material.Filled.FilterAlt"
+                           Tooltip="Aplicar"
+                           Variant="Variant.Filled"
+                           Color="Color.Default"
+                           OnClick="LoadAsync"
+                           Disabled="loading" />
+            <SbxIconButton Icon="@Icons.Material.Filled.Clear"
+                           Tooltip="Limpiar"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ClearAsync"
+                           Disabled="loading" />
+            <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                           Tooltip="Excel"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ExportExcelAsync"
+                           Disabled="@(report is null || loading)" />
+            <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                           Tooltip="PDF"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ExportPdfAsync"
+                           Disabled="@(report is null || loading)" />
         </MudItem>
     </MudGrid>
 </MudPaper>
@@ -143,7 +139,7 @@
 @if (report is not null)
 {
     var summary = report.Summary;
-    <MudGrid Class="mb-4" Spacing="3">
+    <MudGrid Class="mb-4" Spacing="1">
         <MudItem xs="12" sm="6" lg="3">
             <MudPaper Outlined="true" Class="pa-4 h-100">
                 <MudText Typo="Typo.caption" Color="Color.Secondary">Total gastos</MudText>
@@ -170,7 +166,7 @@
         </MudItem>
     </MudGrid>
 
-    <MudGrid Class="mb-4" Spacing="3">
+    <MudGrid Class="mb-4" Spacing="1">
         <MudItem xs="12" lg="6">
             <MudPaper Outlined="true" Class="pa-4 h-100">
                 <MudText Typo="Typo.subtitle1" Class="mb-3">Por categoría</MudText>

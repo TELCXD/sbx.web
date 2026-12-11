@@ -611,6 +611,34 @@ public sealed class ProductPresentationRepository(IDbSession session) : IProduct
             }, cancellationToken));
     }
 
+    public async Task DeactivateNonBaseAsync(
+        int tenantId,
+        int idProducto,
+        int idUserAction,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            UPDATE dbo.T_ProductoPresentaciones
+            SET Activo = 0,
+                UpdateDate = @Now,
+                IdUserAction = @IdUserAction
+            WHERE TenantId = @TenantId
+              AND IdProducto = @idProducto
+              AND EsBase = 0
+              AND Activo = 1;
+            """;
+
+        await session.Connection.ExecuteAsync(
+            session.Command(sql, new
+            {
+                tenantId,
+                idProducto,
+                Now = now,
+                IdUserAction = idUserAction
+            }, cancellationToken));
+    }
+
     public async Task EnsurePrincipalAsync(
         int tenantId,
         int idProducto,

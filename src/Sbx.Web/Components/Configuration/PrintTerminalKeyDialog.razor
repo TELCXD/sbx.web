@@ -8,7 +8,7 @@
         <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">
             Copie la clave ahora. No se volverá a mostrar.
         </MudAlert>
-        <MudTextField T="string" Value="@ApiKey" ReadOnly="true"
+        <MudTextField ShrinkLabel="true" T="string" Value="@ApiKey" ReadOnly="true"
                       Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense"
                       Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.ContentCopy"
                       OnAdornmentClick="CopyAsync" />
@@ -17,7 +17,11 @@
         </MudText>
     </DialogContent>
     <DialogActions>
-        <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="Close">Cerrar</MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Close"
+                       Tooltip="Cerrar"
+                       Variant="Variant.Filled"
+                       Color="Color.Default"
+                       OnClick="Close" />
     </DialogActions>
 </MudDialog>
 

@@ -22,7 +22,7 @@
 }
 
 <div class="d-flex flex-wrap align-center gap-2 mb-4">
-    <MudTextField T="string"
+    <MudTextField ShrinkLabel="true" T="string"
                   @bind-Value="filterTerm"
                   Placeholder="Buscar promoción..."
                   Variant="Variant.Outlined"
@@ -49,16 +49,15 @@
     <ToolBarContent>
         <div class="d-flex flex-wrap align-center gap-2 w-100">
             <AuthorizeView Policy="@MenuPolicies.PromocionesCreate" Context="createPromotion">
-                <MudButton Variant="Variant.Outlined"
-                           Color="Color.Default"
-                           StartIcon="@Icons.Material.Filled.Add"
-                           OnClick="OpenCreateAsync"
-                           Disabled="loading">
-                    Nueva promoción
-                </MudButton>
+                <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                               Tooltip="Nueva promoción"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="OpenCreateAsync"
+                               Disabled="loading" />
             </AuthorizeView>
             <MudSpacer />
-            <MudSelect T="int?"
+            <MudSelect ShrinkLabel="true" T="int?"
                        Value="filterType"
                        ValueChanged="OnTypeChangedAsync"
                        Label="Tipo"
@@ -71,7 +70,7 @@
                     <MudSelectItem T="int?" Value="@((int?)type.Id)">@type.Name</MudSelectItem>
                 }
             </MudSelect>
-            <MudSelect T="bool?"
+            <MudSelect ShrinkLabel="true" T="bool?"
                        Value="filterActive"
                        ValueChanged="OnActiveChangedAsync"
                        Label="Estado"
@@ -110,34 +109,34 @@
         <MudTd DataLabel="Acciones">
             <div class="d-flex">
                 <AuthorizeView Policy="@MenuPolicies.PromocionesUpdate" Context="editPromotion">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                    <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Tooltip="Editar promoción"
                                    Color="Color.Default"
                                    Size="Size.Small"
-                                   OnClick="@(() => OpenEditAsync(row))"
-                                   title="Editar promoción" />
+                                   OnClick="@(() => OpenEditAsync(row))" />
                     @if (row.Activo)
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.PauseCircle"
+                        <SbxIconButton Icon="@Icons.Material.Filled.PauseCircle"
+                                       Tooltip="Desactivar promoción"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => SetActiveAsync(row, false))"
-                                       title="Desactivar promoción" />
+                                       OnClick="@(() => SetActiveAsync(row, false))" />
                     }
                     else
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                        <SbxIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                                       Tooltip="Activar promoción"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => SetActiveAsync(row, true))"
-                                       title="Activar promoción" />
+                                       OnClick="@(() => SetActiveAsync(row, true))" />
                     }
                 </AuthorizeView>
                 <AuthorizeView Policy="@MenuPolicies.PromocionesDelete" Context="deletePromotion">
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                    <SbxIconButton Icon="@Icons.Material.Filled.Delete"
+                                   Tooltip="Eliminar promoción"
                                    Color="Color.Error"
                                    Size="Size.Small"
-                                   OnClick="@(() => DeleteAsync(row))"
-                                   title="Eliminar promoción" />
+                                   OnClick="@(() => DeleteAsync(row))" />
                 </AuthorizeView>
             </div>
         </MudTd>

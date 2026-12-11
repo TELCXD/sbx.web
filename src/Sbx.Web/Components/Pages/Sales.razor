@@ -12,98 +12,149 @@
 @inject ISnackbar Snackbar
 @inject CajaSelection CajaSelection
 @inject PrintStatusWaiter PrintStatusWaiter
+@inject IJSRuntime JS
 
 <PageTitle>Ventas</PageTitle>
 
 @* <MudText Typo="Typo.h3" Class="mb-6">Punto de venta</MudText> *@
 
-<MudGrid>
-    <MudItem xs="12" lg="4">
-        @if (searchError is not null)
-        {
-            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@searchError</MudAlert>
-        }
+<div class="sales-layout">
+    <aside class="sales-quick-panel">
+        <MudPaper Outlined="true" Class="pa-3">
+            <div id="sales-product-search" class="mb-3">
+                <MudAutocomplete ShrinkLabel="true" T="ProductListItem"
+                                 @ref="productAutocomplete"
+                                 OpenChanged="OnProductSearchOpenChanged"
+                                 Value="selectedProduct"
+                                 ValueChanged="OnProductChanged"
+                                 SearchFunc="@SearchProductsAsync"
+                                 ToStringFunc="@FormatProduct"
+                                 Label="Buscar o escanear producto"
+                                 Placeholder="Nombre, SKU o código..."
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 Clearable="true"
+                                 ResetValueOnEmptyText="true"
+                                 MinCharacters="0"
+                                 MaxItems="20"
+                                 DebounceInterval="150"
+                                 ShowProgressIndicator="true"
+                                 Disabled="busy || !CashOpen"
+                                 OnKeyDown="OnProductKeyDownAsync"
+                                 FullWidth="true" />
+            </div>
 
-        <ProductBarcodeScanner OnScanned="OnBarcodeScannedAsync"
-                               Disabled="busy || !CashOpen"
-                               Class="mb-4" />
-
-        <MudAutocomplete T="ProductListItem"
-                         Value="selectedProduct"
-                         ValueChanged="OnProductChanged"
-                         SearchFunc="@SearchProductsAsync"
-                         ToStringFunc="@FormatProduct"
-                         Label="Buscar producto"
-                         Placeholder="IdProducto, nombre, SKU o código de barras..."
-                         Variant="Variant.Outlined"
-                         Margin="Margin.Dense"
-                         Clearable="true"
-                         ResetValueOnEmptyText="true"
-                         MinCharacters="0"
-                         MaxItems="20"
-                         DebounceInterval="150"
-                         ShowProgressIndicator="true"
-                         Disabled="busy || !CashOpen"
-                         Class="mb-4" />
-
-        @if (quickProducts.Count > 0)
-        {
-            <MudText Typo="Typo.subtitle2" Class="mb-2">Productos rápidos</MudText>
-            <MudGrid Spacing="2" Class="mb-4">
-                @foreach (var product in quickProducts)
-                {
-                    <MudItem xs="6">
+            @if (quickProducts.Count > 0)
+            {
+                <div class="sales-quick-list">
+                    @foreach (var product in quickProducts)
+                    {
                         <MudPaper Outlined="true"
-                                  Class="pa-2"
+                                  Class="pa-2 sales-quick-card"
                                   Style="@QuickProductStyle"
                                   @onclick="@(() => AddAsync(product))">
                             <MudText Typo="Typo.body2"
-                                     Style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em;">
+                                     Style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.4em;">
                                 @product.Name
                             </MudText>
-                            <div class="d-flex justify-space-between align-center gap-1">
-                                <MudText Typo="Typo.caption" Color="Color.Primary">@Format(product.DisplayPrice)</MudText>
+                            <div class="d-flex flex-wrap justify-space-between align-center gap-1">
+                                <MudText Typo="Typo.caption" Color="Color.Default" Style="font-weight: 600;">@Format(product.DisplayPrice)</MudText>
                                 <MudText Typo="Typo.caption" Color="Color.Secondary">Stock: @FormatProductStock(product)</MudText>
                             </div>
                         </MudPaper>
-                    </MudItem>
-                }
-            </MudGrid>
-        }
-    </MudItem>
+                    }
+                </div>
+            }
+            else
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    No hay productos rápidos.
+                </MudText>
+            }
+        </MudPaper>
+    </aside>
 
-    <MudItem xs="12" lg="8">
+    <section class="sales-cart-panel">
         <MudCard>
             <MudCardContent>
-                <div class="d-flex flex-wrap justify-space-between align-center gap-2 mb-4">
-                    <MudTooltip Text="Carrito">
-                        <MudIcon Icon="@Icons.Material.Filled.ShoppingCart"
-                                 Size="Size.Large"
-                                 Color="Color.Default" />
-                    </MudTooltip>
-                    <div class="d-flex flex-wrap gap-2">
-                        @if (cart.Count > 0)
-                        {
-                            <AuthorizeView Policy="@MenuPolicies.VentasCreate">
-                                <MudButton Variant="Variant.Outlined"
-                                           Color="Color.Default"
-                                           StartIcon="@Icons.Material.Filled.Pause"
-                                           OnClick="SuspendAsync"
-                                           Disabled="busy">
-                                    Suspender
-                                </MudButton>
-                            </AuthorizeView>
-                        }
-                        <MudButton Variant="Variant.Outlined"
-                                   Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.Restore"
-                                   Disabled="!CashOpen"
-                                   OnClick="OpenSuspendedSalesAsync">
-                            Ventas suspendidas (@suspendedSaleCount)
-                        </MudButton>
+                <div class="d-flex flex-wrap align-center gap-2 mb-4">
+                    <div style="flex: 0 1 200px; min-width: 180px;">
+                        <MudSelect ShrinkLabel="true" T="int?"
+                                   @bind-Value="idVendedor"
+                                   Label="Vendedor"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Disabled="sellers.Count == 0"
+                                   FullWidth="true">
+                            @foreach (var seller in sellers)
+                            {
+                                <MudSelectItem T="int?" Value="@((int?)seller.IdVendedor)">@seller.Name</MudSelectItem>
+                            }
+                        </MudSelect>
                     </div>
+
+                    <div style="flex: 1 1 320px; min-width: 0;">
+                        <MudAutocomplete ShrinkLabel="true" T="ClientListItem"
+                                         Value="selectedClient"
+                                         ValueChanged="OnClientChanged"
+                                         SearchFunc="@SearchClientsAsync"
+                                         ToStringFunc="@FormatClient"
+                                         Label="Cliente"
+                                         Placeholder="Documento, nombre, teléfono o email..."
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense"
+                                         Clearable="false"
+                                         MinCharacters="0"
+                                         MaxItems="50"
+                                         DebounceInterval="150"
+                                         ShowProgressIndicator="true"
+                                         Strict="false"
+                                         FullWidth="true" />
+                    </div>
+
+                    <AuthorizeView Policy="@MenuPolicies.ClientesCreate" Context="createClientFromSale">
+                        <SbxIconButton Icon="@Icons.Material.Filled.PersonAdd"
+                                       Tooltip="Crear cliente"
+                                       Color="Color.Default"
+                                       Variant="Variant.Outlined"
+                                       OnClick="OpenCreateClientAsync" />
+                    </AuthorizeView>
+
+                    @if (cart.Count > 0)
+                    {
+                        <AuthorizeView Policy="@MenuPolicies.VentasCreate">
+                            <SbxIconButton Icon="@Icons.Material.Filled.Pause"
+                                           Tooltip="Suspender"
+                                           Variant="Variant.Outlined"
+                                           Color="Color.Default"
+                                           OnClick="SuspendAsync"
+                                           Disabled="busy" />
+                        </AuthorizeView>
+                    }
+                    <MudBadge Content="@suspendedSaleCount"
+                              Color="Color.Error"
+                              Visible="@(suspendedSaleCount > 0)"
+                              Overlap="true">
+                        <SbxIconButton Icon="@Icons.Material.Filled.Restore"
+                                       Tooltip="@($"Ventas suspendidas ({suspendedSaleCount})")"
+                                       Variant="Variant.Outlined"
+                                       Color="Color.Default"
+                                       Disabled="!CashOpen"
+                                       OnClick="OpenSuspendedSalesAsync" />
+                    </MudBadge>
                 </div>
 
+                @if (sellers.Count == 0)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Warning" Class="mb-2">
+                        No hay vendedores activos.
+                    </MudText>
+                }
+
+                @if (searchError is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@searchError</MudAlert>
+                }
                 @if (saleError is not null)
                 {
                     <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@saleError</MudAlert>
@@ -120,12 +171,13 @@
                         <div class="d-flex flex-wrap align-center gap-2">
                             <span>@NoCashMessage</span>
                             <MudLink Href="/caja">Abra la caja aquí.</MudLink>
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Default"
-                                       StartIcon="@Icons.Material.Filled.Refresh"
-                                       Disabled="busy"
-                                       OnClick="RefreshCashAsync">
-                                Revisar estado
-                            </MudButton>
+                            <SbxIconButton Icon="@Icons.Material.Filled.Refresh"
+                                           Tooltip="Revisar estado"
+                                           Size="Size.Small"
+                                           Variant="Variant.Text"
+                                           Color="Color.Default"
+                                           Disabled="busy"
+                                           OnClick="RefreshCashAsync" />
                         </div>
                     </MudAlert>
                 }
@@ -136,31 +188,6 @@
                     </MudAlert>
                 }
 
-                <div class="d-flex align-center gap-2 mb-4">
-                    <div style="flex: 1 1 auto; min-width: 0;">
-                        <MudAutocomplete T="ClientListItem"
-                                         Value="selectedClient"
-                                         ValueChanged="OnClientChanged"
-                                         SearchFunc="@SearchClientsAsync"
-                                         ToStringFunc="@FormatClient"
-                                         Label="Cliente"
-                                         Placeholder="Documento, nombre, teléfono o email..."
-                                         Variant="Variant.Outlined"
-                                         Margin="Margin.Dense"
-                                         Clearable="false"
-                                         MinCharacters="0"
-                                         MaxItems="50"
-                                         DebounceInterval="150"
-                                         ShowProgressIndicator="true" />
-                    </div>
-                    <AuthorizeView Policy="@MenuPolicies.ClientesCreate" Context="createClientFromSale">
-                        <MudIconButton Icon="@Icons.Material.Filled.PersonAdd"
-                                       Color="Color.Default"
-                                       Variant="Variant.Outlined"
-                                       OnClick="OpenCreateClientAsync"
-                                       title="Crear cliente" />
-                    </AuthorizeView>
-                </div>
 
                 @if (cart.Count == 0)
                 {
@@ -221,50 +248,29 @@
                                             </ChildContent>
                                         </MudTooltip>
                                     </div>
-                                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                                   Color="Color.Default"
-                                                   Size="Size.Small"
-                                                   OnClick="@(() => RemoveItem(item))" />
-                                </div>
-                                <MudSelect T="ProductPresentationDto"
-                                           Value="item.SelectedPresentation"
-                                           ValueChanged="@(value => OnPresentationChanged(item, value))"
-                                           ToStringFunc="@(presentation => presentation.Nombre)"
-                                           Label="Presentación"
-                                           Variant="Variant.Outlined"
-                                           Margin="Margin.Dense"
-                                           FullWidth="true"
-                                           Class="mb-1">
-                                    @foreach (var presentation in item.Presentations)
-                                    {
-                                        <MudSelectItem T="ProductPresentationDto" Value="@presentation">@presentation.Nombre</MudSelectItem>
-                                    }
-                                </MudSelect>
-                                @if (item.Lots.Count > 0)
-                                {
-                                    <MudSelect T="LotSelection"
-                                               Value="item.SelectedLot"
-                                               ValueChanged="@(value => item.SelectedLot = value)"
-                                               ToStringFunc="@(option => option.Label)"
-                                               Label="Lote de salida"
-                                               Variant="Variant.Outlined"
-                                               Margin="Margin.Dense"
-                                               FullWidth="true"
-                                               Class="mb-2">
-                                        @foreach (var option in item.Lots)
+                                    <div class="d-flex align-center gap-1">
+                                        @if (item.SelectedLot.Lot is { } selectedLot
+                                             && item.BaseQuantity > selectedLot.Quantity)
                                         {
-                                            <MudSelectItem T="LotSelection" Value="@option">@option.Label</MudSelectItem>
+                                            <MudTooltip Text="El lote no tiene cantidad suficiente">
+                                                <MudIcon Icon="@Icons.Material.Filled.Warning"
+                                                         Color="Color.Warning"
+                                                         Size="Size.Small" />
+                                            </MudTooltip>
                                         }
-                                    </MudSelect>
-                                    @if (item.SelectedLot.Lot is { } selectedLot
-                                         && item.BaseQuantity > selectedLot.Quantity)
-                                    {
-                                        <MudText Typo="Typo.caption" Color="Color.Warning" Class="mb-2">
-                                            El lote solo tiene @selectedLot.Quantity.ToString("0.###", Culture); ajuste la cantidad.
-                                        </MudText>
-                                    }
-                                }
-                                <MudNumericField T="decimal"
+                                        <SbxIconButton Icon="@Icons.Material.Filled.MoreVert"
+                                                       Tooltip="Presentación y lote"
+                                                       Color="Color.Default"
+                                                       Size="Size.Small"
+                                                       OnClick="@(() => OpenCartItemDetailAsync(item))" />
+                                        <SbxIconButton Icon="@Icons.Material.Filled.Delete"
+                                                       Tooltip="Quitar producto"
+                                                       Color="Color.Default"
+                                                       Size="Size.Small"
+                                                       OnClick="@(() => RemoveItem(item))" />
+                                    </div>
+                                </div>
+                                <MudNumericField ShrinkLabel="true" T="decimal"
                                                  @bind-Value="item.Quantity"
                                                  Label="Cantidad"
                                                  Min="@(item.AllowsDecimal ? 0.001m : 1m)"
@@ -293,7 +299,7 @@
                                     </div>
                                 </div>
                                 <div class="d-flex gap-2 mb-2">
-                                    <MudSelect T="string"
+                                    <MudSelect ShrinkLabel="true" T="string"
                                                Value="item.DiscountType"
                                                ValueChanged="@(value => OnDiscountTypeChanged(item, value))"
                                                Label="Tipo"
@@ -303,7 +309,7 @@
                                         <MudSelectItem T="string" Value="@("%")">%</MudSelectItem>
                                         <MudSelectItem T="string" Value="@("$")">$</MudSelectItem>
                                     </MudSelect>
-                                    <MudNumericField T="decimal"
+                                    <MudNumericField ShrinkLabel="true" T="decimal"
                                                      @bind-Value="item.DiscountInput"
                                                      Label="Descuento"
                                                      Min="0m"
@@ -326,10 +332,8 @@
                             <thead>
                                 <tr>
                                     <th><div class="sales-cart-th">Producto</div></th>
-                                    <th style="width: 160px;"><div class="sales-cart-th">Presentación</div></th>
-                                    <th style="width: 180px;"><div class="sales-cart-th">Lote</div></th>
                                     <th style="width: 120px;"><div class="sales-cart-th">Precio</div></th>
-                                    <th style="width: 90px;"><div class="sales-cart-th">Cant.</div></th>
+                                    <th style="width: 140px;"><div class="sales-cart-th">Cant.</div></th>
                                     <th style="width: 140px;"><div class="sales-cart-th">Descuento</div></th>
                                     <th style="text-align: right;"><div class="sales-cart-th justify-end">Total</div></th>
                                     <th></th>
@@ -390,44 +394,6 @@
                                             </div>
                                         </td>
                                         <td>
-                                            <MudSelect T="ProductPresentationDto"
-                                                       Value="item.SelectedPresentation"
-                                                       ValueChanged="@(value => OnPresentationChanged(item, value))"
-                                                       ToStringFunc="@(presentation => presentation.Nombre)"
-                                                       Variant="Variant.Outlined"
-                                                       Margin="Margin.Dense"
-                                                       Dense="true">
-                                                @foreach (var presentation in item.Presentations)
-                                                {
-                                                    <MudSelectItem T="ProductPresentationDto" Value="@presentation">@presentation.Nombre</MudSelectItem>
-                                                }
-                                            </MudSelect>
-                                        </td>
-                                        <td>
-                                            @if (item.Lots.Count > 0)
-                                            {
-                                                <MudSelect T="LotSelection"
-                                                           Value="item.SelectedLot"
-                                                           ValueChanged="@(value => item.SelectedLot = value)"
-                                                           ToStringFunc="@(option => option.Label)"
-                                                           Variant="Variant.Outlined"
-                                                           Margin="Margin.Dense"
-                                                           Dense="true">
-                                                    @foreach (var option in item.Lots)
-                                                    {
-                                                        <MudSelectItem T="LotSelection" Value="@option">@option.Label</MudSelectItem>
-                                                    }
-                                                </MudSelect>
-                                                @if (item.SelectedLot.Lot is { } selectedLot
-                                                     && item.BaseQuantity > selectedLot.Quantity)
-                                                {
-                                                    <MudText Typo="Typo.caption" Color="Color.Warning">
-                                                        Solo @selectedLot.Quantity.ToString("0.###", Culture) disponibles.
-                                                    </MudText>
-                                                }
-                                            }
-                                        </td>
-                                        <td>
                                             @if (item.HasPromotionSavings)
                                             {
                                                 <div style="text-decoration:line-through; color:#888;">
@@ -443,18 +409,19 @@
                                             }
                                         </td>
                                         <td>
-                                            <MudNumericField T="decimal"
+                                            <MudNumericField ShrinkLabel="true" T="decimal"
                                                              @bind-Value="item.Quantity"
                                                              Min="@(item.AllowsDecimal ? 0.001m : 1m)"
                                                              Step="@(item.AllowsDecimal ? 0.001m : 1m)"
                                                              Format="0.####"
                                                              HideSpinButtons="true"
                                                              Variant="Variant.Outlined"
-                                                             Margin="Margin.Dense" />
+                                                             Margin="Margin.Dense"
+                                                             Style="width: 120px;" />
                                         </td>
                                         <td>
                                             <div class="d-flex gap-1">
-                                                <MudSelect T="string"
+                                                <MudSelect ShrinkLabel="true" T="string"
                                                            Value="item.DiscountType"
                                                            ValueChanged="@(value => OnDiscountTypeChanged(item, value))"
                                                            Variant="Variant.Outlined"
@@ -463,7 +430,7 @@
                                                     <MudSelectItem T="string" Value="@("%")">%</MudSelectItem>
                                                     <MudSelectItem T="string" Value="@("$")">$</MudSelectItem>
                                                 </MudSelect>
-                                                <MudNumericField T="decimal"
+                                                <MudNumericField ShrinkLabel="true" T="decimal"
                                                                  @bind-Value="item.DiscountInput"
                                                                  Min="0m"
                                                                  Immediate="true"
@@ -475,10 +442,27 @@
                                         </td>
                                         <td style="text-align: right;">@Format(item.Total)</td>
                                         <td style="text-align: right;">
-                                            <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                                           Color="Color.Default"
-                                                           Size="Size.Small"
-                                                           OnClick="@(() => RemoveItem(item))" />
+                                            <div class="d-flex align-center justify-end gap-1">
+                                                @if (item.SelectedLot.Lot is { } selectedLot
+                                                     && item.BaseQuantity > selectedLot.Quantity)
+                                                {
+                                                    <MudTooltip Text="El lote no tiene cantidad suficiente">
+                                                        <MudIcon Icon="@Icons.Material.Filled.Warning"
+                                                                 Color="Color.Warning"
+                                                                 Size="Size.Small" />
+                                                    </MudTooltip>
+                                                }
+                                                <SbxIconButton Icon="@Icons.Material.Filled.MoreVert"
+                                                               Tooltip="Presentación y lote"
+                                                               Color="Color.Default"
+                                                               Size="Size.Small"
+                                                               OnClick="@(() => OpenCartItemDetailAsync(item))" />
+                                                <SbxIconButton Icon="@Icons.Material.Filled.Delete"
+                                                               Tooltip="Quitar producto"
+                                                               Color="Color.Default"
+                                                               Size="Size.Small"
+                                                               OnClick="@(() => RemoveItem(item))" />
+                                            </div>
                                         </td>
                                     </tr>
                                 }
@@ -486,140 +470,137 @@
                         </MudSimpleTable>
                     </div>
 
-                    @if (sellers.Count == 0)
-                    {
-                        <MudText Typo="Typo.caption" Color="Color.Warning" Class="mb-2">
-                            No hay vendedores activos.
-                        </MudText>
-                    }
+                    <MudGrid Spacing="1" Class="mb-4">
+                        <MudItem xs="12" md="6">
+                            <MudPaper Outlined="true" Class="pa-3" Style="height:100%;">
+                                <MudText Typo="Typo.subtitle1" Class="mb-3"><strong>Método de pago</strong></MudText>
 
-                    <MudSelect T="int?"
-                               @bind-Value="idVendedor"
-                               Label="Vendedor"
-                               Variant="Variant.Outlined"
-                               Margin="Margin.Dense"
-                               Disabled="sellers.Count == 0"
-                               Class="mb-4"
-                               FullWidth="true">
-                        @foreach (var seller in sellers)
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)seller.IdVendedor)">@seller.Name</MudSelectItem>
-                        }
-                    </MudSelect>
-
-                    <MudGrid Class="mb-4">
-                        <MudItem xs="12" sm="6">
-                            <MudSelect T="int?"
-                                       Value="idMetodoPago"
-                                       ValueChanged="OnPaymentMethodChanged"
-                                       Label="Método de pago"
-                                       Variant="Variant.Outlined"
-                                       Margin="Margin.Dense">
-                                @foreach (var method in paymentMethods)
-                                {
-                                    <MudSelectItem T="int?" Value="@((int?)method.IdMetodoPago)">@method.Name</MudSelectItem>
-                                }
-                            </MudSelect>
-                        </MudItem>
-                        @if (AllowsBankSelection)
-                        {
-                            <MudItem xs="12" sm="6">
-                                <MudSelect T="int?"
-                                           @bind-Value="idBanco"
-                                           Label="Banco"
+                                <MudSelect ShrinkLabel="true" T="int?"
+                                           Value="idMetodoPago"
+                                           ValueChanged="OnPaymentMethodChanged"
+                                           Label="Método"
                                            Variant="Variant.Outlined"
-                                           Margin="Margin.Dense">
-                                    @foreach (var bank in banks)
+                                           Margin="Margin.Dense"
+                                           FullWidth="true"
+                                           Class="mb-0">
+                                    @foreach (var method in paymentMethods)
                                     {
-                                        <MudSelectItem T="int?" Value="@((int?)bank.IdBanco)">@bank.Name</MudSelectItem>
+                                        <MudSelectItem T="int?" Value="@((int?)method.IdMetodoPago)">@method.Name</MudSelectItem>
                                     }
                                 </MudSelect>
-                            </MudItem>
-                        }
-                        @if (IsCashPayment)
-                        {
-                            <MudItem xs="12" sm="6">
-                                <MudNumericField T="decimal"
-                                                 @bind-Value="cashReceived"
-                                                 Label="Efectivo recibido"
-                                                 Min="0m"
-                                                 Immediate="true"
-                                                 Variant="Variant.Outlined"
-                                                 Margin="Margin.Dense"
-                                                 OnKeyDown="OnCashReceivedKeyDownAsync" />
-                            </MudItem>
-                        }
-                        @if (IsMixedPayment)
-                        {
-                            <MudItem xs="12">
-                                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
-                                    Al confirmar, se abrirá el detalle de métodos de pago.
-                                </MudAlert>
-                            </MudItem>
-                        }
-                        @if (ShowReference)
-                        {
-                            <MudItem xs="12">
-                                <MudTextField @bind-Value="paymentReference"
-                                              Label="Referencia"
-                                              Variant="Variant.Outlined"
-                                              Margin="Margin.Dense"
-                                              MaxLength="100"
-                                              Clearable="true" />
-                            </MudItem>
-                        }
+
+                                @if (AllowsBankSelection)
+                                {
+                                    <div style="height: 12px;"></div>
+
+                                    <MudSelect ShrinkLabel="true" T="int?"
+                                               @bind-Value="idBanco"
+                                               Label="Banco"
+                                               Variant="Variant.Outlined"
+                                               Margin="Margin.Dense"
+                                               FullWidth="true">
+                                        @foreach (var bank in banks)
+                                        {
+                                            <MudSelectItem T="int?" Value="@((int?)bank.IdBanco)">@bank.Name</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+
+                                @if (IsCashPayment)
+                                {
+                                    <div style="height: 12px;"></div>
+
+                                    <MudNumericField ShrinkLabel="true" T="decimal"
+                                                     @bind-Value="cashReceived"
+                                                     Label="Valor recibido"
+                                                     Min="0m"
+                                                     Immediate="true"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     FullWidth="true"
+                                                     OnKeyDown="OnCashReceivedKeyDownAsync" />
+                                }
+
+                                @if (IsMixedPayment)
+                                {
+                                    <div style="height: 12px;"></div>
+
+                                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
+                                        Al confirmar, se abrirá el detalle de métodos de pago.
+                                    </MudAlert>
+                                }
+
+                                @if (ShowReference)
+                                {
+                                    <div style="height: 12px;"></div>
+
+                                    <MudTextField ShrinkLabel="true" @bind-Value="paymentReference"
+                                                  Label="Referencia"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense"
+                                                  MaxLength="100"
+                                                  Clearable="true"
+                                                  FullWidth="true" />
+                                }
+                            </MudPaper>
+                        </MudItem>
+
+                        <MudItem xs="12" md="6">
+                            <MudPaper Outlined="true" Class="pa-3" Style="height:100%;">
+                                <MudText Typo="Typo.subtitle1" Class="mb-3"><strong>Resumen de venta</strong></MudText>
+
+                                <div class="d-flex justify-space-between align-center mb-2">
+                                    <MudText Typo="Typo.body2">Cantidad</MudText>
+                                    <MudText Typo="Typo.subtitle1">@ItemsCount.ToString("0.####", Culture)</MudText>
+                                </div>
+                                <div class="d-flex justify-space-between align-center mb-2">
+                                    <MudText Typo="Typo.body2">Subtotal</MudText>
+                                    <MudText Typo="Typo.subtitle1">@Format(SubtotalAmount)</MudText>
+                                </div>
+                                <div class="d-flex justify-space-between align-center mb-2">
+                                    <MudText Typo="Typo.body2">Descuento</MudText>
+                                    <MudText Typo="Typo.subtitle1">@Format(DiscountAmount)</MudText>
+                                </div>
+                                <div class="d-flex justify-space-between align-center mb-2">
+                                    <MudText Typo="Typo.body2">Impuesto</MudText>
+                                    <MudText Typo="Typo.subtitle1">@Format(TaxAmount)</MudText>
+                                </div>
+
+                                <MudDivider Class="my-3" />
+
+                                <div class="d-flex justify-space-between align-center">
+                                    <MudText Typo="Typo.h6"><strong>TOTAL</strong></MudText>
+                                    <MudText Typo="Typo.h5" Color="Color.Primary"><strong>@Format(Total)</strong></MudText>
+                                </div>
+
+                                @if (IsCashPayment)
+                                {
+                                    <div class="d-flex justify-space-between align-center mt-3">
+                                        <MudText Typo="Typo.h6"><strong>CAMBIO</strong></MudText>
+                                        <MudText Typo="Typo.h6" Color="@ChangeColor"><strong>@Format(ChangeAmount)</strong></MudText>
+                                    </div>
+                                }
+                            </MudPaper>
+                        </MudItem>
                     </MudGrid>
 
-                    <div class="d-flex justify-end mb-4">
-                        <div style="min-width:280px;">
-                            @if (IsCashPayment)
-                            {
-                                <div class="d-flex justify-space-between mb-2">
-                                    <MudText Typo="Typo.body1"><strong>Vueltas</strong></MudText>
-                                    <MudText Typo="Typo.body1" Color="@ChangeColor"><strong>@Format(ChangeAmount)</strong></MudText>
-                                </div>
-                                <MudDivider Class="mb-2" />
-                            }
-                            <div class="d-flex justify-space-between">
-                                <MudText Typo="Typo.body2">Cantidad</MudText>
-                                <MudText Typo="Typo.body2">@ItemsCount.ToString("0.####", Culture)</MudText>
-                            </div>
-                            <div class="d-flex justify-space-between">
-                                <MudText Typo="Typo.body2">Subtotal</MudText>
-                                <MudText Typo="Typo.body2">@Format(SubtotalAmount)</MudText>
-                            </div>
-                            <div class="d-flex justify-space-between">
-                                <MudText Typo="Typo.body2">Descuento</MudText>
-                                <MudText Typo="Typo.body2">@Format(DiscountAmount)</MudText>
-                            </div>
-                            <div class="d-flex justify-space-between mb-2">
-                                <MudText Typo="Typo.body2">Impuesto</MudText>
-                                <MudText Typo="Typo.body2">@Format(TaxAmount)</MudText>
-                            </div>
-                            <MudDivider Class="mb-2" />
-                            <div class="d-flex justify-space-between align-center">
-                                <MudText Typo="Typo.h6"><strong>TOTAL</strong></MudText>
-                                <MudText Typo="Typo.h6" Color="Color.Primary"><strong>@Format(Total)</strong></MudText>
-                            </div>
-                        </div>
-                    </div>
-
                     <AuthorizeView Policy="@MenuPolicies.VentasCreate">
-                        <div class="d-flex flex-column flex-sm-row gap-2">
-                            <MudButton Variant="Variant.Filled"
-                                       Color="Color.Default"
-                                       FullWidth="true"
-                                       OnClick="ConfirmAsync"
-                                       Disabled="busy || !cashChecked || openCashSession is null">
-                                @(busy ? "Procesando..." : "Confirmar venta")
-                            </MudButton>
-                        </div>
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Success"
+                                   Size="Size.Large"
+                                   FullWidth="true"
+                                   StartIcon="@Icons.Material.Filled.Check"
+                                   OnClick="ConfirmAsync"
+                                   Disabled="busy || !cashChecked || openCashSession is null"
+                                   Style="min-height: 48px; font-size: 1rem; font-weight: 700;">
+                            @(busy ? "Procesando..." : $"Confirmar venta - {Format(Total)}")
+                        </MudButton>
                     </AuthorizeView>
                 }
             </MudCardContent>
         </MudCard>
-    </MudItem>
-</MudGrid>
+    </section>
+</div>
 
 @code {
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
@@ -645,8 +626,12 @@
     private int suspendedSaleCount;
     private int? suspendedSaleId;
     private ProductListItem selectedProduct = default!;
-    private readonly List<CartItem> cart = [];
+    private MudAutocomplete<ProductListItem>? productAutocomplete;
+    private string? lastProductSearchTerm;
+    private bool productSelectionHandled;
+    private bool suppressProductSearchOpen;
     private IReadOnlyList<ProductListItem> quickProducts = [];
+    private readonly List<CartItem> cart = [];
 
     [SupplyParameterFromQuery(Name = "cotizacion")]
     public int? CotizacionId { get; set; }
@@ -858,6 +843,8 @@
 
     private async Task<IEnumerable<ProductListItem>> SearchProductsAsync(string? value, CancellationToken token)
     {
+        lastProductSearchTerm = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        productSelectionHandled = false;
         searchError = null;
         try
         {
@@ -1131,7 +1118,8 @@
             {
                 ["Title"] = "Reemplazar venta en curso",
                 ["Message"] = "Ya hay una venta en curso. ¿Desea reemplazarla por la venta suspendida?",
-                ["ConfirmText"] = "Reemplazar"
+                ["ConfirmText"] = "Reemplazar",
+                ["ConfirmIcon"] = Icons.Material.Filled.SwapHoriz
             };
             var confirmOptions = new DialogOptions
             {
@@ -1329,8 +1317,126 @@
         }
 
         selectedProduct = product;
+        productSelectionHandled = true;
+
+        var raw = lastProductSearchTerm;
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            try
+            {
+                var match = await Products.FindByBarcodeAsync(raw, CancellationToken.None);
+                if (match is not null && match.Product.Id == product.Id)
+                {
+                    await OnBarcodeScannedAsync(match);
+                    selectedProduct = default!;
+                    return;
+                }
+            }
+            catch (Exception exception)
+            {
+                saleError = exception.Message;
+                Snackbar.Add(exception.Message, Severity.Error);
+            }
+        }
+
         await AddAsync(product);
         selectedProduct = default!;
+        await ClearProductSearchAsync();
+    }
+
+    private async Task OnProductKeyDownAsync(KeyboardEventArgs args)
+    {
+        suppressProductSearchOpen = false;
+
+        if (args.Key != "Enter")
+        {
+            return;
+        }
+
+        if (productSelectionHandled)
+        {
+            productSelectionHandled = false;
+            return;
+        }
+
+        var raw = lastProductSearchTerm;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return;
+        }
+
+        try
+        {
+            var match = await Products.FindByBarcodeAsync(raw, CancellationToken.None);
+            if (match is null)
+            {
+                return;
+            }
+
+            await OnBarcodeScannedAsync(match);
+            selectedProduct = default!;
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task CloseProductMenuLaterAsync()
+    {
+        try
+        {
+            await Task.Delay(500);
+            await InvokeAsync(async () =>
+            {
+                if (productAutocomplete is not null)
+                {
+                    await productAutocomplete.CloseMenuAsync();
+                }
+            });
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+        }
+    }
+
+    private async Task ClearProductSearchSuppressionAsync()
+    {
+        await Task.Delay(1000);
+        suppressProductSearchOpen = false;
+    }
+
+    private async Task OnProductSearchOpenChanged(bool open)
+    {
+        if (open && suppressProductSearchOpen && productAutocomplete is not null)
+        {
+            await productAutocomplete.CloseMenuAsync();
+        }
+    }
+
+    private async Task ClearProductSearchAsync()
+    {
+        try
+        {
+            lastProductSearchTerm = null;
+            productSelectionHandled = false;
+            suppressProductSearchOpen = true;
+            _ = ClearProductSearchSuppressionAsync();
+            await JS.InvokeVoidAsync("sbx.clearProductSearchLoop");
+
+            if (productAutocomplete is not null)
+            {
+                await productAutocomplete.CloseMenuAsync();
+            }
+
+            _ = CloseProductMenuLaterAsync();
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+        }
     }
 
     private async Task OnBarcodeScannedAsync(ProductBarcodeMatchDto match)
@@ -1344,6 +1450,7 @@
         }
 
         await AddAsync(match.Product, match.Presentation.Id, match.Barcode);
+        await ClearProductSearchAsync();
     }
 
     private async Task AddAsync(
@@ -1435,6 +1542,37 @@
         if (item.Quantity < (item.AllowsDecimal ? 0.001m : 1m))
         {
             item.Quantity = item.AllowsDecimal ? 0.001m : 1m;
+        }
+    }
+
+    private async Task OpenCartItemDetailAsync(CartItem item)
+    {
+        var parameters = new DialogParameters<CartItemDetailDialog>
+        {
+            { x => x.ProductName, item.Product.Name },
+            { x => x.Presentations, item.Presentations },
+            { x => x.SelectedPresentation, item.SelectedPresentation },
+            { x => x.Lots, item.Lots },
+            { x => x.SelectedLot, item.SelectedLot }
+        };
+
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<CartItemDetailDialog>(
+            "Detalle producto",
+            parameters,
+            options);
+
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: CartItemDetailResult detail })
+        {
+            OnPresentationChanged(item, detail.Presentation);
+            item.SelectedLot = detail.Lot;
         }
     }
 

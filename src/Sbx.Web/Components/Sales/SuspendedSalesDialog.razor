@@ -38,16 +38,16 @@
                 <MudTd DataLabel="Acciones">
                     <div class="d-flex">
                         <AuthorizeView Policy="@MenuPolicies.VentasCreate">
-                            <MudIconButton Icon="@Icons.Material.Filled.Restore"
+                            <SbxIconButton Icon="@Icons.Material.Filled.Restore"
+                                           Tooltip="Recuperar venta"
                                            Color="Color.Default"
                                            Size="Size.Small"
-                                           OnClick="@(() => RecoverAsync(row))"
-                                           title="Recuperar venta" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Cancel"
+                                           OnClick="@(() => RecoverAsync(row))" />
+                            <SbxIconButton Icon="@Icons.Material.Filled.Cancel"
+                                           Tooltip="Anular venta suspendida"
                                            Color="Color.Default"
                                            Size="Size.Small"
-                                           OnClick="@(() => CancelAsync(row))"
-                                           title="Anular venta suspendida" />
+                                           OnClick="@(() => CancelAsync(row))" />
                         </AuthorizeView>
                     </div>
                 </MudTd>
@@ -61,7 +61,9 @@
         </MudTable>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Close">Cerrar</MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Close"
+                       Tooltip="Cerrar"
+                       OnClick="Close" />
     </DialogActions>
 </MudDialog>
 
@@ -134,7 +136,8 @@
         {
             ["Title"] = "Anular venta suspendida",
             ["Message"] = $"¿Anular la venta suspendida del {row.CreatedAt:g} por {Format(row.Total)}?",
-            ["ConfirmText"] = "Anular"
+            ["ConfirmText"] = "Anular",
+            ["ConfirmIcon"] = Icons.Material.Filled.Cancel
         };
         var options = new DialogOptions
         {

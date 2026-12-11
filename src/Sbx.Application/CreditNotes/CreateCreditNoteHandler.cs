@@ -20,7 +20,8 @@ public sealed class CreateCreditNoteHandler(
     ICurrentUser currentUser,
     ICreditNoteRepository repository,
     INumberingRepository numberingRepository,
-    IStockRepository stockRepository) : ICreateCreditNoteUseCase
+    IStockRepository stockRepository,
+    IPackageAssemblyRepository? packageAssemblyRepository = null) : ICreateCreditNoteUseCase
 {
     public const int CreditNoteDocumentType = 22;
     public const string InventoryEntryType = "Nota crédito";
@@ -126,6 +127,7 @@ public sealed class CreateCreditNoteHandler(
 
             var idNotaCredito = await repository.CreateAsync(creditNote, cancellationToken);
             await RegisterInventoryEntryAsync(
+                tenantId,
                 command.IdTienda,
                 sale,
                 number,
@@ -151,6 +153,7 @@ public sealed class CreateCreditNoteHandler(
     }
 
     private async Task RegisterInventoryEntryAsync(
+        int tenantId,
         int idTienda,
         CreditNoteSaleDto sale,
         DocumentNumber number,
@@ -158,8 +161,48 @@ public sealed class CreateCreditNoteHandler(
         int userId,
         CancellationToken cancellationToken)
     {
-        var trackedLines = sale.Lines.Where(line => line.IsInventoryTracked).ToList();
-        if (trackedLines.Count == 0)
+        var receiptLines = new List<StockReceiptLine>();
+
+        foreach (var line in sale.Lines.Where(line => line.IsInventoryTracked))
+        {
+            if (string.Equals(line.TipoProducto, "Paquete", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(line.Lot)
+                && packageAssemblyRepository is not null)
+            {
+                var assembly = await packageAssemblyRepository.GetByLotAsync(
+                    tenantId,
+                    idTienda,
+                    line.IdProducto,
+                    line.Lot,
+                    cancellationToken);
+                if (assembly is not null
+                    && string.Equals(assembly.Estado, "REGISTRADO", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddPackageComponentReturns(
+                        assembly,
+                        line.BaseQuantity > 0m ? line.BaseQuantity : line.Quantity,
+                        receiptLines);
+                    continue;
+                }
+            }
+
+            var quantity = line.BaseQuantity > 0m ? line.BaseQuantity : line.Quantity;
+            receiptLines.Add(new StockReceiptLine(
+                line.IdProducto,
+                GetReturnLot(line.Lot),
+                line.Expiration ?? InventoryDates.NoExpiration,
+                quantity,
+                line.Cost,
+                0m,
+                0m,
+                line.IdPresentacion,
+                string.IsNullOrWhiteSpace(line.PresentationName) ? null : line.PresentationName,
+                line.FactorBase > 0m ? line.FactorBase : 1m,
+                quantity,
+                line.Quantity));
+        }
+
+        if (receiptLines.Count == 0)
         {
             return;
         }
@@ -175,21 +218,62 @@ public sealed class CreateCreditNoteHandler(
             number.ToString(),
             $"Nota crédito {number} - venta {sale.Number} - {motivo}",
             userId,
-            trackedLines.Select(line => new StockReceiptLine(
-                line.IdProducto,
-                GetReturnLot(line.Lot),
-                line.Expiration ?? InventoryDates.NoExpiration,
-                line.BaseQuantity > 0 ? line.BaseQuantity : line.Quantity,
-                line.Cost,
-                0m,
-                0m,
-                line.IdPresentacion,
-                string.IsNullOrWhiteSpace(line.PresentationName) ? null : line.PresentationName,
-                line.FactorBase > 0 ? line.FactorBase : 1m,
-                line.BaseQuantity > 0 ? line.BaseQuantity : line.Quantity,
-                line.Quantity)).ToList());
+            receiptLines);
 
         await stockRepository.CreateReceiptAsync(receipt, cancellationToken);
+    }
+
+    private static void AddPackageComponentReturns(
+        PackageAssemblyDto assembly,
+        decimal returnedPackages,
+        ICollection<StockReceiptLine> receiptLines)
+    {
+        var remaining = assembly.Components
+            .GroupBy(component => (component.IdProducto, component.IdPresentacion))
+            .ToDictionary(
+                group => group.Key,
+                group => group.First().CantidadPorPaquete * returnedPackages);
+
+        foreach (var component in assembly.Components)
+        {
+            var key = (component.IdProducto, component.IdPresentacion);
+            if (!remaining.TryGetValue(key, out var needed) || needed <= 0m)
+            {
+                continue;
+            }
+
+            var take = Math.Min(component.CantidadBase, needed);
+            if (take <= 0m)
+            {
+                continue;
+            }
+
+            var factor = component.FactorPresentacion > 0m
+                ? component.FactorPresentacion
+                : 1m;
+            receiptLines.Add(new StockReceiptLine(
+                component.IdProducto,
+                string.IsNullOrWhiteSpace(component.Lot) ? ReturnLot : component.Lot.Trim(),
+                component.Expiration,
+                take,
+                component.CostoUnitario,
+                0m,
+                0m,
+                component.IdPresentacion,
+                string.IsNullOrWhiteSpace(component.PresentationName)
+                    ? null
+                    : component.PresentationName,
+                factor,
+                take,
+                decimal.Round(take / factor, 4, MidpointRounding.AwayFromZero)));
+            remaining[key] = needed - take;
+        }
+
+        if (remaining.Values.Any(value => value > 0.0001m))
+        {
+            throw new InvalidOperationException(
+                "El armado del paquete no tiene detalle suficiente para restaurar los componentes.");
+        }
     }
 
     private static string GetReturnLot(string? lot)

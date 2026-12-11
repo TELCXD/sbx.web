@@ -1,7 +1,12 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 using Sbx.Application.Abstractions;
 using Sbx.Application.Auth;
@@ -32,6 +37,7 @@ using Sbx.Printing;
 using Sbx.Web.Authentication;
 using Sbx.Web.Components;
 using Sbx.Web.Endpoints;
+using Sbx.Web.Security;
 using Sbx.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -45,18 +51,48 @@ var scriptsDirectory = builder.Configuration["Sbx:ScriptsDirectory"] is { Length
     ? Path.GetFullPath(configuredScripts, builder.Environment.ContentRootPath)
     : Path.Combine(AppContext.BaseDirectory, "db", "migrations");
 
+// Claves de Data Protection persistentes y compartidas en SQL Server.
+// Esto mantiene válidas las cookies de autenticación después de reinicios,
+// reciclajes del pool o cambios de instancia.
+builder.Services
+    .AddDataProtection()
+    .SetApplicationName("Sbx");
+
+builder.Services.AddSingleton<IXmlRepository>(sp =>
+    new SqlDataProtectionKeyRepository(
+        connectionString,
+        sp.GetRequiredService<ILogger<SqlDataProtectionKeyRepository>>()));
+
+builder.Services.AddOptions<KeyManagementOptions>()
+    .Configure<IXmlRepository>((options, repository) =>
+    {
+        options.XmlRepository = repository;
+    });
+
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();
 builder.Services.AddMudServices();
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents(options =>
+    {
+        options.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(10);
+        options.DisconnectedCircuitMaxRetained = 100;
+    });
+
+builder.Services.Configure<HubOptions>(options =>
+{
+    options.MaximumReceiveMessageSize = 1024 * 1024;
+    options.ClientTimeoutInterval = TimeSpan.FromSeconds(60);
+    options.KeepAliveInterval = TimeSpan.FromSeconds(15);
+    options.HandshakeTimeout = TimeSpan.FromSeconds(30);
+});
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
         options.LoginPath = "/login";
         options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.SameSite = SameSiteMode.Lax;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
         options.Events.OnValidatePrincipal = async context =>
@@ -66,6 +102,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             {
                 return;
             }
+
+            var logger = context.HttpContext.RequestServices
+                .GetRequiredService<ILoggerFactory>()
+                .CreateLogger("Sbx.Auth");
 
             try
             {
@@ -77,9 +117,17 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 {
                     return;
                 }
+
+                logger.LogWarning(
+                    "Cookie rechazada: el tenant {TenantId} está inactivo o no existe.",
+                    tenantId);
             }
-            catch
+            catch (Exception exception)
             {
+                logger.LogWarning(
+                    exception,
+                    "No se pudo validar el tenant {TenantId}; se conserva la sesión.",
+                    tenantId);
                 return;
             }
 
@@ -112,6 +160,7 @@ builder.Services.AddScoped<IPlatformAdminContext>(sp => sp.GetRequiredService<Cu
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProductQueries, ProductQueries>();
 builder.Services.AddScoped<IProductCommands, ProductCommands>();
+builder.Services.AddScoped<IAssemblePackageUseCase, AssemblePackageHandler>();
 builder.Services.AddScoped<IPromotionQueries, PromotionQueries>();
 builder.Services.AddScoped<IPromotionPricingService, PromotionPricingService>();
 builder.Services.AddScoped<ITenantAdminQueries, TenantAdminQueries>();
@@ -159,6 +208,9 @@ builder.Services.AddScoped<IInventoryStockExcelExporter, ClosedXmlInventoryStock
 builder.Services.AddScoped<IInventoryStockPdfExporter, QuestPdfInventoryStockGenerator>();
 builder.Services.AddScoped<IInventoryMovementExcelExporter, ClosedXmlInventoryMovementExporter>();
 builder.Services.AddScoped<IInventoryMovementPdfExporter, QuestPdfInventoryMovementGenerator>();
+builder.Services.AddScoped<IKardexQueries, KardexQueries>();
+builder.Services.AddScoped<IKardexExcelExporter, ClosedXmlKardexExporter>();
+builder.Services.AddScoped<IKardexPdfExporter, QuestPdfKardexGenerator>();
 builder.Services.AddScoped<IInventoryAlertExcelExporter, ClosedXmlInventoryAlertExporter>();
 builder.Services.AddScoped<IInventoryAlertPdfExporter, QuestPdfInventoryAlertGenerator>();
 builder.Services.AddScoped<ISaleHistoryExcelExporter, ClosedXmlSaleHistoryExporter>();
@@ -223,6 +275,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapPrintAgentEndpoints();
+app.MapGet("/health", () => Results.Ok("OK"));
 
 app.MapPost("/auth/signout", async (HttpContext context) =>
 {

@@ -3,6 +3,7 @@ using Sbx.Application.Abstractions;
 using Sbx.Application.Catalog;
 using Sbx.Application.Inventory;
 using Sbx.Application.Services;
+using Sbx.Domain.Catalog;
 using Sbx.Domain.Inventory;
 
 namespace Sbx.UnitTests;
@@ -174,6 +175,81 @@ public class ProductSaveHandlerTests
         Assert.False(session.Committed);
     }
 
+    [Fact]
+    public async Task CreateAsync_Package_SavesComponentsAndForcesInventory()
+    {
+        var session = new FakeDbSession();
+        var productCommands = new FakeProductCommands();
+        var packageRepository = new FakeProductPackageRepository();
+        var products = new PackageProductRepository(
+        [
+            new Product
+            {
+                Id = 2,
+                Name = "Vino",
+                TipoProducto = ProductTypes.Individual,
+                IsInventoryTracked = true,
+                BaseCost = 100m
+            },
+            new Product
+            {
+                Id = 3,
+                Name = "Queso",
+                TipoProducto = ProductTypes.Individual,
+                IsInventoryTracked = true,
+                BaseCost = 200m
+            }
+        ]);
+        var handler = new ProductSaveHandler(
+            session,
+            new FakeCurrentUser(),
+            new FakeClock(),
+            productCommands,
+            products,
+            new FakeProductPresentationRepository([]),
+            new FakeInventoryMovement(),
+            new FakeStockRepository(),
+            packageRepository);
+        var request = new ProductWriteRequest(
+            "PKG-1",
+            null,
+            "Ancheta",
+            ProductTypes.Paquete,
+            0m,
+            1000m,
+            0m,
+            false,
+            null,
+            null,
+            null,
+            null,
+            "PESO");
+
+        await handler.CreateAsync(
+            request,
+            null,
+            1,
+            CancellationToken.None,
+            packageComponents:
+            [
+                new ProductPackageComponentDraft(2, null, 2m),
+                new ProductPackageComponentDraft(3, null, 1m)
+            ]);
+
+        Assert.True(session.Committed);
+        Assert.NotNull(productCommands.LastCreateRequest);
+        Assert.Equal(ProductTypes.Paquete, productCommands.LastCreateRequest!.TipoProducto);
+        Assert.Equal(400m, productCommands.LastCreateRequest.BaseCost);
+        Assert.True(productCommands.LastCreateRequest.IsInventoryTracked);
+        Assert.Equal("UNIDAD", productCommands.LastCreateRequest.SaleType);
+        Assert.NotNull(packageRepository.LastComponents);
+        Assert.Equal(2, packageRepository.LastComponents!.Count);
+        Assert.Equal(2m, packageRepository.LastComponents[0].Cantidad);
+        Assert.Equal(2m, packageRepository.LastComponents[0].CantidadBase);
+        Assert.Equal(1m, packageRepository.LastComponents[1].Cantidad);
+        Assert.Equal(1m, packageRepository.LastComponents[1].CantidadBase);
+    }
+
     private static ProductSaveHandler CreateHandler(
         FakeDbSession session,
         FakeProductCommands productCommands,
@@ -319,9 +395,13 @@ public class ProductSaveHandlerTests
     private sealed class FakeProductCommands : IProductCommands
     {
         public UpdateProductRequest? LastRequest { get; private set; }
+        public CreateProductRequest? LastCreateRequest { get; private set; }
 
         public Task<int> CreateAsync(CreateProductRequest request, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
+        {
+            LastCreateRequest = request;
+            return Task.FromResult(123);
+        }
 
         public Task UpdateAsync(int id, UpdateProductRequest request, CancellationToken cancellationToken)
         {
@@ -334,6 +414,107 @@ public class ProductSaveHandlerTests
 
         public Task RestoreAsync(int id, CancellationToken cancellationToken)
             => throw new NotSupportedException();
+    }
+
+    private sealed class PackageProductRepository(IReadOnlyList<Product> products) : IProductRepository
+    {
+        public Task<IReadOnlyList<Product>> SearchAsync(
+            string? term,
+            int take,
+            CancellationToken cancellationToken,
+            bool includeInactive = false)
+            => Task.FromResult<IReadOnlyList<Product>>([]);
+
+        public Task<IReadOnlyList<Product>> GetTopSellingAsync(
+            int idTienda,
+            int take,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Product>>([]);
+
+        public Task<IReadOnlyList<Product>> GetByIdsAsync(
+            IReadOnlyList<int> ids,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Product>>(
+                products.Where(product => ids.Contains(product.Id)).ToList());
+
+        public Task<Product?> GetByBarcodeAsync(
+            string barcode,
+            CancellationToken cancellationToken)
+            => Task.FromResult<Product?>(null);
+
+        public Task<int> CreateAsync(
+            ProductWriteRequest request,
+            int idUserAction,
+            DateTime now,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<bool> UpdateAsync(
+            int id,
+            ProductWriteRequest request,
+            int idUserAction,
+            DateTime now,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<bool> SoftDeleteAsync(
+            int id,
+            int idUserAction,
+            DateTime now,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<bool> RestoreAsync(
+            int id,
+            int idUserAction,
+            DateTime now,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<PricingData> GetPricingDataAsync(
+            int idProducto,
+            int? idCliente,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<ProductFormOptions> GetFormOptionsAsync(CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }
+
+    private sealed class FakeProductPackageRepository : IProductPackageRepository
+    {
+        public IReadOnlyList<ProductPackageComponentRequest>? LastComponents { get; private set; }
+
+        public Task<IReadOnlyList<ProductPackageComponentDto>> GetComponentsAsync(
+            int tenantId,
+            int idProductoPaquete,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<ProductPackageComponentDto>>([]);
+
+        public Task<IReadOnlyDictionary<int, IReadOnlyList<ProductPackageComponentDto>>> GetComponentsByPackageIdsAsync(
+            int tenantId,
+            IReadOnlyList<int> ids,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyDictionary<int, IReadOnlyList<ProductPackageComponentDto>>>(
+                new Dictionary<int, IReadOnlyList<ProductPackageComponentDto>>());
+
+        public Task ReplaceComponentsAsync(
+            int tenantId,
+            int idProductoPaquete,
+            IReadOnlyList<ProductPackageComponentRequest> components,
+            int idUserAction,
+            DateTime now,
+            CancellationToken cancellationToken)
+        {
+            LastComponents = components;
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteComponentsAsync(
+            int tenantId,
+            int idProductoPaquete,
+            CancellationToken cancellationToken)
+            => Task.CompletedTask;
     }
 
     private sealed class FakeProductPresentationRepository(
@@ -459,6 +640,14 @@ public class ProductSaveHandlerTests
             => Task.CompletedTask;
 
         public Task EnsurePrincipalAsync(
+            int tenantId,
+            int idProducto,
+            int idUserAction,
+            DateTime now,
+            CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public Task DeactivateNonBaseAsync(
             int tenantId,
             int idProducto,
             int idUserAction,

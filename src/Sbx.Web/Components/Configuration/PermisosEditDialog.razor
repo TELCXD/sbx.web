@@ -7,18 +7,16 @@
             Los cambios se aplican cuando se guarda el formulario.
         </MudAlert>
         <div class="d-flex align-center flex-wrap gap-2 mb-2">
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.CheckBox"
-                       OnClick="SelectAll">
-                Marcar todo
-            </MudButton>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.CheckBoxOutlineBlank"
-                       OnClick="ClearAll">
-                Desmarcar todo
-            </MudButton>
+            <SbxIconButton Icon="@Icons.Material.Filled.CheckBox"
+                           Tooltip="Marcar todo"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="SelectAll" />
+            <SbxIconButton Icon="@Icons.Material.Filled.CheckBoxOutlineBlank"
+                           Tooltip="Desmarcar todo"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ClearAll" />
             <MudText Typo="Typo.caption" Color="Color.Secondary">
                 @SelectedCount de @TotalCount permisos seleccionados
             </MudText>
@@ -43,10 +41,14 @@
         </MudTable>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Default" Disabled="busy" OnClick="SubmitAsync">
-            Guardar
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Variant="Variant.Filled"
+                   Color="Color.Default"
+                   OnClick="SubmitAsync"
+                   Disabled="busy">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

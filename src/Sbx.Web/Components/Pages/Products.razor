@@ -12,47 +12,11 @@
 @inject ISnackbar Snackbar
 @inject IAuthorizationService AuthorizationService
 @inject IJSRuntime JsRuntime
+@inject NavigationManager Navigation
 
 <PageTitle>Productos</PageTitle>
 
 @* <MudText Typo="Typo.h3" Class="mb-6">Productos</MudText> *@
-
-<MudGrid Class="mb-4">
-    <MudItem xs="12" md="6">
-        <MudTextField T="string"
-                      @bind-Value="term"
-                      Placeholder="Buscar por nombre, SKU o código de barras..."
-                      Variant="Variant.Outlined"
-                      Adornment="Adornment.Start"
-                      AdornmentIcon="@Icons.Material.Filled.Search"
-                      Immediate="true"
-                      Margin="Margin.Dense"
-                      OnKeyDown="OnKeyDownAsync" />
-    </MudItem>
-    <MudItem xs="12" md="3" Class="d-flex align-center">
-        <MudSwitch T="bool"
-                   Value="includeDeleted"
-                   ValueChanged="OnIncludeDeletedChanged"
-                   Color="Color.Default"
-                   Label="Mostrar eliminados" />
-    </MudItem>
-    <MudItem xs="12" md="3" Class="d-flex align-center justify-end gap-2">
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   StartIcon="@Icons.Material.Filled.GridOn"
-                   OnClick="ExportExcelAsync"
-                   Disabled="@(items is null || busy)">
-            Excel
-        </MudButton>
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   StartIcon="@Icons.Material.Filled.PictureAsPdf"
-                   OnClick="ExportPdfAsync"
-                   Disabled="@(items is null || busy)">
-            PDF
-        </MudButton>
-    </MudItem>
-</MudGrid>
 
 @if (error is not null)
 {
@@ -71,15 +35,48 @@ else
               Height="500px"
               RowsPerPage="10">
         <ToolBarContent>
-            <AuthorizeView Policy="@MenuPolicies.ProductosCreate">
-                <MudButton Variant="Variant.Outlined"
+            <div class="sbx-products-toolbar">
+                <AuthorizeView Policy="@MenuPolicies.ProductosCreate">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenCreateAsync"
+                               Disabled="busy">
+                        Nuevo
+                    </MudButton>
+                </AuthorizeView>
+
+                <MudTextField ShrinkLabel="true" T="string"
+                              @bind-Value="term"
+                              Placeholder="Buscar por nombre, SKU o código de barras..."
+                              Variant="Variant.Outlined"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              Margin="Margin.Dense"
+                              OnKeyDown="OnKeyDownAsync"
+                              Style="max-width: 460px;" />
+
+                <MudSwitch T="bool"
+                           Value="includeDeleted"
+                           ValueChanged="OnIncludeDeletedChanged"
                            Color="Color.Default"
-                           OnClick="OpenCreateAsync"
-                           Disabled="busy"
-                           StartIcon="@Icons.Material.Filled.Add">
-                    Nuevo
-                </MudButton>
-            </AuthorizeView>
+                           Label="Mostrar eliminados" />
+
+                <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                               Tooltip="Excel"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="ExportExcelAsync"
+                               Disabled="@(items is null || busy)" />
+
+                <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                               Tooltip="PDF"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="ExportPdfAsync"
+                               Disabled="@(items is null || busy)" />
+            </div>
         </ToolBarContent>
         <HeaderContent>
             <MudTh>
@@ -110,6 +107,15 @@ else
             <MudTd DataLabel="Nombre">
                 <div class="d-flex align-center gap-2 flex-wrap">
                     <span>@row.Name</span>
+                    @if (string.Equals(row.TipoProducto, ProductTypes.Paquete, StringComparison.OrdinalIgnoreCase))
+                    {
+                        <MudChip T="string"
+                                 Size="Size.Small"
+                                 Color="Color.Info"
+                                 Variant="Variant.Text">
+                            Paquete
+                        </MudChip>
+                    }
                     @if (!row.Activo)
                     {
                         <MudChip T="string"
@@ -149,48 +155,62 @@ else
             </MudTd>
             <MudTd DataLabel="Acciones">
                 <div class="d-flex gap-2">
+                    <AuthorizeView Policy="@MenuPolicies.InventarioRead">
+                        <SbxIconButton Icon="@Icons.Material.Filled.History"
+                                       Tooltip="Ver Kardex"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => OpenKardex(row))" />
+                    </AuthorizeView>
                     @if (row.Activo)
                     {
                         @if (row.IsInventoryTracked)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Inventory"
+                            <SbxIconButton Icon="@Icons.Material.Filled.Inventory"
+                                           Tooltip="Ver lotes"
                                            Color="Color.Default"
                                            Size="Size.Small"
-                                           OnClick="@(() => OpenLotsAsync(row))"
-                                           title="Ver lotes" />
+                                           OnClick="@(() => OpenLotsAsync(row))" />
+                        }
+                        @if (string.Equals(row.TipoProducto, ProductTypes.Paquete, StringComparison.OrdinalIgnoreCase))
+                        {
+                            <AuthorizeView Policy="@MenuPolicies.InventarioCreate">
+                                <SbxIconButton Icon="@Icons.Material.Filled.Inventory2"
+                                               Tooltip="Armar paquete"
+                                               Color="Color.Info"
+                                               Size="Size.Small"
+                                               OnClick="@(() => OpenAssemblyAsync(row))" />
+                            </AuthorizeView>
                         }
                         <AuthorizeView Policy="@MenuPolicies.ProductosUpdate">
-                            <MudButton Size="Size.Small"
-                                       Variant="Variant.Outlined"
-                                       Color="Color.Default"
-                                       Disabled="busy"
-                                       StartIcon="@Icons.Material.Filled.Edit"
-                                       OnClick="@(() => OpenEditAsync(row))">
-                                Editar
-                            </MudButton>
+                            <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                           Tooltip="Editar"
+                                           Size="Size.Small"
+                                           Variant="Variant.Outlined"
+                                           Color="Color.Default"
+                                           Disabled="busy"
+                                           OnClick="@(() => OpenEditAsync(row))" />
                         </AuthorizeView>
                         <AuthorizeView Policy="@MenuPolicies.ProductosDelete">
-                            <MudButton Size="Size.Small"
-                                       Variant="Variant.Outlined"
-                                       Color="Color.Default"
-                                       Disabled="busy"
-                                       StartIcon="@Icons.Material.Filled.Delete"
-                                       OnClick="@(() => DeleteAsync(row))">
-                                Eliminar
-                            </MudButton>
+                            <SbxIconButton Icon="@Icons.Material.Filled.Delete"
+                                           Tooltip="Eliminar"
+                                           Size="Size.Small"
+                                           Variant="Variant.Outlined"
+                                           Color="Color.Default"
+                                           Disabled="busy"
+                                           OnClick="@(() => DeleteAsync(row))" />
                         </AuthorizeView>
                     }
                     else
                     {
                         <AuthorizeView Policy="@MenuPolicies.ProductosDelete">
-                            <MudButton Size="Size.Small"
-                                       Variant="Variant.Outlined"
-                                       Color="Color.Default"
-                                       Disabled="busy"
-                                       StartIcon="@Icons.Material.Filled.Restore"
-                                       OnClick="@(() => ReactivateAsync(row))">
-                                Reactivar
-                            </MudButton>
+                            <SbxIconButton Icon="@Icons.Material.Filled.Restore"
+                                           Tooltip="Reactivar"
+                                           Size="Size.Small"
+                                           Variant="Variant.Outlined"
+                                           Color="Color.Default"
+                                           Disabled="busy"
+                                           OnClick="@(() => ReactivateAsync(row))" />
                         </AuthorizeView>
                     }
                 </div>
@@ -337,7 +357,8 @@ else
                 IdTienda,
                 CancellationToken.None,
                 editorResult.Presentations,
-                editorResult.InitialStock);
+                editorResult.InitialStock,
+                editorResult.PackageComponents);
             await SearchAsyncCore();
             await ShowCreatedDialogAsync(id);
         }
@@ -349,6 +370,35 @@ else
         {
             busy = false;
         }
+    }
+
+    private void OpenKardex(ProductListItem item)
+        => Navigation.NavigateTo($"/inventario?producto={item.Id}&tab=kardex");
+
+    private async Task OpenAssemblyAsync(ProductListItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["IdProductoPaquete"] = item.Id
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<PackageAssemblyDialog>(
+            "Armar paquete",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        await SearchAsyncCore();
     }
 
     private async Task OpenLotsAsync(ProductListItem item)
@@ -405,7 +455,8 @@ else
                 CancellationToken.None,
                 editorResult.Presentations,
                 editorResult.InitialStock,
-                editorResult.PrincipalPrice);
+                editorResult.PrincipalPrice,
+                editorResult.PackageComponents);
             Snackbar.AddSuccess(
                 editorResult.Movement is null
                     ? "Producto actualizado."

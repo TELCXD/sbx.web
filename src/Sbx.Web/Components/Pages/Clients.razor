@@ -20,34 +20,6 @@
     <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
 }
 
-<div class="d-flex flex-wrap align-center gap-2 mb-4">
-    <MudTextField T="string"
-                  @bind-Value="filterTerm"
-                  Placeholder="Buscar documento, nombre, email o teléfono..."
-                  Variant="Variant.Outlined"
-                  Adornment="Adornment.Start"
-                  AdornmentIcon="@Icons.Material.Filled.Search"
-                  Immediate="true"
-                  Margin="Margin.Dense"
-                  Clearable="true"
-                  OnKeyDown="OnFilterKeyDownAsync"
-                  Style="max-width: 460px;" />
-    <MudButton Variant="Variant.Outlined"
-               Color="Color.Default"
-               StartIcon="@Icons.Material.Filled.GridOn"
-               OnClick="ExportExcelAsync"
-               Disabled="@(clients is null || loading)">
-        Excel
-    </MudButton>
-    <MudButton Variant="Variant.Outlined"
-               Color="Color.Default"
-               StartIcon="@Icons.Material.Filled.PictureAsPdf"
-               OnClick="ExportPdfAsync"
-               Disabled="@(clients is null || loading)">
-        PDF
-    </MudButton>
-</div>
-
 <MudTable Items="clients ?? Array.Empty<ClientRecordListItem>()"
           T="ClientRecordListItem"
           Dense="true"
@@ -62,29 +34,51 @@
     <ToolBarContent>
         <div class="sbx-inventory-toolbar">
             <AuthorizeView Policy="@MenuPolicies.ClientesCreate" Context="createClient">
-                <div class="sbx-inventory-actions">
-                    <MudButton Variant="Variant.Outlined"
+                <SbxIconButton Icon="@Icons.Material.Filled.PersonAdd"
+                               Tooltip="Nuevo cliente"
+                               Variant="Variant.Outlined"
                                Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.PersonAdd"
-                               OnClick="OpenCreateAsync">
-                        Nuevo cliente
-                    </MudButton>
-                </div>
+                               OnClick="OpenCreateAsync" />
             </AuthorizeView>
-            <div class="sbx-inventory-filters">
-                <MudSelect T="bool?"
-                           Value="filterActive"
-                           ValueChanged="OnActiveChangedAsync"
-                           Label="Estado"
+
+            <MudTextField ShrinkLabel="true" T="string"
+                          @bind-Value="filterTerm"
+                          Placeholder="Buscar documento, nombre, email o teléfono..."
+                          Variant="Variant.Outlined"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          Margin="Margin.Dense"
+                          Clearable="true"
+                          OnKeyDown="OnFilterKeyDownAsync"
+                          Style="max-width: 460px;" />
+
+            <MudSelect ShrinkLabel="true" T="bool?"
+                       Value="filterActive"
+                       ValueChanged="OnActiveChangedAsync"
+                       Label="Estado"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="false"
+                       OuterClass="sbx-inventory-tipo">
+                <MudSelectItem T="bool?" Value="@((bool?)null)">Todos</MudSelectItem>
+                <MudSelectItem T="bool?" Value="@((bool?)true)">Activos</MudSelectItem>
+                <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivos</MudSelectItem>
+            </MudSelect>
+
+            <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                           Tooltip="Excel"
                            Variant="Variant.Outlined"
-                           Margin="Margin.Dense"
-                           Clearable="false"
-                           OuterClass="sbx-inventory-tipo">
-                    <MudSelectItem T="bool?" Value="@((bool?)null)">Todos</MudSelectItem>
-                    <MudSelectItem T="bool?" Value="@((bool?)true)">Activos</MudSelectItem>
-                    <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivos</MudSelectItem>
-                </MudSelect>
-            </div>
+                           Color="Color.Default"
+                           OnClick="ExportExcelAsync"
+                           Disabled="@(clients is null || loading)" />
+
+            <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                           Tooltip="PDF"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ExportPdfAsync"
+                           Disabled="@(clients is null || loading)" />
         </div>
     </ToolBarContent>
     <HeaderContent>
@@ -117,30 +111,30 @@
         <MudTd DataLabel="Acciones">
             <div class="d-flex">
                 <AuthorizeView Policy="@MenuPolicies.ClientesUpdate" Context="editClient">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                    <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Tooltip="Editar cliente"
                                    Color="Color.Default"
                                    Size="Size.Small"
-                                   OnClick="@(() => OpenEditAsync(row))"
-                                   title="Editar cliente" />
+                                   OnClick="@(() => OpenEditAsync(row))" />
                 </AuthorizeView>
                 @if (!row.IsDefault)
                 {
                     <AuthorizeView Policy="@MenuPolicies.ClientesDelete" Context="toggleClient">
                         @if (row.Active)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.PersonOff"
+                            <SbxIconButton Icon="@Icons.Material.Filled.PersonOff"
+                                           Tooltip="Desactivar cliente"
                                            Color="Color.Default"
                                            Size="Size.Small"
-                                           OnClick="@(() => DeactivateAsync(row))"
-                                           title="Desactivar cliente" />
+                                           OnClick="@(() => DeactivateAsync(row))" />
                         }
                         else
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                            <SbxIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                                           Tooltip="Activar cliente"
                                            Color="Color.Default"
                                            Size="Size.Small"
-                                           OnClick="@(() => ActivateAsync(row))"
-                                           title="Activar cliente" />
+                                           OnClick="@(() => ActivateAsync(row))" />
                         }
                     </AuthorizeView>
                 }
@@ -346,7 +340,8 @@
         {
             ["Title"] = "Desactivar cliente",
             ["Message"] = $"¿Está seguro de desactivar el cliente {row.Name}?",
-            ["ConfirmText"] = "Desactivar"
+            ["ConfirmText"] = "Desactivar",
+            ["ConfirmIcon"] = Icons.Material.Filled.PersonOff
         };
         var options = new DialogOptions
         {

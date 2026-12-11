@@ -104,20 +104,22 @@
         </MudTable>
     </DialogContent>
     <DialogActions>
-        <MudButton StartIcon="@Icons.Material.Filled.Print"
-                   Color="Color.Default"
-                   Variant="Variant.Outlined"
-                   OnClick="ReprintPosAsync">
-            POS
-        </MudButton>
-        <MudButton StartIcon="@Icons.Material.Filled.PictureAsPdf"
-                   Color="Color.Default"
-                   Variant="Variant.Outlined"
-                   OnClick="GeneratePdfAsync">
-            PDF
-        </MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Print"
+                       Tooltip="Reimprimir POS"
+                       Color="Color.Default"
+                       Variant="Variant.Outlined"
+                       OnClick="ReprintPosAsync" />
+        <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                       Tooltip="PDF"
+                       Color="Color.Default"
+                       Variant="Variant.Outlined"
+                       OnClick="GeneratePdfAsync" />
         <MudSpacer />
-        <MudButton Color="Color.Default" Variant="Variant.Filled" OnClick="Close">Cerrar</MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Close"
+                       Tooltip="Cerrar"
+                       Color="Color.Default"
+                       Variant="Variant.Filled"
+                       OnClick="Close" />
     </DialogActions>
 </MudDialog>
 

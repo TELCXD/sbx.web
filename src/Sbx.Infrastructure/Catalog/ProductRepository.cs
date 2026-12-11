@@ -104,6 +104,22 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
         return products.ToList();
     }
 
+    public async Task<Product?> GetByIdIncludingInactiveAsync(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var sql = $"""
+            SELECT
+            {ProductProjection}
+            FROM dbo.T_Productos p
+            WHERE p.TenantId = @TenantId
+              AND p.IdProducto = @id
+            """;
+
+        return await session.Connection.QuerySingleOrDefaultAsync<Product>(
+            session.Command(sql, new { id }, cancellationToken));
+    }
+
     public async Task<Product?> GetByBarcodeAsync(
         string barcode,
         CancellationToken cancellationToken)

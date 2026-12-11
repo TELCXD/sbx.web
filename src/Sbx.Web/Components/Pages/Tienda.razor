@@ -31,20 +31,19 @@ else
             </CardHeaderContent>
             <CardHeaderActions>
                 <AuthorizeView Policy="@MenuPolicies.TiendaUpdate">
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.Edit"
-                               Disabled="busy"
-                               OnClick="OpenEditAsync">
-                        Editar
-                    </MudButton>
+                    <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Tooltip="Editar"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   Disabled="busy"
+                                   OnClick="OpenEditAsync" />
                 </AuthorizeView>
             </CardHeaderActions>
         </MudCardHeader>
         <MudCardContent>
             <MudGrid>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="int"
+                    <MudTextField ShrinkLabel="true" T="int"
                                   Value="@tienda.IdTienda"
                                   Label="IdTienda"
                                   ReadOnly="true"
@@ -52,7 +51,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@LookupName(options.IdentificationTypes, tienda.IdIdentificationType)"
                                   Label="Tipo de identificación"
                                   ReadOnly="true"
@@ -60,7 +59,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@tienda.NumeroDocumento"
                                   Label="Número de documento"
                                   ReadOnly="true"
@@ -68,7 +67,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@tienda.NombreRazonSocial"
                                   Label="Nombre o razón social"
                                   ReadOnly="true"
@@ -76,7 +75,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@LookupName(options.TipoResponsabilidades, tienda.IdTipoResponsabilidad)"
                                   Label="Tipo de responsabilidad"
                                   ReadOnly="true"
@@ -84,7 +83,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@LookupName(options.ResponsabilidadesTributarias, tienda.IdResponsabilidadTributaria)"
                                   Label="Responsabilidad tributaria"
                                   ReadOnly="true"
@@ -92,7 +91,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@LookupName(options.TipoContribuyentes, tienda.IdTipoContribuyente)"
                                   Label="Tipo de contribuyente"
                                   ReadOnly="true"
@@ -100,7 +99,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@tienda.CorreoDistribucion"
                                   Label="Correo de distribución"
                                   ReadOnly="true"
@@ -108,7 +107,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@tienda.Telefono"
                                   Label="Teléfono"
                                   ReadOnly="true"
@@ -116,7 +115,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@tienda.Direccion"
                                   Label="Dirección"
                                   ReadOnly="true"
@@ -124,7 +123,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@LookupName(options.Countries, tienda.IdCountry)"
                                   Label="País"
                                   ReadOnly="true"
@@ -132,7 +131,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@LookupName(options.Departments, tienda.IdDepartament)"
                                   Label="Departamento"
                                   ReadOnly="true"
@@ -140,7 +139,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@LookupName(options.Cities, tienda.IdCity)"
                                   Label="Ciudad"
                                   ReadOnly="true"
@@ -148,7 +147,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@LookupName(options.PostalCodes, tienda.IdCodigoPostal)"
                                   Label="Código postal"
                                   ReadOnly="true"
@@ -156,7 +155,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@LookupName(options.ActividadesEconomicas, tienda.IdActividadEconomica)"
                                   Label="Actividad económica"
                                   ReadOnly="true"
@@ -164,7 +163,7 @@ else
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="@(tienda.UpdateDate?.ToString("g") ?? "—")"
                                   Label="Última actualización"
                                   ReadOnly="true"

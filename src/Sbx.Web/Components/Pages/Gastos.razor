@@ -62,7 +62,7 @@
                             MaxDate="maxDate" />
     </MudItem>
     <MudItem xs="12" md="2">
-        <MudSelect T="int?"
+        <MudSelect ShrinkLabel="true" T="int?"
                    Value="filterCategoriaId"
                    ValueChanged="OnCategoriaChangedAsync"
                    Label="Categoría"
@@ -77,7 +77,7 @@
         </MudSelect>
     </MudItem>
     <MudItem xs="12" md="2">
-        <MudSelect T="int?"
+        <MudSelect ShrinkLabel="true" T="int?"
                    Value="filterSubcategoriaId"
                    ValueChanged="OnSubcategoriaChangedAsync"
                    Label="Subcategoría"
@@ -93,7 +93,7 @@
         </MudSelect>
     </MudItem>
     <MudItem xs="12" md="2">
-        <MudSelect T="int?"
+        <MudSelect ShrinkLabel="true" T="int?"
                    Value="filterDetalleId"
                    ValueChanged="OnDetalleChangedAsync"
                    Label="Detalle"
@@ -109,7 +109,7 @@
         </MudSelect>
     </MudItem>
     <MudItem xs="12" md="3">
-        <MudAutocomplete T="GastoSupplierLookupItem"
+        <MudAutocomplete ShrinkLabel="true" T="GastoSupplierLookupItem"
                          Value="filterSupplier"
                          ValueChanged="OnSupplierChangedAsync"
                          SearchFunc="SearchSuppliersAsync"
@@ -124,7 +124,7 @@
                          ShowProgressIndicator="true" />
     </MudItem>
     <MudItem xs="12" md="2">
-        <MudSelect T="string"
+        <MudSelect ShrinkLabel="true" T="string"
                    Value="filterState"
                    ValueChanged="OnStateChangedAsync"
                    Label="Estado"
@@ -137,7 +137,7 @@
         </MudSelect>
     </MudItem>
     <MudItem xs="12" md="4">
-        <MudTextField T="string"
+        <MudTextField ShrinkLabel="true" T="string"
                       @bind-Value="filterTerm"
                       Placeholder="Buscar en detalle, referencia o proveedor..."
                       Variant="Variant.Outlined"
@@ -164,12 +164,11 @@
     <ToolBarContent>
         <div class="d-flex justify-end w-100">
             <AuthorizeView Policy="@MenuPolicies.GastosCreate">
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Default"
-                           StartIcon="@Icons.Material.Filled.Add"
-                           OnClick="OpenCreateAsync">
-                    Nuevo gasto
-                </MudButton>
+                <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                               Tooltip="Nuevo gasto"
+                               Variant="Variant.Filled"
+                               Color="Color.Default"
+                               OnClick="OpenCreateAsync" />
             </AuthorizeView>
         </div>
     </ToolBarContent>
@@ -207,18 +206,18 @@
                 @if (row.State != "ANULADO")
                 {
                     <AuthorizeView Policy="@MenuPolicies.GastosUpdate">
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                        <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                       Tooltip="Editar gasto"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => OpenEditAsync(row))"
-                                       title="Editar gasto" />
+                                       OnClick="@(() => OpenEditAsync(row))" />
                     </AuthorizeView>
                     <AuthorizeView Policy="@MenuPolicies.GastosDelete">
-                        <MudIconButton Icon="@Icons.Material.Filled.Undo"
+                        <SbxIconButton Icon="@Icons.Material.Filled.Undo"
+                                       Tooltip="Anular gasto"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => OpenVoidAsync(row))"
-                                       title="Anular gasto" />
+                                       OnClick="@(() => OpenVoidAsync(row))" />
                     </AuthorizeView>
                 }
             </div>

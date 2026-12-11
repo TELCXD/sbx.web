@@ -32,7 +32,7 @@
 
 <MudGrid Class="mb-4">
     <MudItem xs="12" md="6">
-        <MudTextField T="string"
+        <MudTextField ShrinkLabel="true" T="string"
                       @bind-Value="filterTerm"
                       Placeholder="Buscar factura, producto, SKU, código de barras o ID..."
                       Variant="Variant.Outlined"
@@ -44,27 +44,24 @@
                       OnKeyDown="OnFilterKeyDownAsync" />
     </MudItem>
     <MudItem xs="12" md="6" Class="d-flex align-center justify-end gap-2">
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   StartIcon="@Icons.Material.Filled.GridOn"
-                   OnClick="ExportExcelAsync"
-                   Disabled="@(sales is null || loading)">
-            Excel
-        </MudButton>
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   StartIcon="@Icons.Material.Filled.PictureAsPdf"
-                   OnClick="ExportPdfAsync"
-                   Disabled="@(sales is null || loading)">
-            PDF
-        </MudButton>
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   StartIcon="@Icons.Material.Filled.Description"
-                   OnClick="ExportProductsExcelAsync"
-                   Disabled="@(sales is null || loading || exportingProducts)">
-            Excel detallado
-        </MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                       Tooltip="Excel"
+                       Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       OnClick="ExportExcelAsync"
+                       Disabled="@(sales is null || loading)" />
+        <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                       Tooltip="PDF"
+                       Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       OnClick="ExportPdfAsync"
+                       Disabled="@(sales is null || loading)" />
+        <SbxIconButton Icon="@Icons.Material.Filled.Description"
+                       Tooltip="Excel detallado"
+                       Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       OnClick="ExportProductsExcelAsync"
+                       Disabled="@(sales is null || loading || exportingProducts)" />
     </MudItem>
 </MudGrid>
 
@@ -120,29 +117,29 @@
         </MudTd>
         <MudTd DataLabel="Acciones">
             <div class="d-flex">
-                <MudIconButton Icon="@Icons.Material.Filled.Visibility"
+                <SbxIconButton Icon="@Icons.Material.Filled.Visibility"
+                               Tooltip="Ver detalle"
                                Color="Color.Default"
                                Size="Size.Small"
-                               OnClick="@(() => OpenDetailAsync(row))"
-                               title="Ver detalle" />
-                <MudIconButton Icon="@Icons.Material.Filled.Print"
+                               OnClick="@(() => OpenDetailAsync(row))" />
+                <SbxIconButton Icon="@Icons.Material.Filled.Print"
+                               Tooltip="Reimprimir POS (Térmica)"
                                Color="Color.Default"
                                Size="Size.Small"
-                               OnClick="@(() => ReprintPosAsync(row))"
-                               title="Reimprimir POS (Térmica)" />
-                <MudIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                               OnClick="@(() => ReprintPosAsync(row))" />
+                <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                               Tooltip="Factura Láser (PDF)"
                                Color="Color.Default"
                                Size="Size.Small"
-                               OnClick="@(() => GeneratePdfAsync(row))"
-                               title="Factura Láser (PDF)" />
+                               OnClick="@(() => GeneratePdfAsync(row))" />
                 @if (row.Estado != "ANULADA")
                 {
                     <AuthorizeView Policy="@MenuPolicies.NotasCreditoCreate">
-                        <MudIconButton Icon="@Icons.Material.Filled.NoteAlt"
+                        <SbxIconButton Icon="@Icons.Material.Filled.NoteAlt"
+                                       Tooltip="Generar nota crédito"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => OpenCreditNoteAsync(row))"
-                                       title="Generar nota crédito" />
+                                       OnClick="@(() => OpenCreditNoteAsync(row))" />
                     </AuthorizeView>
                 }
             </div>

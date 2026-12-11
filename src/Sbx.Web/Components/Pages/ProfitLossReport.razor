@@ -34,27 +34,24 @@
                                 Clearable="true" />
         </MudItem>
         <MudItem xs="12" md="8" Class="d-flex flex-wrap align-center gap-2">
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.FilterAlt"
-                       OnClick="LoadAsync"
-                       Disabled="loading">
-                Aplicar
-            </MudButton>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.GridOn"
-                       OnClick="ExportExcelAsync"
-                       Disabled="@(report is null || loading)">
-                Excel
-            </MudButton>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.PictureAsPdf"
-                       OnClick="ExportPdfAsync"
-                       Disabled="@(report is null || loading)">
-                PDF
-            </MudButton>
+            <SbxIconButton Icon="@Icons.Material.Filled.FilterAlt"
+                           Tooltip="Aplicar"
+                           Variant="Variant.Filled"
+                           Color="Color.Default"
+                           OnClick="LoadAsync"
+                           Disabled="loading" />
+            <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                           Tooltip="Excel"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ExportExcelAsync"
+                           Disabled="@(report is null || loading)" />
+            <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                           Tooltip="PDF"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ExportPdfAsync"
+                           Disabled="@(report is null || loading)" />
         </MudItem>
     </MudGrid>
 </MudPaper>
@@ -76,7 +73,7 @@
         @Format(Math.Abs(summary.NetProfit)) en el período seleccionado.
     </MudAlert>
 
-    <MudGrid Class="mb-4" Spacing="3">
+    <MudGrid Class="mb-4" Spacing="1">
         <MudItem xs="12" sm="6" lg="3">
             <MudPaper Outlined="true" Class="pa-4 h-100">
                 <MudText Typo="Typo.caption" Color="Color.Secondary">Total facturado</MudText>
@@ -135,7 +132,7 @@
         </MudItem>
     </MudGrid>
 
-    <MudGrid Class="mb-4" Spacing="3">
+    <MudGrid Class="mb-4" Spacing="1">
         <MudItem xs="12" lg="4">
             <MudPaper Outlined="true" Class="pa-4 h-100">
                 <MudText Typo="Typo.subtitle1" Class="mb-3">Gastos por categoría</MudText>
@@ -222,7 +219,7 @@
         </MudItem>
     </MudGrid>
 
-    <MudGrid Class="mb-4" Spacing="3">
+    <MudGrid Class="mb-4" Spacing="1">
         <MudItem xs="12" lg="6">
             <MudPaper Outlined="true" Class="pa-4 h-100">
                 <MudText Typo="Typo.subtitle1" Class="mb-3">Ventas por usuario</MudText>

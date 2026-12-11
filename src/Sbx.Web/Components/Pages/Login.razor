@@ -1,6 +1,7 @@
 @page "/login"
 @attribute [ExcludeFromInteractiveRouting]
 @layout BlankLayout
+@using Microsoft.Extensions.Logging
 
 <PageTitle>Iniciar sesión</PageTitle>
 
@@ -61,8 +62,17 @@
                     <a href="/recuperar-contrasena">¿Olvidaste tu contraseña?</a>
                 </div>
 
-                <button class="sbx-auth-button" type="submit" disabled="@busy">
-                    @(busy ? "Ingresando..." : "Ingresar")
+                <button class="sbx-auth-button" type="submit" disabled="@busy"
+                        title="@(busy ? "Ingresando..." : "Ingresar")"
+                        aria-label="@(busy ? "Ingresando..." : "Ingresar")">
+                    @if (busy)
+                    {
+                        <MudProgressCircular Size="Size.Small" Color="Color.Inherit" Indeterminate="true" />
+                    }
+                    else
+                    {
+                        <MudIcon Icon="@Icons.Material.Filled.Login" />
+                    }
                 </button>
             </EditForm>
         </section>
@@ -72,6 +82,9 @@
 @code {
     [SupplyParameterFromForm]
     public LoginModel? Input { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ReturnUrl")]
+    public string? ReturnUrl { get; set; }
 
     private string? error;
     private bool busy;
@@ -83,6 +96,9 @@
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
 
+    [Inject]
+    private ILogger<Login> Logger { get; set; } = default!;
+
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
 
@@ -93,7 +109,7 @@
         if (HttpContext?.User.Identity?.IsAuthenticated == true)
         {
             redirecting = true;
-            Navigation.NavigateTo("/", forceLoad: true);
+            Navigation.NavigateTo(SafeReturnUrl(), forceLoad: true);
         }
     }
 
@@ -116,6 +132,9 @@
                 CancellationToken.None);
             if (result is null)
             {
+                Logger.LogWarning(
+                    "Inicio de sesión fallido para {UserName}.",
+                    Input!.UserName);
                 error = "Usuario o contraseña incorrectos.";
                 return;
             }
@@ -132,6 +151,10 @@
         }
         catch (Exception exception)
         {
+            Logger.LogError(
+                exception,
+                "Error al iniciar sesión para {UserName}.",
+                Input!.UserName);
             error = exception.Message;
         }
         finally
@@ -141,8 +164,32 @@
 
         if (result is not null && error is null)
         {
-            Navigation.NavigateTo("/", forceLoad: true);
+            Navigation.NavigateTo(SafeReturnUrl(), forceLoad: true);
         }
+    }
+
+    private string SafeReturnUrl()
+    {
+        if (string.IsNullOrWhiteSpace(ReturnUrl))
+        {
+            return "/";
+        }
+
+        string decoded;
+        try
+        {
+            decoded = Uri.UnescapeDataString(ReturnUrl);
+        }
+        catch (UriFormatException)
+        {
+            return "/";
+        }
+
+        return decoded.StartsWith('/')
+               && !decoded.StartsWith("//", StringComparison.Ordinal)
+               && !decoded.Contains('\\')
+            ? decoded
+            : "/";
     }
 
     public sealed class LoginModel

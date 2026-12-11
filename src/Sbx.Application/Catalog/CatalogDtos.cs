@@ -6,8 +6,9 @@ public static class ProductTypes
 {
     public const string Individual = "Individual";
     public const string Grupo = "Grupo";
+    public const string Paquete = "Paquete";
 
-    public static readonly string[] All = [Individual, Grupo];
+    public static readonly string[] All = [Individual, Grupo, Paquete];
 }
 
 public sealed record ProductLookupOption(
@@ -106,7 +107,8 @@ public sealed record ProductEditorResult(
     ProductStockMovement? Movement,
     IReadOnlyList<ProductPresentationNodeDraft>? Presentations = null,
     ProductInitialStockDraft? InitialStock = null,
-    decimal? PrincipalPrice = null);
+    decimal? PrincipalPrice = null,
+    IReadOnlyList<ProductPackageComponentDraft>? PackageComponents = null);
 
 public sealed record ProductPresentationNodeDraft(
     string Key,

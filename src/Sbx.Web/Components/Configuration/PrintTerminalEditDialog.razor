@@ -7,12 +7,12 @@
     </TitleContent>
     <DialogContent>
         <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
-            <MudTextField T="string" @bind-Value="model.Code" Label="Código"
+            <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.Code" Label="Código"
                           Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense"
                           Disabled="@(Terminal is not null)"
                           HelperText="Ejemplo: CAJA-01. Debe coincidir con el código configurado en el agente."
                           Required="true" />
-            <MudTextField T="string" @bind-Value="model.Name" Label="Nombre"
+            <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.Name" Label="Nombre"
                           Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense"
                           HelperText="Ejemplo: Caja principal" Required="true" />
             @if (Terminal is not null)
@@ -22,11 +22,14 @@
         </MudForm>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Default" Disabled="busy || !isValid"
-                   OnClick="SubmitAsync">
-            Guardar
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Variant="Variant.Filled"
+                   Color="Color.Default"
+                   Disabled="busy || !isValid"
+                   OnClick="SubmitAsync">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

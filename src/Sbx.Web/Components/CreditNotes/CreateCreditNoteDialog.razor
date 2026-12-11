@@ -14,7 +14,7 @@
 
         @if (IdVenta is null)
         {
-            <MudAutocomplete T="CreditNoteSaleListItem"
+            <MudAutocomplete ShrinkLabel="true" T="CreditNoteSaleListItem"
                              Value="selected"
                              ValueChanged="OnSaleSelectedAsync"
                              SearchFunc="SearchSalesAsync"
@@ -102,7 +102,7 @@
                 </RowTemplate>
             </MudTable>
 
-            <MudTextField T="string"
+            <MudTextField ShrinkLabel="true" T="string"
                           @bind-Value="motivo"
                           Label="Motivo"
                           Placeholder="Motivo de la nota crédito"
@@ -114,14 +114,17 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Default"
-                   Disabled="busy || sale is null || string.IsNullOrWhiteSpace(motivo)"
-                   OnClick="SubmitAsync"
-                   StartIcon="@Icons.Material.Filled.AssignmentReturn">
-            @(busy ? "Procesando..." : "Anular venta y generar nota")
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel"
+                   Disabled="busy">Cancelar</MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.AssignmentReturn"
+                       Tooltip="@(busy ? "Procesando..." : "Anular venta y generar nota")"
+                       Variant="Variant.Filled"
+                       Color="Color.Default"
+                       Disabled="@(sale is null || string.IsNullOrWhiteSpace(motivo))"
+                       OnClick="SubmitAsync"
+                       Busy="busy" />
     </DialogActions>
 </MudDialog>
 

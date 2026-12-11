@@ -27,19 +27,18 @@
         <MudCard Style="max-width: 480px;">
             <MudCardContent>
                 <MudText Typo="Typo.h5" Class="mb-4">Abrir caja</MudText>
-                <MudNumericField T="decimal"
+                <MudNumericField ShrinkLabel="true" T="decimal"
                                  @bind-Value="initialAmount"
                                  Label="Monto inicial"
                                  Min="0m"
                                  Step="0.01m"
                                  Variant="Variant.Outlined" />
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Default"
-                           Class="mt-4"
-                           OnClick="OpenAsync"
-                           StartIcon="@Icons.Material.Filled.LockOpen">
-                    Abrir
-                </MudButton>
+                <SbxIconButton Icon="@Icons.Material.Filled.LockOpen"
+                               Tooltip="Abrir caja"
+                               Variant="Variant.Filled"
+                               Color="Color.Default"
+                               Class="mt-4"
+                               OnClick="OpenAsync" />
             </MudCardContent>
         </MudCard>
     </AuthorizeView>
@@ -74,19 +73,18 @@ else
                 <MudCard>
                     <MudCardContent>
                         <MudText Typo="Typo.h5" Class="mb-4">Cerrar caja</MudText>
-                        <MudNumericField T="decimal"
+                        <MudNumericField ShrinkLabel="true" T="decimal"
                                          @bind-Value="finalAmount"
                                          Label="Monto final declarado"
                                          Min="0m"
                                          Step="0.01m"
                                          Variant="Variant.Outlined" />
-                        <MudButton Variant="Variant.Filled"
-                                   Color="Color.Default"
-                                   Class="mt-4"
-                                   OnClick="CloseAsync"
-                                   StartIcon="@Icons.Material.Filled.Lock">
-                            Cerrar
-                        </MudButton>
+                        <SbxIconButton Icon="@Icons.Material.Filled.Lock"
+                                       Tooltip="Cerrar caja"
+                                       Variant="Variant.Filled"
+                                       Color="Color.Default"
+                                       Class="mt-4"
+                                       OnClick="CloseAsync" />
                     </MudCardContent>
                 </MudCard>
             </AuthorizeView>
@@ -129,12 +127,11 @@ else
                     <div class="d-flex flex-wrap justify-space-between align-center mb-4 gap-2">
                         <MudText Typo="Typo.h5">Salidas de efectivo</MudText>
                         <AuthorizeView Policy="@MenuPolicies.CajaCreate">
-                            <MudButton Variant="Variant.Filled"
-                                       Color="Color.Default"
-                                       StartIcon="@Icons.Material.Filled.Payments"
-                                       OnClick="OpenPaymentDialogAsync">
-                                Registrar pago
-                            </MudButton>
+                            <SbxIconButton Icon="@Icons.Material.Filled.Payments"
+                                           Tooltip="Registrar pago"
+                                           Variant="Variant.Filled"
+                                           Color="Color.Default"
+                                           OnClick="OpenPaymentDialogAsync" />
                         </AuthorizeView>
                     </div>
 
@@ -176,11 +173,11 @@ else
                                 @if (row.State == "REGISTRADO" && row.SessionState == "ABIERTA")
                                 {
                                     <AuthorizeView Policy="@MenuPolicies.CajaCreate">
-                                        <MudIconButton Icon="@Icons.Material.Filled.Undo"
+                                        <SbxIconButton Icon="@Icons.Material.Filled.Undo"
+                                                       Tooltip="Anular pago"
                                                        Color="Color.Default"
                                                        Size="Size.Small"
-                                                       OnClick="@(() => VoidPaymentAsync(row))"
-                                                       title="Anular pago" />
+                                                       OnClick="@(() => VoidPaymentAsync(row))" />
                                     </AuthorizeView>
                                 }
                             </MudTd>
@@ -243,20 +240,19 @@ else
         </MudTd>
         <MudTd DataLabel="Acciones">
             <div class="d-flex align-center gap-2">
-                <MudButton Size="Size.Small"
-                           Variant="Variant.Outlined"
-                           Color="Color.Default"
-                           StartIcon="@Icons.Material.Filled.Visibility"
-                           OnClick="@(() => OpenDetailAsync(row))">
-                    Ver detalle
-                </MudButton>
+                <SbxIconButton Icon="@Icons.Material.Filled.Visibility"
+                               Tooltip="Ver detalle"
+                               Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="@(() => OpenDetailAsync(row))" />
                 @if (row.State == "CERRADA")
                 {
-                    <MudIconButton Icon="@Icons.Material.Filled.Print"
+                    <SbxIconButton Icon="@Icons.Material.Filled.Print"
+                                   Tooltip="Reimprimir cierre"
                                    Color="Color.Default"
                                    Size="Size.Small"
-                                   OnClick="@(() => ReprintClosureAsync(row))"
-                                   title="Reimprimir cierre" />
+                                   OnClick="@(() => ReprintClosureAsync(row))" />
                 }
             </div>
         </MudTd>

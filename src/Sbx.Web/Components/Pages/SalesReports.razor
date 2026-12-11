@@ -33,7 +33,7 @@
                                 Clearable="true" />
         </MudItem>
         <MudItem xs="12" md="4" lg="3">
-            <MudSelect T="int?"
+            <MudSelect ShrinkLabel="true" T="int?"
                        @bind-Value="sellerId"
                        Label="Vendedor"
                        Variant="Variant.Outlined"
@@ -49,7 +49,7 @@
         @if (CurrentUser.IsAdmin)
         {
             <MudItem xs="12" md="4" lg="3">
-                <MudSelect T="int?"
+                <MudSelect ShrinkLabel="true" T="int?"
                            @bind-Value="userId"
                            Label="Usuario"
                            Variant="Variant.Outlined"
@@ -64,7 +64,7 @@
             </MudItem>
         }
         <MudItem xs="12" md="4" lg="3">
-            <MudAutocomplete T="ClientListItem"
+            <MudAutocomplete ShrinkLabel="true" T="ClientListItem"
                              Value="selectedClient"
                              ValueChanged="OnClientSelected"
                              SearchFunc="@SearchClientsAsync"
@@ -81,7 +81,7 @@
                              FullWidth="true" />
         </MudItem>
         <MudItem xs="12" md="4" lg="3">
-            <MudSelect T="int?"
+            <MudSelect ShrinkLabel="true" T="int?"
                        @bind-Value="paymentMethodId"
                        Label="Método de pago"
                        Variant="Variant.Outlined"
@@ -95,7 +95,7 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="4" lg="3">
-            <MudAutocomplete T="ProductListItem"
+            <MudAutocomplete ShrinkLabel="true" T="ProductListItem"
                              Value="selectedProduct"
                              ValueChanged="OnProductSelected"
                              SearchFunc="@SearchProductsAsync"
@@ -112,7 +112,7 @@
                              FullWidth="true" />
         </MudItem>
         <MudItem xs="12" md="4" lg="3">
-            <MudSelect T="string"
+            <MudSelect ShrinkLabel="true" T="string"
                        @bind-Value="estado"
                        Label="Estado"
                        Variant="Variant.Outlined"
@@ -124,7 +124,7 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="4" lg="3">
-            <MudSelect T="SalesReportGroupBy"
+            <MudSelect ShrinkLabel="true" T="SalesReportGroupBy"
                        @bind-Value="groupBy"
                        Label="Agrupar tendencia"
                        Variant="Variant.Outlined"
@@ -136,36 +136,32 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="4" lg="3" Class="d-flex align-center gap-2">
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.FilterAlt"
-                       OnClick="LoadAsync"
-                       Disabled="loading">
-                Aplicar
-            </MudButton>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.Clear"
-                       OnClick="ClearAsync"
-                       Disabled="loading">
-                Limpiar
-            </MudButton>
+            <SbxIconButton Icon="@Icons.Material.Filled.FilterAlt"
+                           Tooltip="Aplicar"
+                           Variant="Variant.Filled"
+                           Color="Color.Default"
+                           OnClick="LoadAsync"
+                           Disabled="loading" />
+            <SbxIconButton Icon="@Icons.Material.Filled.Clear"
+                           Tooltip="Limpiar"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ClearAsync"
+                           Disabled="loading" />
         </MudItem>
         <MudItem xs="12" md="8" lg="6" Class="d-flex align-center gap-2">
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.GridOn"
-                       OnClick="ExportExcelAsync"
-                       Disabled="@(report is null || loading)">
-                Excel
-            </MudButton>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.PictureAsPdf"
-                       OnClick="ExportPdfAsync"
-                       Disabled="@(report is null || loading)">
-                PDF
-            </MudButton>
+            <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                           Tooltip="Excel"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ExportExcelAsync"
+                           Disabled="@(report is null || loading)" />
+            <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                           Tooltip="PDF"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ExportPdfAsync"
+                           Disabled="@(report is null || loading)" />
         </MudItem>
     </MudGrid>
 </MudPaper>
@@ -178,7 +174,7 @@
 @if (report is not null)
 {
     var summary = report.Summary;
-    <MudGrid Class="mb-4" Spacing="3">
+    <MudGrid Class="mb-4" Spacing="1">
         <MudItem xs="12" sm="6" lg="3">
             <MudPaper Outlined="true" Class="pa-4 h-100">
                 <MudText Typo="Typo.caption" Color="Color.Secondary">Total vendido</MudText>
@@ -233,7 +229,7 @@
         </MudItem>
     </MudGrid>
 
-    <MudGrid Class="mb-4" Spacing="3">
+    <MudGrid Class="mb-4" Spacing="1">
         <MudItem xs="12" lg="8">
             <MudPaper Outlined="true" Class="pa-4 h-100">
                 <MudText Typo="Typo.subtitle1" Class="mb-3">Tendencia de ventas</MudText>
@@ -267,7 +263,7 @@
 
     <MudTabs Class="mb-4">
         <MudTabPanel Text="Usuarios">
-            <MudGrid Spacing="3" Class="pt-4">
+            <MudGrid Spacing="1" Class="pt-4">
                 <MudItem xs="12" lg="6">
                     <MudPaper Outlined="true" Class="pa-4 h-100">
                         <MudText Typo="Typo.subtitle1" Class="mb-3">Ventas por usuario</MudText>
@@ -350,7 +346,7 @@
                 </MudItem>
             </MudGrid>
 
-            <MudGrid Spacing="3">
+            <MudGrid Spacing="1">
                 <MudItem xs="12">
                     <MudPaper Outlined="true" Class="pa-4">
                         <MudText Typo="Typo.subtitle1" Class="mb-3">Resumen por usuario</MudText>
@@ -381,7 +377,7 @@
         </MudTabPanel>
 
         <MudTabPanel Text="Vendedores">
-            <MudGrid Spacing="3" Class="pt-4">
+            <MudGrid Spacing="1" Class="pt-4">
                 <MudItem xs="12">
                     <MudPaper Outlined="true" Class="pa-4">
                         <MudText Typo="Typo.subtitle1" Class="mb-3">Ventas por vendedor</MudText>

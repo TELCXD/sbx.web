@@ -15,10 +15,10 @@
 <PageTitle>@Title</PageTitle>
 
 <div class="d-flex align-center gap-2 mb-4">
-    <MudIconButton Icon="@Icons.Material.Filled.ArrowBack"
+    <SbxIconButton Icon="@Icons.Material.Filled.ArrowBack"
+                   Tooltip="Volver"
                    Color="Color.Default"
-                   OnClick="Cancel"
-                   title="Volver" />
+                   OnClick="Cancel" />
     <MudText Typo="Typo.h5">@Title</MudText>
 </div>
 
@@ -29,7 +29,7 @@
 
 <MudGrid Class="mb-4">
     <MudItem xs="12" sm="6" lg="4">
-        <MudAutocomplete T="ClientListItem"
+        <MudAutocomplete ShrinkLabel="true" T="ClientListItem"
                          Value="selectedClient"
                          ValueChanged="OnClientSelected"
                          SearchFunc="SearchClientsAsync"
@@ -46,7 +46,7 @@
                          ShowProgressIndicator="true" />
     </MudItem>
     <MudItem xs="12" sm="6" lg="4">
-        <MudSelect T="int?"
+        <MudSelect ShrinkLabel="true" T="int?"
                    @bind-Value="idVendedor"
                    Label="Vendedor"
                    Variant="Variant.Outlined"
@@ -59,7 +59,7 @@
         </MudSelect>
     </MudItem>
     <MudItem xs="12" sm="6" lg="4">
-        <MudNumericField T="int"
+        <MudNumericField ShrinkLabel="true" T="int"
                          @bind-Value="diasVencimiento"
                          Label="Días de validez"
                          Min="1"
@@ -73,7 +73,7 @@
 <ProductBarcodeScanner OnScanned="OnBarcodeScannedAsync"
                        Disabled="busy"
                        Class="mb-4" />
-<MudAutocomplete T="ProductListItem"
+<MudAutocomplete ShrinkLabel="true" T="ProductListItem"
                  Value="selectedProduct"
                  ValueChanged="OnProductSelected"
                  SearchFunc="SearchProductsAsync"
@@ -127,7 +127,7 @@ else
                 </MudText>
             </MudTd>
             <MudTd DataLabel="Presentación">
-                <MudSelect T="ProductPresentationDto"
+                <MudSelect ShrinkLabel="true" T="ProductPresentationDto"
                            Value="line.SelectedPresentation"
                            ValueChanged="@(value => OnPresentationChanged(line, value))"
                            ToStringFunc="@(presentation => presentation.Nombre)"
@@ -141,7 +141,7 @@ else
                 </MudSelect>
             </MudTd>
             <MudTd DataLabel="Cantidad">
-                <MudNumericField T="decimal"
+                <MudNumericField ShrinkLabel="true" T="decimal"
                                  @bind-Value="line.Quantity"
                                  Min="@(line.AllowsDecimal ? 0.001m : 0.01m)"
                                  Step="@(line.AllowsDecimal ? 0.001m : 1m)"
@@ -151,7 +151,7 @@ else
                                  Margin="Margin.Dense" />
             </MudTd>
             <MudTd DataLabel="Precio">
-                <MudNumericField T="decimal"
+                <MudNumericField ShrinkLabel="true" T="decimal"
                                  Value="line.UnitPrice"
                                  ValueChanged="@(value => OnUnitPriceChanged(line, value))"
                                  Min="0m"
@@ -161,7 +161,7 @@ else
                                  Margin="Margin.Dense" />
             </MudTd>
             <MudTd DataLabel="Descuento">
-                <MudNumericField T="decimal"
+                <MudNumericField ShrinkLabel="true" T="decimal"
                                  @bind-Value="line.DiscountAmount"
                                  Min="0m"
                                  Step="0.01m"
@@ -172,11 +172,11 @@ else
             <MudTd DataLabel="Impuesto" Style="text-align:right;">@Format(line.TaxAmount)</MudTd>
             <MudTd DataLabel="Total" Style="text-align:right;">@Format(line.Total)</MudTd>
             <MudTd>
-                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                <SbxIconButton Icon="@Icons.Material.Filled.Delete"
+                               Tooltip="Quitar producto"
                                Color="Color.Default"
                                Size="Size.Small"
-                               OnClick="@(() => lines.Remove(line))"
-                               title="Quitar producto" />
+                               OnClick="@(() => lines.Remove(line))" />
             </MudTd>
         </RowTemplate>
     </MudTable>
@@ -203,15 +203,19 @@ else
 }
 
 <div class="d-flex justify-end gap-2">
-    <MudButton Variant="Variant.Outlined" OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
+    <SbxIconButton Icon="@Icons.Material.Filled.Close"
+                   Tooltip="Cancelar"
+                   Variant="Variant.Outlined"
+                   OnClick="Cancel"
+                   Disabled="busy" />
     <AuthorizeView Policy="@SavePolicy" Context="saveQuotation">
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Default"
-                   StartIcon="@Icons.Material.Filled.Save"
-                   OnClick="SaveAsync"
-                   Disabled="busy || lines.Count == 0">
-            @(busy ? "Guardando..." : "Guardar cotización")
-        </MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Save"
+                       Tooltip="@(busy ? "Guardando..." : "Guardar cotización")"
+                       Variant="Variant.Filled"
+                       Color="Color.Default"
+                       OnClick="SaveAsync"
+                       Disabled="lines.Count == 0"
+                       Busy="busy" />
     </AuthorizeView>
 </div>
 

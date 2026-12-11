@@ -20,7 +20,7 @@
 }
 
 <div class="d-flex flex-wrap align-center gap-2 mb-4">
-    <MudTextField T="string"
+    <MudTextField ShrinkLabel="true" T="string"
                   @bind-Value="filterTerm"
                   Placeholder="Buscar número, cliente, vendedor o código de barras..."
                   Variant="Variant.Outlined"
@@ -48,12 +48,11 @@
         <div class="sbx-inventory-toolbar">
             <AuthorizeView Policy="@MenuPolicies.CotizacionesCreate" Context="createQuotation">
                 <div class="sbx-inventory-actions">
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.Add"
-                               OnClick="OpenCreate">
-                        Nueva cotización
-                    </MudButton>
+                    <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                   Tooltip="Nueva cotización"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="OpenCreate" />
                 </div>
             </AuthorizeView>
             <div class="sbx-inventory-filters">
@@ -104,38 +103,38 @@
         <MudTd DataLabel="Usuario">@row.UserName</MudTd>
         <MudTd DataLabel="Acciones">
             <div class="d-flex">
-                <MudIconButton Icon="@Icons.Material.Filled.Visibility"
+                <SbxIconButton Icon="@Icons.Material.Filled.Visibility"
+                               Tooltip="Ver detalle"
                                Color="Color.Default"
                                Size="Size.Small"
-                               OnClick="@(() => OpenDetailAsync(row))"
-                               title="Ver detalle" />
+                               OnClick="@(() => OpenDetailAsync(row))" />
                 @if (row.Estado == "PENDIENTE")
                 {
                     <AuthorizeView Policy="@MenuPolicies.CotizacionesUpdate" Context="editQuotation">
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                        <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                       Tooltip="Editar cotización"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => Edit(row))"
-                                       title="Editar cotización" />
+                                       OnClick="@(() => Edit(row))" />
                     </AuthorizeView>
                     @if (!IsExpired(row))
                     {
                         <AuthorizeView Policy="@MenuPolicies.CotizacionesUpdate" Context="billQuotation">
                             <AuthorizeView Policy="@MenuPolicies.VentasCreate" Context="billQuotationSale">
-                                <MudIconButton Icon="@Icons.Material.Filled.PointOfSale"
+                                <SbxIconButton Icon="@Icons.Material.Filled.PointOfSale"
+                                               Tooltip="Facturar cotización"
                                                Color="Color.Default"
                                                Size="Size.Small"
-                                               OnClick="@(() => Bill(row))"
-                                               title="Facturar cotización" />
+                                               OnClick="@(() => Bill(row))" />
                             </AuthorizeView>
                         </AuthorizeView>
                     }
                     <AuthorizeView Policy="@MenuPolicies.CotizacionesDelete" Context="cancelQuotation">
-                        <MudIconButton Icon="@Icons.Material.Filled.Cancel"
+                        <SbxIconButton Icon="@Icons.Material.Filled.Cancel"
+                                       Tooltip="Anular cotización"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => CancelAsync(row))"
-                                       title="Anular cotización" />
+                                       OnClick="@(() => CancelAsync(row))" />
                     </AuthorizeView>
                 }
             </div>
@@ -259,7 +258,8 @@
         {
             ["Title"] = "Anular cotización",
             ["Message"] = $"¿Está seguro de anular la cotización {row.Number}?",
-            ["ConfirmText"] = "Anular"
+            ["ConfirmText"] = "Anular",
+            ["ConfirmIcon"] = Icons.Material.Filled.Cancel
         };
         var options = new DialogOptions
         {

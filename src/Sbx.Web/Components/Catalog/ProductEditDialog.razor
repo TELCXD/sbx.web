@@ -654,6 +654,7 @@
     private bool isValid;
     private bool busy;
     private bool isEdit;
+    private const string DefaultPresentationName = "Unidad";
     private string? loadError;
     private ProductFormOptions? options;
     private ProductModel model = new();
@@ -1003,7 +1004,7 @@
     {
         var root = new PresentationRow
         {
-            Name = "Presentación principal",
+            Name = DefaultPresentationName,
             Price = model.BasePrice,
             IsBase = true,
             IsPrincipal = true,
@@ -1259,7 +1260,7 @@
             if (rootPresentation is not null
                 && string.Equals(
                     rootPresentation.Name,
-                    "Presentación principal",
+                    DefaultPresentationName,
                     StringComparison.OrdinalIgnoreCase))
             {
                 rootPresentation.Name = unit.Name;

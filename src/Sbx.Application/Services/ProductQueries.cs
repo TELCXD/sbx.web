@@ -23,7 +23,7 @@ public sealed class ProductQueries(
     {
         var products = await repository.SearchAsync(
             term,
-            Math.Clamp(take, 1, 500),
+            Math.Clamp(take, 1, 5000),
             cancellationToken,
             includeInactive);
         return await WithCurrentStoreStockAsync(products, cancellationToken);
@@ -112,7 +112,7 @@ public sealed class ProductQueries(
             ?? throw new InvalidOperationException("No hay tienda activa para el usuario.");
         var products = await repository.GetTopSellingAsync(
             idTienda,
-            Math.Clamp(take, 1, 10),
+            Math.Clamp(take, 1, 14),
             cancellationToken);
         return await WithCurrentStoreStockAsync(products, cancellationToken);
     }

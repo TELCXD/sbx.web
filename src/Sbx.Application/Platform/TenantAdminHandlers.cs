@@ -26,6 +26,13 @@ public interface ISetTenantAdminActiveUseCase
         CancellationToken cancellationToken);
 }
 
+public interface ITenantResetUseCase
+{
+    Task ExecuteAsync(
+        int tenantId,
+        CancellationToken cancellationToken);
+}
+
 public sealed class CreateTenantAdminHandler(
     IClock clock,
     ICurrentUser currentUser,
@@ -149,6 +156,37 @@ public sealed class SetTenantAdminActiveHandler(
         {
             throw new UnauthorizedAccessException("No tiene permiso de administración de plataforma.");
         }
+    }
+}
+
+public sealed class TenantResetHandler(
+    IClock clock,
+    ICurrentUser currentUser,
+    IPlatformAdminContext platformAdmin,
+    ITenantAdminRepository repository) : ITenantResetUseCase
+{
+    public async Task ExecuteAsync(
+        int tenantId,
+        CancellationToken cancellationToken)
+    {
+        if (!platformAdmin.IsPlatformAdmin)
+        {
+            throw new UnauthorizedAccessException("No tiene permiso de administración de plataforma.");
+        }
+
+        if (tenantId <= 0)
+        {
+            throw new ArgumentException("El tenant es inválido.", nameof(tenantId));
+        }
+
+        var userId = currentUser.UserId
+            ?? throw new InvalidOperationException("No hay usuario autenticado.");
+        var now = await clock.NowAsync(cancellationToken);
+        await repository.ResetDataAsync(
+            tenantId,
+            userId,
+            now,
+            cancellationToken);
     }
 }
 

@@ -13,38 +13,10 @@
 
 <PageTitle>Proveedores</PageTitle>
 
-<MudText Typo="Typo.h5" Class="mb-4">Proveedores</MudText>
-
 @if (error is not null)
 {
     <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
 }
-
-<div class="d-flex flex-wrap align-center gap-2 mb-4">
-    <MudTextField ShrinkLabel="true" T="string"
-                  @bind-Value="filterTerm"
-                  Placeholder="Buscar documento, nombre, email o teléfono..."
-                  Variant="Variant.Outlined"
-                  Adornment="Adornment.Start"
-                  AdornmentIcon="@Icons.Material.Filled.Search"
-                  Immediate="true"
-                  Margin="Margin.Dense"
-                  Clearable="true"
-                  OnKeyDown="OnFilterKeyDownAsync"
-                  Style="max-width: 460px;" />
-    <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
-                   Tooltip="Excel"
-                   Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   OnClick="ExportExcelAsync"
-                   Disabled="@(suppliers is null || loading)" />
-    <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
-                   Tooltip="PDF"
-                   Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   OnClick="ExportPdfAsync"
-                   Disabled="@(suppliers is null || loading)" />
-</div>
 
 <MudTable Items="suppliers ?? Array.Empty<SupplierRecordListItem>()"
           T="SupplierRecordListItem"
@@ -60,28 +32,51 @@
     <ToolBarContent>
         <div class="sbx-inventory-toolbar">
             <AuthorizeView Policy="@MenuPolicies.ProveedoresCreate" Context="createSupplier">
-                <div class="sbx-inventory-actions">
-                    <SbxIconButton Icon="@Icons.Material.Filled.AddBusiness"
-                                   Tooltip="Nuevo proveedor"
-                                   Variant="Variant.Outlined"
-                                   Color="Color.Default"
-                                   OnClick="OpenCreateAsync" />
-                </div>
+                <SbxIconButton Icon="@Icons.Material.Filled.AddBusiness"
+                               Tooltip="Nuevo proveedor"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="OpenCreateAsync" />
             </AuthorizeView>
-            <div class="sbx-inventory-filters">
-                <MudSelect ShrinkLabel="true" T="bool?"
-                           Value="filterActive"
-                           ValueChanged="OnActiveChangedAsync"
-                           Label="Estado"
+
+            <MudTextField ShrinkLabel="true" T="string"
+                          @bind-Value="filterTerm"
+                          Placeholder="Buscar documento, nombre, email o teléfono..."
+                          Variant="Variant.Outlined"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          Margin="Margin.Dense"
+                          Clearable="true"
+                          OnKeyDown="OnFilterKeyDownAsync"
+                          Style="max-width: 460px;" />
+
+            <MudSelect ShrinkLabel="true" T="bool?"
+                       Value="filterActive"
+                       ValueChanged="OnActiveChangedAsync"
+                       Label="Estado"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="false"
+                       OuterClass="sbx-inventory-tipo">
+                <MudSelectItem T="bool?" Value="@((bool?)null)">Todos</MudSelectItem>
+                <MudSelectItem T="bool?" Value="@((bool?)true)">Activos</MudSelectItem>
+                <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivos</MudSelectItem>
+            </MudSelect>
+
+            <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                           Tooltip="Excel"
                            Variant="Variant.Outlined"
-                           Margin="Margin.Dense"
-                           Clearable="false"
-                           OuterClass="sbx-inventory-tipo">
-                    <MudSelectItem T="bool?" Value="@((bool?)null)">Todos</MudSelectItem>
-                    <MudSelectItem T="bool?" Value="@((bool?)true)">Activos</MudSelectItem>
-                    <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivos</MudSelectItem>
-                </MudSelect>
-            </div>
+                           Color="Color.Default"
+                           OnClick="ExportExcelAsync"
+                           Disabled="@(suppliers is null || loading)" />
+
+            <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                           Tooltip="PDF"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ExportPdfAsync"
+                           Disabled="@(suppliers is null || loading)" />
         </div>
     </ToolBarContent>
     <HeaderContent>

@@ -33,17 +33,17 @@ else
               Bordered="true"
               FixedHeader="true"
               Height="500px"
+              Class="sbx-inventory-table"
               RowsPerPage="10">
         <ToolBarContent>
             <div class="sbx-products-toolbar">
                 <AuthorizeView Policy="@MenuPolicies.ProductosCreate">
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.Add"
-                               OnClick="OpenCreateAsync"
-                               Disabled="busy">
-                        Nuevo
-                    </MudButton>
+                    <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                   Tooltip="Nuevo producto"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="OpenCreateAsync"
+                                   Disabled="busy" />
                 </AuthorizeView>
 
                 <MudTextField ShrinkLabel="true" T="string"
@@ -76,6 +76,15 @@ else
                                Color="Color.Default"
                                OnClick="ExportPdfAsync"
                                Disabled="@(items is null || busy)" />
+
+                <AuthorizeView Policy="@MenuPolicies.ProductosCreate">
+                    <SbxIconButton Icon="@Icons.Material.Filled.UploadFile"
+                                   Tooltip="Importar productos (Excel)"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="OpenImportAsync"
+                                   Disabled="busy" />
+                </AuthorizeView>
             </div>
         </ToolBarContent>
         <HeaderContent>
@@ -228,6 +237,7 @@ else
 @code {
     private const string ExcelContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private const string PdfContentType = "application/pdf";
+    private const int ProductListLimit = 5000;
 
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
 
@@ -264,7 +274,7 @@ else
         {
             items = await ProductQueries.SearchAsync(
                 term,
-                100,
+                ProductListLimit,
                 CancellationToken.None,
                 includeDeleted);
         }
@@ -333,6 +343,33 @@ else
             new("Búsqueda", string.IsNullOrWhiteSpace(term) ? "Todos" : term!),
             new("Incluir eliminados", includeDeleted ? "Sí" : "No")
         ];
+
+    private async Task OpenImportAsync()
+    {
+        if (!await CanAsync(MenuPolicies.ProductosCreate))
+        {
+            Snackbar.Add("No tiene permiso para importar productos.", Severity.Warning);
+            return;
+        }
+
+        var dialog = await DialogService.ShowAsync<ProductImportDialog>(
+            "Importar productos",
+            new DialogParameters
+            {
+                ["IdTienda"] = IdTienda
+            },
+            new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Large,
+                FullWidth = true
+            });
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await SearchAsync();
+        }
+    }
 
     private async Task OpenCreateAsync()
     {
@@ -603,7 +640,7 @@ else
         error = null;
         items = await ProductQueries.SearchAsync(
             term,
-            100,
+            ProductListLimit,
             CancellationToken.None,
             includeDeleted);
     }

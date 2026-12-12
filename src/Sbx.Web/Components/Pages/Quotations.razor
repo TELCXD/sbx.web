@@ -19,20 +19,6 @@
     <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
 }
 
-<div class="d-flex flex-wrap align-center gap-2 mb-4">
-    <MudTextField ShrinkLabel="true" T="string"
-                  @bind-Value="filterTerm"
-                  Placeholder="Buscar número, cliente, vendedor o código de barras..."
-                  Variant="Variant.Outlined"
-                  Adornment="Adornment.Start"
-                  AdornmentIcon="@Icons.Material.Filled.Search"
-                  Immediate="true"
-                  Margin="Margin.Dense"
-                  Clearable="true"
-                  OnKeyDown="OnFilterKeyDownAsync"
-                  Style="max-width: 420px;" />
-</div>
-
 <MudTable Items="quotations ?? Array.Empty<QuotationListItem>()"
           T="QuotationListItem"
           Dense="true"
@@ -52,9 +38,21 @@
                                    Tooltip="Nueva cotización"
                                    Variant="Variant.Outlined"
                                    Color="Color.Default"
-                                   OnClick="OpenCreate" />
+                                   OnClick="OpenCreateAsync" />
                 </div>
             </AuthorizeView>
+            <div style="flex: 0 1 420px; min-width: 220px;">
+                <MudTextField ShrinkLabel="true" T="string"
+                              @bind-Value="filterTerm"
+                              Placeholder="Buscar número, cliente, vendedor o código de barras..."
+                              Variant="Variant.Outlined"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              Margin="Margin.Dense"
+                              Clearable="true"
+                              OnKeyDown="OnFilterKeyDownAsync" />
+            </div>
             <div class="sbx-inventory-filters">
                 <div class="sbx-inventory-fecha">
                     <MudDateRangePicker DateRange="filterDateRange"
@@ -115,7 +113,7 @@
                                        Tooltip="Editar cotización"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => Edit(row))" />
+                                       OnClick="@(() => EditAsync(row))" />
                     </AuthorizeView>
                     @if (!IsExpired(row))
                     {
@@ -244,10 +242,34 @@
         };
     }
 
-    private void OpenCreate() => Navigation.NavigateTo("/cotizaciones/nueva");
+    private async Task OpenCreateAsync() => await OpenEditorAsync(null);
 
-    private void Edit(QuotationListItem row)
-        => Navigation.NavigateTo($"/cotizaciones/{row.IdCotizacion}/editar");
+    private async Task EditAsync(QuotationListItem row) => await OpenEditorAsync(row.IdCotizacion);
+
+    private async Task OpenEditorAsync(int? id)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Id"] = id,
+            ["IdTienda"] = IdTienda
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.ExtraLarge,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<QuotationEditDialog>(
+            id is null ? "Nueva cotización" : "Editar cotización",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await LoadAsync();
+        }
+    }
 
     private void Bill(QuotationListItem row)
         => Navigation.NavigateTo($"/ventas?cotizacion={row.IdCotizacion}");

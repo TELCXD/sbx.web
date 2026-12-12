@@ -308,6 +308,12 @@
             <GastosCatalogoPanel />
         </MudTabPanel>
     }
+    <MudTabPanel Text="Categorías de productos" Icon="@Icons.Material.Filled.Category">
+        <CatalogSimplePanel Kind="CatalogKind.Categoria" />
+    </MudTabPanel>
+    <MudTabPanel Text="Marcas" Icon="@Icons.Material.Filled.LocalOffer">
+        <CatalogSimplePanel Kind="CatalogKind.Marca" />
+    </MudTabPanel>
 </MudTabs>
 
 @code {

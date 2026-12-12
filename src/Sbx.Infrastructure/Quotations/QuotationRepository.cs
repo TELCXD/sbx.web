@@ -298,8 +298,25 @@ public sealed class QuotationRepository(IDbSession session) : IQuotationReposito
             ORDER BY IdDetalleCotizacion;
             """;
 
-        var lines = (await session.Connection.QueryAsync<QuotationSaleLineDto>(
+        var rows = (await session.Connection.QueryAsync<QuotationSaleLineRow>(
             session.Command(linesSql, new { TenantId = tenantId, idCotizacion }, cancellationToken))).ToList();
+
+        var lines = rows.Select(row => new QuotationSaleLineDto(
+            row.IdProducto,
+            row.Quantity,
+            row.UnitPrice,
+            row.DiscountAmount,
+            row.IdPresentacion,
+            row.PresentationName,
+            row.FactorBase,
+            row.BaseQuantity,
+            row.IdPromocion,
+            row.NombrePromocion,
+            row.TipoPromocion,
+            row.ValorPromocion,
+            row.FinPromocion.HasValue
+                ? DateOnly.FromDateTime(row.FinPromocion.Value)
+                : null)).ToList();
 
         return new QuotationSaleDto(
             header.IdCotizacion,
@@ -686,6 +703,21 @@ public sealed class QuotationRepository(IDbSession session) : IQuotationReposito
         decimal DiscountAmount,
         string TaxName,
         decimal TaxAmount,
+        int? IdPromocion,
+        string NombrePromocion,
+        string TipoPromocion,
+        decimal? ValorPromocion,
+        DateTime? FinPromocion);
+
+    private sealed record QuotationSaleLineRow(
+        int IdProducto,
+        decimal Quantity,
+        decimal UnitPrice,
+        decimal DiscountAmount,
+        int? IdPresentacion,
+        string PresentationName,
+        decimal FactorBase,
+        decimal BaseQuantity,
         int? IdPromocion,
         string NombrePromocion,
         string TipoPromocion,

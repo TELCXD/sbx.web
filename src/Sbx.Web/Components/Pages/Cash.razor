@@ -336,9 +336,11 @@ else
             var closed = await CashSession.CloseAsync(
                 new CloseCashCommand(IdTienda, IdUser, finalAmount),
                 CancellationToken.None);
-            await LoadAsync();
             Snackbar.AddSuccess("Caja cerrada correctamente.");
-            await PrintClosureAsync(closed.Id);
+
+            await Task.WhenAll(
+                RefreshAfterCloseAsync(),
+                PrintClosureAsync(closed.Id, waitForStatus: false));
         }
         catch (Exception exception)
         {
@@ -347,12 +349,33 @@ else
         }
     }
 
+    private async Task RefreshAfterCloseAsync()
+    {
+        session = null;
+        totals = null;
+        payments = Array.Empty<CashPaymentDto>();
+        historyLoading = true;
+        try
+        {
+            history = await CashSession.ListAsync(IdTienda, 100, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            history ??= Array.Empty<CashSessionListItem>();
+        }
+        finally
+        {
+            historyLoading = false;
+        }
+    }
+
     private async Task ReprintClosureAsync(CashSessionListItem row)
     {
         await PrintClosureAsync(row.Id);
     }
 
-    private async Task PrintClosureAsync(int sessionId)
+    private async Task PrintClosureAsync(int sessionId, bool waitForStatus = true)
     {
         try
         {
@@ -362,6 +385,14 @@ else
                 CancellationToken.None);
             if (result.Queued && result.PrintJobId is long jobId)
             {
+                if (!waitForStatus)
+                {
+                    Snackbar.Add(
+                        "Ticket de cierre en cola de impresión.",
+                        Severity.Info);
+                    return;
+                }
+
                 var status = await PrintStatusWaiter.WaitAsync(jobId);
                 PrintFeedback.Show(Snackbar, status, "Ticket de cierre impreso.");
             }

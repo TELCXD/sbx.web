@@ -21,20 +21,6 @@
     <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
 }
 
-<div class="d-flex flex-wrap align-center gap-2 mb-4">
-    <MudTextField ShrinkLabel="true" T="string"
-                  @bind-Value="filterTerm"
-                  Placeholder="Buscar promoción..."
-                  Variant="Variant.Outlined"
-                  Adornment="Adornment.Start"
-                  AdornmentIcon="@Icons.Material.Filled.Search"
-                  Immediate="true"
-                  Margin="Margin.Dense"
-                  Clearable="true"
-                  OnKeyDown="OnFilterKeyDownAsync"
-                  Style="max-width: 360px;" />
-</div>
-
 <MudTable Items="promotions ?? Array.Empty<PromotionListItem>()"
           T="PromotionListItem"
           Dense="true"
@@ -47,7 +33,7 @@
           RowsPerPage="10"
           Height="500px">
     <ToolBarContent>
-        <div class="d-flex flex-wrap align-center gap-2 w-100">
+        <div class="sbx-inventory-toolbar">
             <AuthorizeView Policy="@MenuPolicies.PromocionesCreate" Context="createPromotion">
                 <SbxIconButton Icon="@Icons.Material.Filled.Add"
                                Tooltip="Nueva promoción"
@@ -56,31 +42,45 @@
                                OnClick="OpenCreateAsync"
                                Disabled="loading" />
             </AuthorizeView>
+            <div style="flex: 0 1 360px; min-width: 220px;">
+                <MudTextField ShrinkLabel="true" T="string"
+                              @bind-Value="filterTerm"
+                              Placeholder="Buscar promoción..."
+                              Variant="Variant.Outlined"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              Margin="Margin.Dense"
+                              Clearable="true"
+                              OnKeyDown="OnFilterKeyDownAsync" />
+            </div>
             <MudSpacer />
-            <MudSelect ShrinkLabel="true" T="int?"
-                       Value="filterType"
-                       ValueChanged="OnTypeChangedAsync"
-                       Label="Tipo"
-                       Variant="Variant.Outlined"
-                       Margin="Margin.Dense"
-                       Clearable="true"
-                       Style="min-width: 180px; max-width: 220px;">
-                @foreach (var type in types)
-                {
-                    <MudSelectItem T="int?" Value="@((int?)type.Id)">@type.Name</MudSelectItem>
-                }
-            </MudSelect>
-            <MudSelect ShrinkLabel="true" T="bool?"
-                       Value="filterActive"
-                       ValueChanged="OnActiveChangedAsync"
-                       Label="Estado"
-                       Variant="Variant.Outlined"
-                       Margin="Margin.Dense"
-                       Clearable="true"
-                       Style="min-width: 150px; max-width: 180px;">
-                <MudSelectItem T="bool?" Value="@((bool?)true)">Activas</MudSelectItem>
-                <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivas</MudSelectItem>
-            </MudSelect>
+            <div style="flex: 0 1 220px; min-width: 160px; max-width: 220px;">
+                <MudSelect ShrinkLabel="true" T="int?"
+                           Value="filterType"
+                           ValueChanged="OnTypeChangedAsync"
+                           Label="Tipo"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Clearable="true">
+                    @foreach (var type in types)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)type.Id)">@type.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+            <div style="flex: 0 1 180px; min-width: 140px; max-width: 180px;">
+                <MudSelect ShrinkLabel="true" T="bool?"
+                           Value="filterActive"
+                           ValueChanged="OnActiveChangedAsync"
+                           Label="Estado"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Clearable="true">
+                    <MudSelectItem T="bool?" Value="@((bool?)true)">Activas</MudSelectItem>
+                    <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivas</MudSelectItem>
+                </MudSelect>
+            </div>
         </div>
     </ToolBarContent>
     <HeaderContent>

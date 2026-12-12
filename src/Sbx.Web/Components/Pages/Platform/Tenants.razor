@@ -120,6 +120,14 @@
                                        OnClick="@(() => SetActiveAsync(row, true))" />
                     }
                 </AuthorizeView>
+                <AuthorizeView Policy="@MenuPolicies.PlatformTenantsUpdate" Context="resetTenant">
+                    <SbxIconButton Icon="@Icons.Material.Filled.SettingsBackupRestore"
+                                   Tooltip="Restablecer datos"
+                                   Size="Size.Small"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Warning"
+                                   OnClick="@(() => OpenResetAsync(row))" />
+                </AuthorizeView>
             </div>
         </MudTd>
     </RowTemplate>
@@ -183,6 +191,29 @@
 
         Snackbar.AddSuccess("Empresa registrada correctamente.");
         await LoadAsync();
+    }
+
+    private async Task OpenResetAsync(TenantAdminListItem tenant)
+    {
+        var parameters = new DialogParameters
+        {
+            ["TenantId"] = tenant.TenantId,
+            ["TenantName"] = tenant.Nombre
+        };
+        var dialog = await DialogService.ShowAsync<TenantResetDialog>(
+            "Restablecer empresa",
+            parameters,
+            new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Medium,
+                FullWidth = true
+            });
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await LoadAsync();
+        }
     }
 
     private async Task OpenEditAsync(TenantAdminListItem tenant)

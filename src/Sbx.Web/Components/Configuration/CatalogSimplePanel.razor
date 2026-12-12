@@ -1,0 +1,244 @@
+@inject ICatalogAdminQueries CatalogQueries
+@inject ICatalogAdminCommands CatalogCommands
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudTable Items="@Items"
+          T="CatalogItem"
+          Dense="true"
+          Hover="true"
+          Bordered="true"
+          Loading="loading"
+          Class="mt-3 sbx-inventory-table">
+    <ToolBarContent>
+        <div class="d-flex justify-end w-100">
+            <AuthorizeView Policy="@MenuPolicies.ConfiguracionCreate">
+                <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                               Tooltip="@($"Nueva {LabelSingular}")"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="OpenCreateAsync"
+                               Disabled="busy" />
+            </AuthorizeView>
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh>Nombre</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Nombre">@row.Name</MudTd>
+        <MudTd DataLabel="Acciones">
+            <div class="d-flex">
+                <AuthorizeView Policy="@MenuPolicies.ConfiguracionUpdate">
+                    <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Tooltip="@($"Editar {LabelSingular}")"
+                                   Color="Color.Default"
+                                   Size="Size.Small"
+                                   OnClick="@(() => OpenEditAsync(row))"
+                                   Disabled="busy" />
+                </AuthorizeView>
+                <AuthorizeView Policy="@MenuPolicies.ConfiguracionDelete">
+                    <SbxIconButton Icon="@Icons.Material.Filled.Delete"
+                                   Tooltip="@($"Eliminar {LabelSingular}")"
+                                   Color="Color.Default"
+                                   Size="Size.Small"
+                                   OnClick="@(() => DeleteAsync(row))"
+                                   Disabled="busy" />
+                </AuthorizeView>
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No hay @LabelPlural.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    [Parameter]
+    public CatalogKind Kind { get; set; }
+
+    private IReadOnlyList<CatalogItem>? items;
+    private bool loading;
+    private bool busy;
+
+    private IReadOnlyList<CatalogItem> Items => items ?? [];
+
+    private string LabelSingular => Kind == CatalogKind.Categoria ? "categoría" : "marca";
+
+    private string LabelPlural => Kind == CatalogKind.Categoria ? "categorías" : "marcas";
+
+    private string LabelTitle => Kind == CatalogKind.Categoria ? "Categoría" : "Marca";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        try
+        {
+            items = Kind == CatalogKind.Categoria
+                ? await CatalogQueries.GetCategoriasAsync(CancellationToken.None)
+                : await CatalogQueries.GetMarcasAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OpenCreateAsync()
+    {
+        var name = await ShowNameDialogAsync($"Nueva {LabelSingular}", null);
+        if (name is null)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            if (Kind == CatalogKind.Categoria)
+            {
+                await CatalogCommands.CreateCategoriaAsync(
+                    new CatalogWriteRequest(name),
+                    CancellationToken.None);
+            }
+            else
+            {
+                await CatalogCommands.CreateMarcaAsync(
+                    new CatalogWriteRequest(name),
+                    CancellationToken.None);
+            }
+
+            Snackbar.AddSuccess($"{LabelTitle} creada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task OpenEditAsync(CatalogItem row)
+    {
+        var name = await ShowNameDialogAsync($"Editar {LabelSingular}", row.Name);
+        if (name is null)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            if (Kind == CatalogKind.Categoria)
+            {
+                await CatalogCommands.UpdateCategoriaAsync(
+                    row.Id,
+                    new CatalogWriteRequest(name),
+                    CancellationToken.None);
+            }
+            else
+            {
+                await CatalogCommands.UpdateMarcaAsync(
+                    row.Id,
+                    new CatalogWriteRequest(name),
+                    CancellationToken.None);
+            }
+
+            Snackbar.AddSuccess($"{LabelTitle} actualizada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(CatalogItem row)
+    {
+        var title = $"Eliminar {LabelSingular}";
+        var parameters = new DialogParameters
+        {
+            ["Title"] = title,
+            ["Message"] = $"¿Eliminar {LabelSingular} '{row.Name}'?",
+            ["ConfirmText"] = "Eliminar",
+            ["ConfirmIcon"] = Icons.Material.Filled.Delete
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>(
+            title,
+            parameters,
+            new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.ExtraSmall,
+                FullWidth = true
+            });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            if (Kind == CatalogKind.Categoria)
+            {
+                await CatalogCommands.DeleteCategoriaAsync(row.Id, CancellationToken.None);
+            }
+            else
+            {
+                await CatalogCommands.DeleteMarcaAsync(row.Id, CancellationToken.None);
+            }
+
+            Snackbar.AddSuccess($"{LabelTitle} eliminada.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task<string?> ShowNameDialogAsync(string title, string? current)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Title"] = title,
+            ["Name"] = current
+        };
+        var dialog = await DialogService.ShowAsync<CatalogNameDialog>(
+            title,
+            parameters,
+            new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.ExtraSmall,
+                FullWidth = true
+            });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return null;
+        }
+
+        return result.Data as string;
+    }
+}

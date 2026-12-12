@@ -475,6 +475,171 @@ public sealed class TenantAdminRepository(IDbSession session) : ITenantAdminRepo
         return affected == 1;
     }
 
+    public async Task ResetDataAsync(
+        int tenantId,
+        int idUserAction,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        await session.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            const string tenantSql = """
+                UPDATE dbo.T_Tenant
+                SET UpdateDate = @Now,
+                    IdUserAction = @IdUserAction
+                WHERE TenantId = @TenantId;
+
+                SELECT CAST(@@ROWCOUNT AS INT);
+                """;
+            var updated = await session.Connection.QuerySingleAsync<int>(
+                session.Command(tenantSql, new
+                {
+                    TenantId = tenantId,
+                    Now = now,
+                    IdUserAction = idUserAction
+                }, cancellationToken));
+            if (updated == 0)
+            {
+                throw new InvalidOperationException("El tenant no existe.");
+            }
+
+            const string adminSql = """
+                SELECT COUNT(*)
+                FROM dbo.T_User u
+                LEFT JOIN dbo.T_Role r
+                    ON r.IdRole = u.IdRole
+                   AND r.TenantId = u.TenantId
+                WHERE u.TenantId = @TenantId
+                  AND (u.IsPlatformAdmin = 1 OR r.IdProfile = 1);
+                """;
+            var adminCount = await session.Connection.QuerySingleAsync<int>(
+                session.Command(adminSql, new { TenantId = tenantId }, cancellationToken));
+            if (adminCount == 0)
+            {
+                throw new InvalidOperationException(
+                    "La empresa no tiene un usuario administrador; no se puede restablecer.");
+            }
+
+            const string clearReferencesSql = """
+                UPDATE dbo.T_Tienda SET IdUserAction = NULL WHERE TenantId = @TenantId;
+                UPDATE dbo.T_Role SET IdUserAction = NULL WHERE TenantId = @TenantId;
+                UPDATE dbo.T_RangoNumeracion SET IdUserAction = NULL WHERE TenantId = @TenantId;
+                UPDATE dbo.TR_Role_Menu SET IdUserAction = NULL WHERE TenantId = @TenantId;
+                UPDATE dbo.T_CredencialesApi SET IdUserAction = NULL WHERE TenantId = @TenantId;
+                UPDATE dbo.T_User SET IdUserAction = NULL WHERE TenantId = @TenantId;
+                UPDATE dbo.T_Cliente SET IdUserAction = NULL
+                WHERE TenantId = @TenantId
+                  AND (NombreRazonSocial = N'Consumidor final' OR NumeroDocumento = N'222222222222');
+                UPDATE dbo.T_Vendedor SET IdUserAction = NULL
+                WHERE TenantId = @TenantId
+                  AND (NumeroDocumento = N'333' OR Nombre = N'Usuario Pos');
+                """;
+            await session.Connection.ExecuteAsync(
+                session.Command(clearReferencesSql, new { TenantId = tenantId }, cancellationToken));
+
+            const string deleteDataSql = """
+                DELETE FROM dbo.T_NotaCreditoDetalle WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_NotaCredito WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_DetalleCotizacion WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Cotizacion WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_DetalleVenta_Suspendidas WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_PagosVenta_Suspendidas WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Ventas_Suspendidas WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_DetalleVenta WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_PagosVenta WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Ventas WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_InvoiceOutbox WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_ArmadoPaqueteDetalle WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_ArmadoPaquete WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_DetalleEntradasInventario WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_EntradasInventario WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_DetalleSalidasInventario WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_SalidasInventario WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Pagos WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Gastos WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_AperturaCierreCaja WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_StockActual WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_ProductoPaqueteComponentes WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Producto_grupo_detalle WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_CodigosBarras WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_ConversionesProducto WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_PromocionesProductos WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Promociones WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_PreciosProducto WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_PreciosCliente WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_ProductoPresentaciones WHERE TenantId = @TenantId AND IdPresentacionPadre IS NOT NULL;
+                DELETE FROM dbo.T_ProductoPresentaciones WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Productos WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Proveedores WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Cliente
+                WHERE TenantId = @TenantId
+                  AND ISNULL(NombreRazonSocial, N'') <> N'Consumidor final'
+                  AND ISNULL(NumeroDocumento, N'') <> N'222222222222';
+                DELETE FROM dbo.T_Vendedor
+                WHERE TenantId = @TenantId
+                  AND ISNULL(NumeroDocumento, N'') <> N'333'
+                  AND ISNULL(Nombre, N'') <> N'Usuario Pos';
+                DELETE FROM dbo.T_Categorias WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Marcas WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_ListasPrecios WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_PrintJob WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_AuditLog WHERE TenantId = @TenantId;
+                DELETE FROM dbo.TR_User_Menu WHERE TenantId = @TenantId;
+                """;
+            await session.Connection.ExecuteAsync(
+                session.Command(deleteDataSql, new { TenantId = tenantId }, cancellationToken));
+
+            const string deleteUsersSql = """
+                DELETE u
+                FROM dbo.T_User u
+                LEFT JOIN dbo.T_Role r
+                    ON r.IdRole = u.IdRole
+                   AND r.TenantId = u.TenantId
+                WHERE u.TenantId = @TenantId
+                  AND u.IsPlatformAdmin = 0
+                  AND (r.IdProfile IS NULL OR r.IdProfile <> 1);
+                """;
+            await session.Connection.ExecuteAsync(
+                session.Command(deleteUsersSql, new { TenantId = tenantId }, cancellationToken));
+
+            if (tenantId != TemplateTenantId)
+            {
+                const string resetParametersSql = """
+                    DELETE FROM dbo.T_Parametros WHERE TenantId = @TenantId;
+                    INSERT INTO dbo.T_Parametros (TenantId, Nombre, Value)
+                    SELECT @TenantId, p.Nombre, p.Value
+                    FROM dbo.T_Parametros p
+                    WHERE p.TenantId = @TemplateTenant;
+                    """;
+                await session.Connection.ExecuteAsync(
+                    session.Command(resetParametersSql, new
+                    {
+                        TenantId = tenantId,
+                        TemplateTenant = TemplateTenantId
+                    }, cancellationToken));
+            }
+
+            const string resetRangesSql = """
+                UPDATE dbo.T_RangoNumeracion
+                SET Consecutivo = NumeroDesde - 1,
+                    EnUso = 0
+                WHERE TenantId = @TenantId;
+                """;
+            await session.Connection.ExecuteAsync(
+                session.Command(resetRangesSql, new { TenantId = tenantId }, cancellationToken));
+
+            await session.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await session.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    private const int TemplateTenantId = 1;
+
     public async Task<bool> IsTenantActiveAsync(
         int tenantId,
         CancellationToken cancellationToken)

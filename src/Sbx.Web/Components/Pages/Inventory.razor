@@ -29,8 +29,8 @@
 
 <MudTabs Elevation="0" Class="mb-4" @bind-ActivePanelIndex="activeTabIndex">
     <MudTabPanel Text="Movimientos" Icon="@Icons.Material.Filled.SwapVert">
-        <MudGrid Class="mb-4" Spacing="2">
-            <MudItem xs="12" sm="6">
+        <div class="d-flex flex-wrap align-center gap-2 mt-4 mb-4">
+            <div style="flex: 0 1 360px; min-width: 220px;">
                 <MudAutocomplete ShrinkLabel="true" T="ProductListItem"
                                  Value="selectedMovementProduct"
                                  ValueChanged="OnMovementProductSelectedAsync"
@@ -46,22 +46,20 @@
                                  DebounceInterval="150"
                                  ShowProgressIndicator="true"
                                  FullWidth="true" />
-            </MudItem>
-            <MudItem xs="12" sm="6" Class="d-flex align-center justify-end gap-2">
-                <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
-                               Tooltip="Excel"
-                               Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               OnClick="ExportMovementExcelAsync"
-                               Disabled="@(movements is null || busy)" />
-                <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
-                               Tooltip="PDF"
-                               Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               OnClick="ExportMovementPdfAsync"
-                               Disabled="@(movements is null || busy)" />
-            </MudItem>
-        </MudGrid>
+            </div>
+            <div style="flex: 0 1 320px; min-width: 200px;">
+                <MudTextField ShrinkLabel="true" T="string"
+                              @bind-Value="filterTerm"
+                              Placeholder="Factura, lote o código de barras..."
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              OnKeyDown="OnFilterKeyDownAsync"
+                              FullWidth="true" />
+            </div>
+        </div>
 
         <MudTable Items="movements ?? Array.Empty<InventoryMovementListItem>()"
                   T="InventoryMovementListItem"
@@ -74,7 +72,7 @@
                   Height="500px"
                   RowsPerPage="10">
             <ToolBarContent>
-                <div class="sbx-inventory-toolbar">
+                <div class="sbx-inventory-toolbar sbx-movements-toolbar">
                     <AuthorizeView Policy="@MenuPolicies.InventarioCreate">
                         <div class="sbx-inventory-actions">
                             <SbxIconButton Icon="@Icons.Material.Filled.Add"
@@ -97,19 +95,19 @@
                                            Disabled="busy" />
                         </div>
                     </AuthorizeView>
+                    <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                                   Tooltip="Excel"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="ExportMovementExcelAsync"
+                                   Disabled="@(movements is null || busy)" />
+                    <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                                   Tooltip="PDF"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="ExportMovementPdfAsync"
+                                   Disabled="@(movements is null || busy)" />
                     <div class="sbx-inventory-filters">
-                        <div class="sbx-inventory-search">
-                            <MudTextField ShrinkLabel="true" T="string"
-                                          @bind-Value="filterTerm"
-                                          Placeholder="Factura, lote o código de barras..."
-                                          Variant="Variant.Outlined"
-                                          Margin="Margin.Dense"
-                                          Adornment="Adornment.Start"
-                                          AdornmentIcon="@Icons.Material.Filled.Search"
-                                          Immediate="true"
-                                          OnKeyDown="OnFilterKeyDownAsync"
-                                          FullWidth="true" />
-                        </div>
                         <div class="sbx-inventory-fecha">
                             <MudDateRangePicker DateRange="filterFecha"
                                                 DateRangeChanged="OnFechaChangedAsync"
@@ -198,7 +196,7 @@
     </MudTabPanel>
 
     <MudTabPanel Text="Stock total" Icon="@Icons.Material.Filled.Inventory2">
-        <div class="d-flex flex-wrap align-center gap-2 mb-4">
+        <div class="d-flex flex-wrap align-center gap-2 mt-4 mb-4">
             <MudAutocomplete ShrinkLabel="true" T="ProductListItem"
                              Value="selectedStockProduct"
                              ValueChanged="OnStockProductSelectedAsync"
@@ -389,7 +387,7 @@
     </MudTabPanel>
 
     <MudTabPanel Text="Kardex" Icon="@Icons.Material.Filled.History">
-        <MudGrid Class="mb-4" Spacing="2">
+        <MudGrid Class="mt-4 mb-4" Spacing="2">
             <MudItem xs="12" md="4">
                 <MudAutocomplete ShrinkLabel="true" T="ProductListItem"
                                  Value="selectedKardexProduct"
@@ -632,38 +630,6 @@
     </MudTabPanel>
 
     <MudTabPanel Text="Armados" Icon="@Icons.Material.Filled.Inventory2">
-        <div class="d-flex flex-wrap align-center gap-2 mb-4">
-            <MudTextField ShrinkLabel="true" T="string"
-                          @bind-Value="assemblyTerm"
-                          Placeholder="Número, lote o paquete..."
-                          Variant="Variant.Outlined"
-                          Margin="Margin.Dense"
-                          Adornment="Adornment.Start"
-                          AdornmentIcon="@Icons.Material.Filled.Search"
-                          Immediate="true"
-                          OnKeyDown="OnAssemblyFilterKeyDownAsync"
-                          Style="min-width: 280px; max-width: 420px;" />
-            <MudSwitch T="bool"
-                       Value="includeAnnulledAssemblies"
-                       ValueChanged="OnIncludeAnnulledAssembliesChanged"
-                       Color="Color.Default"
-                       Label="Mostrar anulados" />
-            <SbxIconButton Icon="@Icons.Material.Filled.Refresh"
-                           Tooltip="Actualizar"
-                           Variant="Variant.Outlined"
-                           Color="Color.Default"
-                           OnClick="LoadAssembliesAsync"
-                           Disabled="assemblyBusy" />
-            <AuthorizeView Policy="@MenuPolicies.InventarioCreate">
-                <SbxIconButton Icon="@Icons.Material.Filled.Inventory2"
-                               Tooltip="Armar paquete"
-                               Variant="Variant.Outlined"
-                               Color="Color.Info"
-                               OnClick="@(() => OpenAssemblyAsync(null))"
-                               Disabled="assemblyBusy" />
-            </AuthorizeView>
-        </div>
-
         @if (assemblyBusy)
         {
             <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
@@ -676,9 +642,44 @@
                   Striped="true"
                   Bordered="true"
                   Loading="assemblyBusy"
-                  Class="sbx-inventory-table"
+                  Class="sbx-inventory-table mt-4"
                   Height="500px"
                   RowsPerPage="10">
+            <ToolBarContent>
+                <div class="sbx-inventory-toolbar">
+                    <div style="flex: 0 1 320px; min-width: 220px;">
+                        <MudTextField ShrinkLabel="true" T="string"
+                                      @bind-Value="assemblyTerm"
+                                      Placeholder="Número, lote o paquete..."
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.Search"
+                                      Immediate="true"
+                                      OnKeyDown="OnAssemblyFilterKeyDownAsync"
+                                      FullWidth="true" />
+                    </div>
+                    <MudSwitch T="bool"
+                               Value="includeAnnulledAssemblies"
+                               ValueChanged="OnIncludeAnnulledAssembliesChanged"
+                               Color="Color.Default"
+                               Label="Mostrar anulados" />
+                    <SbxIconButton Icon="@Icons.Material.Filled.Refresh"
+                                   Tooltip="Actualizar"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="LoadAssembliesAsync"
+                                   Disabled="assemblyBusy" />
+                    <AuthorizeView Policy="@MenuPolicies.InventarioCreate">
+                        <SbxIconButton Icon="@Icons.Material.Filled.Inventory2"
+                                       Tooltip="Armar paquete"
+                                       Variant="Variant.Outlined"
+                                       Color="Color.Info"
+                                       OnClick="@(() => OpenAssemblyAsync(null))"
+                                       Disabled="assemblyBusy" />
+                    </AuthorizeView>
+                </div>
+            </ToolBarContent>
             <HeaderContent>
                 <MudTh>Número</MudTh>
                 <MudTh>Fecha</MudTh>

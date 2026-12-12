@@ -68,6 +68,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<ICatalogAdminRepository, CatalogAdminRepository>();
         services.AddScoped<IProductPresentationRepository, ProductPresentationRepository>();
         services.AddScoped<IProductPackageRepository, ProductPackageRepository>();
         services.AddScoped<IPackageAssemblyRepository, PackageAssemblyRepository>();

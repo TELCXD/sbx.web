@@ -1,0 +1,120 @@
+@using Sbx.Application.Platform
+@inject ITenantResetUseCase ResetTenant
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Restablecer empresa</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
+            Esta acción es irreversible. Se borrarán los datos operativos de
+            <strong>@TenantName</strong> y se conservarán la empresa, la tienda y los usuarios
+            administradores.
+        </MudAlert>
+
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        <div class="d-flex flex-wrap gap-4">
+            <div style="flex: 1 1 260px; min-width: 240px;">
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Se borrará</MudText>
+                <ul class="mb-0">
+                    <li>Ventas, pagos, notas crédito y cotizaciones.</li>
+                    <li>Caja (aperturas/cierres), pagos de caja y gastos.</li>
+                    <li>Compras, entradas/salidas de inventario, stock y armados.</li>
+                    <li>Productos, presentaciones, precios, promociones y paquetes.</li>
+                    <li>Clientes, proveedores, vendedores y catálogos.</li>
+                    <li>Impresiones pendientes, outbox de facturación y auditoría.</li>
+                    <li>Usuarios que no sean administradores ni de plataforma.</li>
+                </ul>
+            </div>
+            <div style="flex: 1 1 260px; min-width: 240px;">
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Se conservará</MudText>
+                <ul class="mb-0">
+                    <li>Empresa y tienda.</li>
+                    <li>Roles y permisos.</li>
+                    <li>Usuarios administradores y de plataforma.</li>
+                    <li>Terminales de impresión y credenciales API.</li>
+                </ul>
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2">
+                    Los parámetros y los consecutivos de numeración vuelven a los valores iniciales.
+                </MudText>
+            </div>
+        </div>
+
+        <div class="mt-4">
+            <MudTextField ShrinkLabel="true" T="string"
+                          @bind-Value="confirmation"
+                          Label="Escriba el nombre de la empresa para confirmar"
+                          Placeholder="@TenantName"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Immediate="true"
+                          FullWidth="true" />
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel"
+                   Disabled="busy">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.SettingsBackupRestore"
+                   Variant="Variant.Filled"
+                   Color="Color.Error"
+                   OnClick="ResetAsync"
+                   Disabled="@(busy || !CanConfirm)">
+            @(busy ? "Restableciendo..." : "Restablecer")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int TenantId { get; set; }
+
+    [Parameter]
+    public string TenantName { get; set; } = string.Empty;
+
+    private string? confirmation;
+    private bool busy;
+    private string? error;
+
+    private bool CanConfirm => string.Equals(
+        confirmation?.Trim(),
+        TenantName.Trim(),
+        StringComparison.OrdinalIgnoreCase);
+
+    private async Task ResetAsync()
+    {
+        if (!CanConfirm || busy)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            await ResetTenant.ExecuteAsync(TenantId, CancellationToken.None);
+            Snackbar.AddSuccess("Datos de la empresa restablecidos.");
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

@@ -30,41 +30,6 @@
     <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
 }
 
-<MudGrid Class="mb-4">
-    <MudItem xs="12" md="6">
-        <MudTextField ShrinkLabel="true" T="string"
-                      @bind-Value="filterTerm"
-                      Placeholder="Buscar factura, producto, SKU, código de barras o ID..."
-                      Variant="Variant.Outlined"
-                      Adornment="Adornment.Start"
-                      AdornmentIcon="@Icons.Material.Filled.Search"
-                      Immediate="true"
-                      Margin="Margin.Dense"
-                      Clearable="true"
-                      OnKeyDown="OnFilterKeyDownAsync" />
-    </MudItem>
-    <MudItem xs="12" md="6" Class="d-flex align-center justify-end gap-2">
-        <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
-                       Tooltip="Excel"
-                       Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       OnClick="ExportExcelAsync"
-                       Disabled="@(sales is null || loading)" />
-        <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
-                       Tooltip="PDF"
-                       Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       OnClick="ExportPdfAsync"
-                       Disabled="@(sales is null || loading)" />
-        <SbxIconButton Icon="@Icons.Material.Filled.Description"
-                       Tooltip="Excel detallado"
-                       Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       OnClick="ExportProductsExcelAsync"
-                       Disabled="@(sales is null || loading || exportingProducts)" />
-    </MudItem>
-</MudGrid>
-
 <MudTable Items="sales ?? Array.Empty<SaleListItem>()"
           T="SaleListItem"
           Dense="true"
@@ -73,18 +38,54 @@
           Bordered="true"
           FixedHeader="true"
           Loading="loading"
+          Class="sbx-inventory-table"
           RowsPerPage="10"
           Height="500px">
     <ToolBarContent>
-        <div class="d-flex justify-end w-100">
-            <MudDateRangePicker DateRange="filterDateRange"
-                                DateRangeChanged="OnDateRangeChangedAsync"
-                                Label="Rango de fechas"
-                                Variant="Variant.Outlined"
-                                Margin="Margin.Dense"
-                                Clearable="true"
-                                 MaxDate="maxDate"
-                                Style="max-width: 280px;" />
+        <div class="sbx-inventory-toolbar">
+            <div style="flex: 0 1 460px; min-width: 240px;">
+                <MudTextField ShrinkLabel="true" T="string"
+                              @bind-Value="filterTerm"
+                              Placeholder="Buscar factura, producto, SKU, código de barras o ID..."
+                              Variant="Variant.Outlined"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              Margin="Margin.Dense"
+                              Clearable="true"
+                              OnKeyDown="OnFilterKeyDownAsync" />
+            </div>
+
+            <div style="flex: 0 1 280px; min-width: 220px; max-width: 280px;">
+                <MudDateRangePicker DateRange="filterDateRange"
+                                    DateRangeChanged="OnDateRangeChangedAsync"
+                                    Label="Rango de fechas"
+                                    Variant="Variant.Outlined"
+                                    Margin="Margin.Dense"
+                                    Clearable="true"
+                                    MaxDate="maxDate" />
+            </div>
+
+            <div class="d-flex align-center gap-2 ms-auto">
+                <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                               Tooltip="Excel"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="ExportExcelAsync"
+                               Disabled="@(sales is null || loading)" />
+                <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                               Tooltip="PDF"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="ExportPdfAsync"
+                               Disabled="@(sales is null || loading)" />
+                <SbxIconButton Icon="@Icons.Material.Filled.Description"
+                               Tooltip="Excel detallado"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="ExportProductsExcelAsync"
+                               Disabled="@(sales is null || loading || exportingProducts)" />
+            </div>
         </div>
     </ToolBarContent>
     <HeaderContent>
@@ -170,7 +171,11 @@
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
-        maxDate = (await Clock.TodayAsync(CancellationToken.None)).ToDateTime(TimeOnly.MinValue);
+        var today = await Clock.TodayAsync(CancellationToken.None);
+        maxDate = today.ToDateTime(TimeOnly.MinValue);
+        filterDateRange = new DateRange(
+            today.AddDays(-30).ToDateTime(TimeOnly.MinValue),
+            maxDate);
         await LoadAsync();
     }
 

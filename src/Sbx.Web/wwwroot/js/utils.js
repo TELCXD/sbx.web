@@ -33,35 +33,44 @@ window.sbx = {
             return false;
         }
     },
-    clearProductSearchLoop: function () {
-        const first = document.querySelector('#sales-product-search input');
-        if (!first) {
+    selectProductSearch: function () {
+        const input = document.querySelector('#sales-product-search input');
+        if (!input) {
             return;
         }
 
         let cancelled = false;
-        setTimeout(function () {
-            const input = document.querySelector('#sales-product-search input');
-            if (input) {
-                input.addEventListener('keydown', function () {
-                    cancelled = true;
-                }, { once: true });
-            }
-        }, 100);
+        const cancel = function () {
+            cancelled = true;
+        };
 
-        const deadline = Date.now() + 10000;
-        const timer = setInterval(function () {
-            const input = document.querySelector('#sales-product-search input');
-            if (!input || cancelled || Date.now() > deadline) {
-                clearInterval(timer);
+        input.addEventListener('keydown', cancel, { once: true });
+        input.addEventListener('pointerdown', cancel, { once: true });
+
+        const deadline = Date.now() + 1500;
+        let lastValue = null;
+        let stableTicks = 0;
+
+        const tick = function () {
+            if (cancelled || Date.now() > deadline) {
                 return;
             }
 
-            if (!input.value) {
+            if (input.value !== lastValue) {
+                lastValue = input.value;
+                stableTicks = 0;
+            } else {
+                stableTicks++;
+            }
+
+            if (stableTicks >= 3 && document.activeElement === input) {
+                input.setSelectionRange(0, input.value.length);
                 return;
             }
 
-            input.value = '';
-        }, 250);
+            window.setTimeout(tick, 50);
+        };
+
+        window.setTimeout(tick, 50);
     }
 };

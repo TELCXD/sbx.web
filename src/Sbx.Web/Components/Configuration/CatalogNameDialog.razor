@@ -1,0 +1,44 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField ShrinkLabel="true" T="string"
+                      @bind-Value="name"
+                      Label="Nombre"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      Immediate="true"
+                      MaxLength="100"
+                      FullWidth="true" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Variant="Variant.Filled"
+                   Color="Color.Default"
+                   OnClick="Save"
+                   Disabled="@(string.IsNullOrWhiteSpace(name))">Guardar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public string Title { get; set; } = "Nombre";
+
+    [Parameter]
+    public string? Name { get; set; }
+
+    private string? name;
+
+    protected override void OnInitialized() => name = Name;
+
+    private void Save() => MudDialog.Close(DialogResult.Ok(name!.Trim()));
+
+    private void Cancel() => MudDialog.Cancel();
+}

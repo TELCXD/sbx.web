@@ -34,6 +34,12 @@ public interface ITenantAdminRepository
         DateTime now,
         CancellationToken cancellationToken);
 
+    Task ResetDataAsync(
+        int tenantId,
+        int idUserAction,
+        DateTime now,
+        CancellationToken cancellationToken);
+
     Task<bool> IsTenantActiveAsync(
         int tenantId,
         CancellationToken cancellationToken);

@@ -21,10 +21,12 @@
 
             <header class="sbx-auth-header">
                 <h1>Inicio de sesión</h1>
+                @* TODO: reactivar cuando corresponda.
                 <p>
                     ¿Aún no tienes una cuenta?
                     <a href="/registro">Créala aquí</a>
                 </p>
+                *@
             </header>
 
             @if (!string.IsNullOrEmpty(error))
@@ -64,21 +66,21 @@
                     </div>
                 </label>
 
+                @* TODO: reactivar cuando corresponda.
                 <div class="sbx-auth-forgot">
                     <a href="/recuperar-contrasena">¿Olvidaste tu contraseña?</a>
                 </div>
+                *@
 
                 <button class="sbx-auth-button" type="submit" disabled="@busy"
                         title="@(busy ? "Ingresando..." : "Ingresar")"
                         aria-label="@(busy ? "Ingresando..." : "Ingresar")">
-                    @if (busy)
-                    {
+                    <span class="sbx-auth-spinner" aria-hidden="true">
                         <MudProgressCircular Size="Size.Small" Color="Color.Inherit" Indeterminate="true" />
-                    }
-                    else
-                    {
-                        <MudIcon Icon="@Icons.Material.Filled.Login" />
-                    }
+                    </span>
+                    <MudIcon Class="sbx-auth-icon" Icon="@Icons.Material.Filled.Login" />
+                    <span class="sbx-auth-text">Ingresar</span>
+                    <span class="sbx-auth-loading-text">Ingresando...</span>
                 </button>
             </EditForm>
         </section>

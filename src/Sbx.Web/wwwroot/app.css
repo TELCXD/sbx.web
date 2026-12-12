@@ -243,15 +243,19 @@ a {
 }
 
 .sbx-auth-button {
+    align-items: center;
     background: #256F46;
     border: 0;
     border-radius: 0.75rem;
     box-shadow: 0 12px 26px rgba(37, 111, 70, 0.28);
     color: #ffffff;
     cursor: pointer;
+    display: inline-flex;
     font-family: inherit;
     font-size: 0.95rem;
     font-weight: 700;
+    gap: 0.5rem;
+    justify-content: center;
     letter-spacing: 0.04em;
     padding: 0.95rem 1rem;
     transition: transform 0.15s ease, filter 0.15s ease;
@@ -267,6 +271,21 @@ a {
     cursor: not-allowed;
     opacity: 0.68;
     transform: none;
+}
+
+.sbx-auth-button .sbx-auth-spinner,
+.sbx-auth-button .sbx-auth-loading-text {
+    display: none;
+}
+
+.sbx-auth-button.is-loading .sbx-auth-spinner,
+.sbx-auth-button.is-loading .sbx-auth-loading-text {
+    display: inline-flex;
+}
+
+.sbx-auth-button.is-loading .sbx-auth-icon,
+.sbx-auth-button.is-loading .sbx-auth-text {
+    display: none;
 }
 
 .sbx-auth-back {

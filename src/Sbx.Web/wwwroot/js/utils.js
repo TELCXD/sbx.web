@@ -77,3 +77,21 @@ window.sbx = {
         window.setTimeout(tick, 50);
     }
 };
+
+document.addEventListener('submit', function (event) {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) {
+        return;
+    }
+
+    const button = form.querySelector('button.sbx-auth-button[type="submit"]');
+    if (!button) {
+        return;
+    }
+
+    button.disabled = true;
+    button.classList.add('is-loading');
+    button.setAttribute('aria-busy', 'true');
+    button.setAttribute('aria-label', 'Ingresando...');
+    button.title = 'Ingresando...';
+}, true);

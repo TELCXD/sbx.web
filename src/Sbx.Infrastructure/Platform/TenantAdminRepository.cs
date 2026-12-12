@@ -539,13 +539,28 @@ public sealed class TenantAdminRepository(IDbSession session) : ITenantAdminRepo
                 session.Command(clearReferencesSql, new { TenantId = tenantId }, cancellationToken));
 
             const string deleteDataSql = """
+                SET XACT_ABORT ON;
+
+                -- Rompe el ciclo cotización ↔ venta ↔ venta suspendida antes de borrar:
+                -- T_Cotizacion.IdVenta -> T_Ventas y T_Ventas_Suspendidas.IdCotizacion -> T_Cotizacion.
+                UPDATE dbo.T_Cotizacion
+                SET IdVenta = NULL
+                WHERE TenantId = @TenantId
+                  AND IdVenta IS NOT NULL;
+
+                UPDATE dbo.T_Ventas_Suspendidas
+                SET IdCotizacion = NULL,
+                    IdVenta = NULL
+                WHERE TenantId = @TenantId
+                  AND (IdCotizacion IS NOT NULL OR IdVenta IS NOT NULL);
+
                 DELETE FROM dbo.T_NotaCreditoDetalle WHERE TenantId = @TenantId;
                 DELETE FROM dbo.T_NotaCredito WHERE TenantId = @TenantId;
-                DELETE FROM dbo.T_DetalleCotizacion WHERE TenantId = @TenantId;
-                DELETE FROM dbo.T_Cotizacion WHERE TenantId = @TenantId;
                 DELETE FROM dbo.T_DetalleVenta_Suspendidas WHERE TenantId = @TenantId;
                 DELETE FROM dbo.T_PagosVenta_Suspendidas WHERE TenantId = @TenantId;
                 DELETE FROM dbo.T_Ventas_Suspendidas WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_DetalleCotizacion WHERE TenantId = @TenantId;
+                DELETE FROM dbo.T_Cotizacion WHERE TenantId = @TenantId;
                 DELETE FROM dbo.T_DetalleVenta WHERE TenantId = @TenantId;
                 DELETE FROM dbo.T_PagosVenta WHERE TenantId = @TenantId;
                 DELETE FROM dbo.T_Ventas WHERE TenantId = @TenantId;
@@ -625,6 +640,8 @@ public sealed class TenantAdminRepository(IDbSession session) : ITenantAdminRepo
                 SET Consecutivo = NumeroDesde - 1,
                     EnUso = 0
                 WHERE TenantId = @TenantId;
+
+                SET XACT_ABORT OFF;
                 """;
             await session.Connection.ExecuteAsync(
                 session.Command(resetRangesSql, new { TenantId = tenantId }, cancellationToken));

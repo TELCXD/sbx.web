@@ -306,3 +306,6 @@ static string ToMasterConnectionString(string connectionString)
     };
     return builder.ConnectionString;
 }
+
+public partial class Program;
+

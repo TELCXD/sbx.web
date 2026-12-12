@@ -6,10 +6,22 @@ namespace Sbx.Infrastructure.Data;
 
 public sealed class DbSession(string connectionString, ICurrentUser currentUser) : IDbSession
 {
+    private readonly object _connectionLock = new();
+    private readonly SemaphoreSlim _openLock = new(1, 1);
     private SqlConnection? _connection;
     private SqlTransaction? _transaction;
 
-    public IDbConnection Connection => _connection ??= new SqlConnection(connectionString);
+    public IDbConnection Connection
+    {
+        get
+        {
+            lock (_connectionLock)
+            {
+                return _connection ??= new SqlConnection(connectionString);
+            }
+        }
+    }
+
     public IDbTransaction? Transaction => _transaction;
     public bool HasActiveTransaction => _transaction is not null;
     public int? TenantId => currentUser.TenantId;
@@ -18,9 +30,22 @@ public sealed class DbSession(string connectionString, ICurrentUser currentUser)
     public async Task OpenAsync(CancellationToken cancellationToken)
     {
         var connection = (SqlConnection)Connection;
-        if (connection.State != ConnectionState.Open)
+        if (connection.State == ConnectionState.Open)
         {
-            await connection.OpenAsync(cancellationToken);
+            return;
+        }
+
+        await _openLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (connection.State != ConnectionState.Open)
+            {
+                await connection.OpenAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            _openLock.Release();
         }
     }
 
@@ -72,5 +97,7 @@ public sealed class DbSession(string connectionString, ICurrentUser currentUser)
         {
             await _connection.DisposeAsync();
         }
+
+        _openLock.Dispose();
     }
 }

@@ -34,7 +34,45 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
         p.DeletedAt
         """;
 
+    private const string ProductSearchFilter = """
+        p.TenantId = @TenantId
+          AND (@includeInactive = 1 OR p.Activo = 1)
+          AND (@term IS NULL
+               OR @term = N''
+               OR p.Nombre LIKE N'%' + @term + N'%'
+               OR p.Sku LIKE N'%' + @term + N'%'
+               OR p.CodigoBarras LIKE N'%' + @term + N'%'
+               OR EXISTS (
+                   SELECT 1
+                   FROM dbo.T_ProductoPresentaciones pp
+                   WHERE pp.TenantId = p.TenantId
+                     AND pp.IdProducto = p.IdProducto
+                     AND pp.Activo = 1
+                     AND pp.CodigoBarras LIKE N'%' + @term + N'%')
+               OR (@idTerm IS NOT NULL AND p.IdProducto = @idTerm))
+        """;
+
     public async Task<IReadOnlyList<Product>> SearchAsync(
+        string? term,
+        int take,
+        CancellationToken cancellationToken,
+        bool includeInactive = false)
+    {
+        var idTerm = int.TryParse(term, out var parsedId) ? parsedId : (int?)null;
+        var sql = $"""
+            SELECT TOP (@take)
+            {ProductProjection}
+            FROM dbo.T_Productos p
+            WHERE {ProductSearchFilter}
+            ORDER BY p.IdProducto DESC
+            """;
+
+        var products = await session.Connection.QueryAsync<Product>(
+            session.Command(sql, new { term, idTerm, take, includeInactive }, cancellationToken));
+        return products.ToList();
+    }
+
+    public async Task<IReadOnlyList<Product>> SearchByNameSkuIdAsync(
         string? term,
         int take,
         CancellationToken cancellationToken,
@@ -51,14 +89,6 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
                    OR @term = N''
                    OR p.Nombre LIKE N'%' + @term + N'%'
                    OR p.Sku LIKE N'%' + @term + N'%'
-                   OR p.CodigoBarras LIKE N'%' + @term + N'%'
-                   OR EXISTS (
-                       SELECT 1
-                       FROM dbo.T_ProductoPresentaciones pp
-                       WHERE pp.TenantId = p.TenantId
-                         AND pp.IdProducto = p.IdProducto
-                         AND pp.Activo = 1
-                         AND pp.CodigoBarras LIKE N'%' + @term + N'%')
                    OR (@idTerm IS NOT NULL AND p.IdProducto = @idTerm))
             ORDER BY p.IdProducto DESC
             """;
@@ -66,6 +96,98 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
         var products = await session.Connection.QueryAsync<Product>(
             session.Command(sql, new { term, idTerm, take, includeInactive }, cancellationToken));
         return products.ToList();
+    }
+
+    public async Task<ProductPage> SearchPageAsync(
+        string? term,
+        int skip,
+        int take,
+        string? sortBy,
+        bool descending,
+        int idTienda,
+        CancellationToken cancellationToken,
+        bool includeInactive = false)
+    {
+        var idTerm = int.TryParse(term, out var parsedId) ? parsedId : (int?)null;
+        var normalizedSort = sortBy?.Trim().ToLowerInvariant();
+        var orderBy = normalizedSort switch
+        {
+            "sku" => "p.Sku",
+            "barcode" => "p.CodigoBarras",
+            "name" => "p.Nombre",
+            "price" => "DisplayPrice",
+            "stock" => "StockForSort",
+            _ => "p.IdProducto"
+        };
+        var direction = normalizedSort is null
+            ? "DESC"
+            : descending ? "DESC" : "ASC";
+        var tieBreaker = orderBy == "p.IdProducto" ? string.Empty : ", p.IdProducto DESC";
+
+        var sortColumns = string.Empty;
+        var sortApplies = string.Empty;
+
+        if (orderBy == "DisplayPrice")
+        {
+            sortColumns += ",\n    ISNULL(pr.PrecioVenta, p.PrecioBase) AS DisplayPrice";
+            sortApplies += """
+
+                OUTER APPLY (
+                    SELECT TOP (1) pp.PrecioVenta
+                    FROM dbo.T_ProductoPresentaciones pp
+                    WHERE pp.TenantId = p.TenantId
+                      AND pp.IdProducto = p.IdProducto
+                      AND pp.Activo = 1
+                    ORDER BY pp.EsPrincipal DESC, pp.FactorBase DESC, pp.EsBase DESC, pp.Orden DESC, pp.IdPresentacion DESC
+                ) pr
+                """;
+        }
+        else if (orderBy == "StockForSort")
+        {
+            sortColumns += ",\n    ISNULL(st.Stock, 0) AS StockForSort";
+            sortApplies += """
+
+                OUTER APPLY (
+                    SELECT SUM(sa.Cantidad) AS Stock
+                    FROM dbo.T_StockActual sa
+                    WHERE sa.TenantId = p.TenantId
+                      AND sa.IdTienda = @idTienda
+                      AND sa.IdProducto = p.IdProducto
+                ) st
+                """;
+        }
+
+        var countSql = $"""
+            SELECT COUNT(*)
+            FROM dbo.T_Productos p
+            WHERE {ProductSearchFilter}
+            """;
+
+        var pageSql = $"""
+            SELECT
+            {ProductProjection}{sortColumns}
+            FROM dbo.T_Productos p{sortApplies}
+            WHERE {ProductSearchFilter}
+            ORDER BY {orderBy} {direction}{tieBreaker}
+            OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY
+            """;
+
+        var parameters = new
+        {
+            term,
+            idTerm,
+            includeInactive,
+            idTienda,
+            skip = Math.Max(skip, 0),
+            take = Math.Clamp(take, 1, 200)
+        };
+
+        var total = await session.Connection.QuerySingleAsync<int>(
+            session.Command(countSql, parameters, cancellationToken));
+        var items = await session.Connection.QueryAsync<Product>(
+            session.Command(pageSql, parameters, cancellationToken));
+
+        return new ProductPage(items.ToList(), total);
     }
 
     public async Task<IReadOnlyList<Product>> GetTopSellingAsync(

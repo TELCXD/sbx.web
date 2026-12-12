@@ -9,6 +9,19 @@ public interface IProductQueries
         int take,
         CancellationToken cancellationToken,
         bool includeInactive = false);
+    Task<ProductSearchPage> SearchPageAsync(
+        string? term,
+        int skip,
+        int take,
+        string? sortBy,
+        bool descending,
+        CancellationToken cancellationToken,
+        bool includeInactive = false);
+    Task<IReadOnlyList<ProductListItem>> SearchByNameSkuIdAsync(
+        string? term,
+        int take,
+        CancellationToken cancellationToken,
+        bool includeInactive = false);
     Task<IReadOnlyList<ProductListItem>> GetByIdsAsync(IReadOnlyList<int> ids, CancellationToken cancellationToken);
     Task<ProductBarcodeMatchDto?> FindByBarcodeAsync(string barcode, CancellationToken cancellationToken);
     Task<IReadOnlyList<ProductListItem>> GetFavoriteProductsAsync(int take, CancellationToken cancellationToken);

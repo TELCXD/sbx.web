@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 using Sbx.Application.Abstractions;
@@ -70,7 +71,13 @@ builder.Services.AddOptions<KeyManagementOptions>()
     });
 
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddHttpClient();
+builder.Services.AddMemoryCache();
+builder.Services.AddResponseCompression(options =>
+{
+    // Los archivos estáticos ya se sirven precomprimidos desde MapStaticAssets.
+    // Esto cubre el HTML dinámico del prerender y las respuestas JSON.
+    options.EnableForHttps = true;
+});
 builder.Services.AddMudServices();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents(options =>
@@ -109,11 +116,21 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
             try
             {
-                var repository = context.HttpContext.RequestServices
-                    .GetRequiredService<ITenantAdminRepository>();
-                if (await repository.IsTenantActiveAsync(
+                var cache = context.HttpContext.RequestServices
+                    .GetRequiredService<IMemoryCache>();
+                var cacheKey = $"tenant-active:{tenantId}";
+
+                if (!cache.TryGetValue(cacheKey, out bool tenantActive))
+                {
+                    var repository = context.HttpContext.RequestServices
+                        .GetRequiredService<ITenantAdminRepository>();
+                    tenantActive = await repository.IsTenantActiveAsync(
                         tenantId,
-                        context.HttpContext.RequestAborted))
+                        context.HttpContext.RequestAborted);
+                    cache.Set(cacheKey, tenantActive, TimeSpan.FromSeconds(30));
+                }
+
+                if (tenantActive)
                 {
                     return;
                 }
@@ -256,14 +273,10 @@ builder.Services.AddScoped<IPrintQueueService, PrintQueueService>();
 builder.Services.AddScoped<IPrintTerminalService, PrintTerminalService>();
 builder.Services.AddScoped<CajaSelection>();
 builder.Services.AddScoped<PrintStatusWaiter>();
+builder.Services.AddSingleton<DatabaseMigrationState>();
+builder.Services.AddHostedService<DatabaseMigrationHostedService>();
 
 var app = builder.Build();
-
-using (var scope = app.Services.CreateScope())
-{
-    var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
-    await runner.MigrateAsync(CancellationToken.None);
-}
 
 if (!app.Environment.IsDevelopment())
 {
@@ -271,6 +284,40 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+app.UseResponseCompression();
+app.Use(async (context, next) =>
+{
+    var migrationState = context.RequestServices.GetRequiredService<DatabaseMigrationState>();
+    if (migrationState.IsReady || IsStaticAsset(context.Request.Path))
+    {
+        await next();
+        return;
+    }
+
+    if (await migrationState.WaitForReadyAsync(TimeSpan.FromSeconds(20), context.RequestAborted))
+    {
+        await next();
+        return;
+    }
+
+    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+    context.Response.Headers.RetryAfter = "2";
+    context.Response.ContentType = "text/html; charset=utf-8";
+    await context.Response.WriteAsync("""
+        <!doctype html>
+        <html lang="es">
+        <head>
+            <meta charset="utf-8" />
+            <meta http-equiv="refresh" content="2" />
+            <title>Iniciando SBX</title>
+        </head>
+        <body style="font-family:Segoe UI,Arial,sans-serif;padding:2rem">
+            <h1>Iniciando la aplicación…</h1>
+            <p>La base de datos se está preparando. Esta página se recargará automáticamente.</p>
+        </body>
+        </html>
+        """);
+});
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
 app.UseAuthentication();
@@ -297,6 +344,14 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+static bool IsStaticAsset(PathString path)
+    => path.StartsWithSegments("/_framework")
+       || path.StartsWithSegments("/_content")
+       || path.StartsWithSegments("/fonts")
+       || path.StartsWithSegments("/images")
+       || path.StartsWithSegments("/js")
+       || (path.Value is { } value && Path.HasExtension(value));
 
 static string ToMasterConnectionString(string connectionString)
 {

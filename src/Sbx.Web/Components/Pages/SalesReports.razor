@@ -171,6 +171,13 @@
     <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
 }
 
+@if (report is null && !loading)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+        Seleccione los filtros y pulse <strong>Aplicar</strong> para generar el reporte.
+    </MudAlert>
+}
+
 @if (report is not null)
 {
     var summary = report.Summary;
@@ -515,8 +522,6 @@
         {
             error = exception.Message;
         }
-
-        await LoadAsync();
     }
 
     private void OnDateRangeChanged(DateRange? value)

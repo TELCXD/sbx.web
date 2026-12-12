@@ -24,12 +24,12 @@
 }
 else
 {
-    <MudTable Items="items ?? Array.Empty<ProductListItem>()"
+    <MudTable @ref="table"
               T="ProductListItem"
+              ServerData="LoadServerDataAsync"
               Dense="true"
               Hover="true"
               Striped="true"
-              Loading="items is null || busy"
               Bordered="true"
               FixedHeader="true"
               Height="500px"
@@ -89,22 +89,22 @@ else
         </ToolBarContent>
         <HeaderContent>
             <MudTh>
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.Id" InitialDirection="SortDirection.Descending">IdProducto</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="id" SortBy="x => x.Id" InitialDirection="SortDirection.Descending">IdProducto</MudTableSortLabel>
             </MudTh>
             <MudTh>
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.Sku ?? string.Empty">SKU</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="sku" SortBy="x => x.Sku ?? string.Empty">SKU</MudTableSortLabel>
             </MudTh>
             <MudTh>
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.Barcode ?? string.Empty">Código de barras</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="barcode" SortBy="x => x.Barcode ?? string.Empty">Código de barras</MudTableSortLabel>
             </MudTh>
             <MudTh>
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.Name">Nombre</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="name" SortBy="x => x.Name">Nombre</MudTableSortLabel>
             </MudTh>
             <MudTh Style="text-align: right;">
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.DisplayPrice">Precio</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="price" SortBy="x => x.DisplayPrice">Precio</MudTableSortLabel>
             </MudTh>
             <MudTh Style="text-align: right;">
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.Stock">Stock</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="stock" SortBy="x => x.Stock">Stock</MudTableSortLabel>
             </MudTh>
             <MudTh>Inventario</MudTh>
             <MudTh>Acciones</MudTh>
@@ -241,59 +241,106 @@ else
 
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
 
+    private MudTable<ProductListItem>? table;
     private string? term;
     private bool includeDeleted;
     private IReadOnlyList<ProductListItem>? items;
     private string? error;
     private bool busy;
+    private int loadVersion;
+    private readonly SemaphoreSlim loadGate = new(1, 1);
 
-    protected override async Task OnInitializedAsync()
+    private async Task<TableData<ProductListItem>> LoadServerDataAsync(
+        TableState state,
+        CancellationToken cancellationToken)
     {
-        await base.OnInitializedAsync();
-        await SearchAsync();
+        // MudTable cancela la carga anterior al ordenar o paginar. La compuerta
+        // espera a que termine antes de lanzar el siguiente comando SQL.
+        await loadGate.WaitAsync(cancellationToken);
+        try
+        {
+            return await LoadServerDataCoreAsync(state, cancellationToken);
+        }
+        finally
+        {
+            loadGate.Release();
+        }
+    }
+
+    private async Task<TableData<ProductListItem>> LoadServerDataCoreAsync(
+        TableState state,
+        CancellationToken cancellationToken)
+    {
+        var version = ++loadVersion;
+        busy = true;
+        error = null;
+        try
+        {
+            var page = await ProductQueries.SearchPageAsync(
+                term,
+                state.Page * state.PageSize,
+                state.PageSize,
+                state.SortLabel,
+                state.SortDirection == SortDirection.Descending,
+                cancellationToken,
+                includeDeleted);
+
+            if (version == loadVersion)
+            {
+                items = page.Items;
+            }
+
+            return new TableData<ProductListItem>
+            {
+                Items = page.Items,
+                TotalItems = page.TotalCount
+            };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new TableData<ProductListItem> { Items = [], TotalItems = 0 };
+        }
+        catch (Exception exception)
+        {
+            if (version == loadVersion)
+            {
+                error = exception.Message;
+                items = null;
+                Snackbar.Add(exception.Message, Severity.Error);
+                StateHasChanged();
+            }
+
+            return new TableData<ProductListItem> { Items = [], TotalItems = 0 };
+        }
+        finally
+        {
+            if (version == loadVersion)
+            {
+                busy = false;
+            }
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (table is not null)
+        {
+            await table.ReloadServerData();
+        }
     }
 
     private async Task OnKeyDownAsync(KeyboardEventArgs args)
     {
         if (args.Key == "Enter")
         {
-            await SearchAsync();
-        }
-    }
-
-    private async Task SearchAsync()
-    {
-        if (busy)
-        {
-            return;
-        }
-
-        busy = true;
-        error = null;
-        try
-        {
-            items = await ProductQueries.SearchAsync(
-                term,
-                ProductListLimit,
-                CancellationToken.None,
-                includeDeleted);
-        }
-        catch (Exception exception)
-        {
-            error = exception.Message;
-            items = null;
-            Snackbar.Add(exception.Message, Severity.Error);
-        }
-        finally
-        {
-            busy = false;
+            await ReloadAsync();
         }
     }
 
     private async Task OnIncludeDeletedChanged(bool value)
     {
         includeDeleted = value;
-        await SearchAsync();
+        await ReloadAsync();
     }
 
     private async Task ExportExcelAsync()
@@ -320,8 +367,13 @@ else
 
         try
         {
+            var exportItems = await ProductQueries.SearchAsync(
+                term,
+                ProductListLimit,
+                CancellationToken.None,
+                includeDeleted);
             var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
-            var model = new ProductExportModel(items, tienda, BuildFilters());
+            var model = new ProductExportModel(exportItems, tienda, BuildFilters());
             var bytes = generate(model);
             var fileName = $"productos-{DateTime.Today:yyyyMMdd}.{extension}";
 
@@ -367,7 +419,7 @@ else
         var result = await dialog.Result;
         if (result is not null && !result.Canceled)
         {
-            await SearchAsync();
+            await SearchAsyncCore();
         }
     }
 
@@ -638,11 +690,7 @@ else
     private async Task SearchAsyncCore()
     {
         error = null;
-        items = await ProductQueries.SearchAsync(
-            term,
-            ProductListLimit,
-            CancellationToken.None,
-            includeDeleted);
+        await ReloadAsync();
     }
 
     private static string Format(decimal value) => value.ToString("N2", Culture);

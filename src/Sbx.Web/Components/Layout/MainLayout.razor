@@ -1,5 +1,6 @@
 ﻿@using System.Security.Claims
 @inherits LayoutComponentBase
+@inject IJSRuntime Js
 
 <MudLayout>
     <MudAppBar Elevation="1">
@@ -180,7 +181,7 @@
     </MudMainContent>
 </MudLayout>
 
-<MudThemeProvider @ref="themeProvider" @bind-IsDarkMode="isDarkMode" Theme="theme" />
+<MudThemeProvider @bind-IsDarkMode="isDarkMode" Theme="theme" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
@@ -194,7 +195,6 @@
 @code {
     private bool drawerOpen = true;
     private bool isDarkMode;
-    private MudThemeProvider? themeProvider;
 
     private readonly MudTheme theme = new()
     {
@@ -266,14 +266,22 @@
 
     private void ToggleDrawer() => drawerOpen = !drawerOpen;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnInitializedAsync()
     {
-        if (!firstRender || themeProvider is null)
+        if (!RendererInfo.IsInteractive)
         {
             return;
         }
 
-        isDarkMode = await themeProvider.GetSystemDarkModeAsync();
-        StateHasChanged();
+        try
+        {
+            isDarkMode = await Js.InvokeAsync<bool>("sbx.prefersDarkMode");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 }

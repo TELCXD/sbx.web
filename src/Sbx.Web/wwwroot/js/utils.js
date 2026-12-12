@@ -1,4 +1,7 @@
 window.sbx = {
+    prefersDarkMode: function () {
+        return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    },
     downloadFile: function (filename, contentType, base64) {
         const binary = atob(base64);
         const bytes = new Uint8Array(binary.length);

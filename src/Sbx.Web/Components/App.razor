@@ -1,12 +1,19 @@
-﻿<!DOCTYPE html>
+﻿@using Microsoft.Extensions.Configuration
+
+<!DOCTYPE html>
 <html lang="es">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
+    <script>
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.classList.add('sbx-dark');
+        }
+    </script>
     <ResourcePreloader />
-    <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" rel="stylesheet" />
+    <link rel="preload" href="/fonts/roboto-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="@Assets["_content/MudBlazor/MudBlazor.min.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["Sbx.Web.styles.css"]" />
@@ -19,7 +26,7 @@
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
-    <script src="js/utils.js"></script>
+    <script src="@Assets["js/utils.js"]"></script>
 </body>
 
 </html>
@@ -28,6 +35,17 @@
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
 
-    private IComponentRenderMode? PageRenderMode =>
-        HttpContext?.AcceptsInteractiveRouting() == true ? InteractiveServer : null;
+    [Inject]
+    private IConfiguration Configuration { get; set; } = default!;
+
+    // Se mantiene el prerender por defecto: mejora el primer pintado y las
+    // páginas pesadas ya cargan sus datos bajo demanda. El coste de ejecutar
+    // dos veces las consultas solo aplica a cargas completas (F5, enlaces
+    // directos), no a la navegación interactiva del circuito.
+    // Puede desactivarse con Sbx:Prerender=false.
+    private IComponentRenderMode? PageRenderMode => HttpContext?.AcceptsInteractiveRouting() == true
+        ? Configuration.GetValue("Sbx:Prerender", true)
+            ? InteractiveServer
+            : new InteractiveServerRenderMode(prerender: false)
+        : null;
 }

@@ -15,8 +15,8 @@
     <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
 }
 
-<MudTabs Elevation="1" Rounded="true" KeepPanelsAlive="true"
-         @bind-ActivePanelIndex="activeTab">
+<MudTabs Elevation="1" Rounded="true" KeepPanelsAlive="true" LazyLoadPanels="true"
+         ActivePanelIndex="activeTab" ActivePanelIndexChanged="OnTabChangedAsync">
     <MudTabPanel Text="Rangos de numeración" Icon="@Icons.Material.Filled.ReceiptLong">
         <MudTable Items="@Rangos" Loading="rangosLoading" Dense="true" Hover="true"
                   Bordered="true" Class="mt-3 sbx-inventory-table">
@@ -343,7 +343,117 @@
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
-        await LoadAsync();
+        await LoadInitialAsync();
+    }
+
+    private async Task LoadInitialAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            options = await ConfigurationQueries.GetFormOptionsAsync(CancellationToken.None);
+            rangos = await ConfigurationQueries.GetRangosAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            rangosLoading = false;
+            busy = false;
+        }
+    }
+
+    private async Task OnTabChangedAsync(int index)
+    {
+        activeTab = index;
+        StateHasChanged();
+
+        switch (index)
+        {
+            case 1 when parametros is null:
+                await LoadParametrosAsync();
+                break;
+            case 2 when usuarios is null:
+                await LoadUsuariosAsync();
+                break;
+            case 3 when roles is null:
+                await LoadRolesAsync();
+                break;
+            case 4:
+                if (usuarios is null)
+                {
+                    await LoadUsuariosAsync();
+                }
+
+                if (selectedUserId is not null && permisos is null)
+                {
+                    await LoadPermissionsAsync();
+                }
+
+                break;
+        }
+    }
+
+    private async Task LoadParametrosAsync()
+    {
+        parametrosLoading = true;
+        try
+        {
+            parametros = await ConfigurationQueries.GetParametrosAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            parametrosLoading = false;
+        }
+    }
+
+    private async Task LoadUsuariosAsync()
+    {
+        usuariosLoading = true;
+        try
+        {
+            usuarios = await ConfigurationQueries.GetUsuariosAsync(CancellationToken.None);
+            if (selectedUserId is null && usuarios.Count > 0)
+            {
+                selectedUserId = usuarios[0].Id;
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            usuariosLoading = false;
+        }
+    }
+
+    private async Task LoadRolesAsync()
+    {
+        rolesLoading = true;
+        try
+        {
+            roles = await ConfigurationQueries.GetRolesAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            rolesLoading = false;
+        }
     }
 
     private async Task LoadAsync()
@@ -357,15 +467,10 @@
         try
         {
             options = await ConfigurationQueries.GetFormOptionsAsync(CancellationToken.None);
-            var rangosTask = ConfigurationQueries.GetRangosAsync(CancellationToken.None);
-            var parametrosTask = ConfigurationQueries.GetParametrosAsync(CancellationToken.None);
-            var usuariosTask = ConfigurationQueries.GetUsuariosAsync(CancellationToken.None);
-            var rolesTask = ConfigurationQueries.GetRolesAsync(CancellationToken.None);
-
-            rangos = await rangosTask;
-            parametros = await parametrosTask;
-            usuarios = await usuariosTask;
-            roles = await rolesTask;
+            rangos = await ConfigurationQueries.GetRangosAsync(CancellationToken.None);
+            parametros = await ConfigurationQueries.GetParametrosAsync(CancellationToken.None);
+            usuarios = await ConfigurationQueries.GetUsuariosAsync(CancellationToken.None);
+            roles = await ConfigurationQueries.GetRolesAsync(CancellationToken.None);
 
             if (selectedUserId is null && usuarios.Count > 0)
             {

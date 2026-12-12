@@ -29,6 +29,44 @@ public sealed class ProductQueries(
         return await WithCurrentStoreStockAsync(products, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ProductListItem>> SearchByNameSkuIdAsync(
+        string? term,
+        int take,
+        CancellationToken cancellationToken,
+        bool includeInactive = false)
+    {
+        var products = await repository.SearchByNameSkuIdAsync(
+            term,
+            Math.Clamp(take, 1, 5000),
+            cancellationToken,
+            includeInactive);
+        return await WithCurrentStoreStockAsync(products, cancellationToken);
+    }
+
+    public async Task<ProductSearchPage> SearchPageAsync(
+        string? term,
+        int skip,
+        int take,
+        string? sortBy,
+        bool descending,
+        CancellationToken cancellationToken,
+        bool includeInactive = false)
+    {
+        var idTienda = currentUser.IdTienda
+            ?? throw new InvalidOperationException("No hay tienda activa para el usuario.");
+        var page = await repository.SearchPageAsync(
+            term,
+            Math.Max(skip, 0),
+            Math.Clamp(take, 1, 200),
+            sortBy,
+            descending,
+            idTienda,
+            cancellationToken,
+            includeInactive);
+        var items = await WithCurrentStoreStockAsync(page.Items, cancellationToken);
+        return new ProductSearchPage(items, page.TotalCount);
+    }
+
     public async Task<ProductBarcodeMatchDto?> FindByBarcodeAsync(
         string barcode,
         CancellationToken cancellationToken)

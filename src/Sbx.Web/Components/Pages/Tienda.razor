@@ -16,6 +16,10 @@
 {
     <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">@error</MudAlert>
 }
+else if (loading && tienda is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+}
 else if (tienda is null || options is null)
 {
     <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
@@ -190,6 +194,7 @@ else
     private TiendaFormOptions? options;
     private string? error;
     private bool busy;
+    private bool loading = true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -199,6 +204,7 @@ else
 
     private async Task LoadAsync()
     {
+        loading = true;
         busy = true;
         error = null;
         try
@@ -215,6 +221,7 @@ else
         }
         finally
         {
+            loading = false;
             busy = false;
         }
     }

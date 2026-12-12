@@ -50,6 +50,10 @@ public sealed record ProductListItem(
         => PrincipalFactor > 0m ? Stock / PrincipalFactor : Stock;
 }
 
+public sealed record ProductSearchPage(
+    IReadOnlyList<ProductListItem> Items,
+    int TotalCount);
+
 public sealed record ProductBarcodeMatchDto(
     ProductListItem Product,
     ProductPresentationDto? Presentation,

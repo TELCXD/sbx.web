@@ -8,6 +8,7 @@
 @inject ICreateSaleUseCase SaleUseCase
 @inject ISuspendedSaleService SuspendedSales
 @inject ICashSessionService CashSession
+@inject IConfigurationQueries ConfigurationQueries
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 @inject CajaSelection CajaSelection
@@ -22,25 +23,45 @@
     <aside class="sales-quick-panel">
         <MudPaper Outlined="true" Class="pa-3">
             <div id="sales-product-search" class="mb-6">
-                <MudAutocomplete ShrinkLabel="true" T="ProductListItem"
-                                 Value="selectedProduct"
-                                 ValueChanged="OnProductChanged"
-                                 SearchFunc="@SearchProductsAsync"
-                                 ToStringFunc="@FormatProduct"
-                                 Label="Buscar o escanear producto"
-                                 Placeholder="Nombre, SKU o código..."
-                                 Variant="Variant.Outlined"
-                                 Margin="Margin.Dense"
-                                 Clearable="true"
-                                 ResetValueOnEmptyText="true"
-                                 Strict="false"
-                                 MinCharacters="0"
-                                 MaxItems="20"
-                                 DebounceInterval="150"
-                                 ShowProgressIndicator="true"
-                                 Disabled="busy || !CashOpen"
-                                 OnKeyDown="OnProductKeyDownAsync"
-                                 FullWidth="true" />
+                <div class="d-flex align-center gap-2">
+                    @if (barcodeSearchMode)
+                    {
+                        <ProductBarcodeScanner OnScanned="OnBarcodeScannedAsync"
+                                               Disabled="busy || !CashOpen"
+                                               Label="Escanear código de barras"
+                                               Class="sbx-product-search-input" />
+                    }
+                    else
+                    {
+                        <MudAutocomplete Class="sbx-product-search-input"
+                                         ShrinkLabel="true" T="ProductListItem"
+                                         Value="selectedProduct"
+                                         ValueChanged="OnProductChanged"
+                                         SearchFunc="@SearchProductsAsync"
+                                         ToStringFunc="@FormatProduct"
+                                         Label="Buscar producto"
+                                         Placeholder="Id, SKU o nombre..."
+                                         Adornment="Adornment.Start"
+                                         AdornmentIcon="@Icons.Material.Filled.Search"
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense"
+                                         Clearable="true"
+                                         ResetValueOnEmptyText="true"
+                                         Strict="false"
+                                         MinCharacters="0"
+                                         MaxItems="20"
+                                         DebounceInterval="150"
+                                         ShowProgressIndicator="true"
+                                         Disabled="busy || !CashOpen"
+                                         FullWidth="true" />
+                    }
+                    <SbxIconButton Icon="@ProductSearchToggleIcon"
+                                   Tooltip="@ProductSearchToggleTooltip"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="ToggleProductSearchModeAsync"
+                                   Disabled="busy" />
+                </div>
             </div>
 
             @if (quickProducts.Count > 0)
@@ -637,16 +658,41 @@
     private int suspendedSaleCount;
     private int? suspendedSaleId;
     private ProductListItem selectedProduct = default!;
-    private string? lastProductSearchTerm;
-    private bool productSelectionHandled;
     private IReadOnlyList<ProductListItem> quickProducts = [];
     private readonly List<CartItem> cart = [];
+    private readonly SemaphoreSlim dbGate = new(1, 1);
+    private bool barcodeSearchMode;
+
+    private string ProductSearchToggleIcon => barcodeSearchMode
+        ? Icons.Material.Filled.Search
+        : Icons.Material.Filled.QrCodeScanner;
+
+    private string ProductSearchToggleTooltip => barcodeSearchMode
+        ? "Buscar por Id, SKU o nombre"
+        : "Buscar por código de barras";
 
     [SupplyParameterFromQuery(Name = "cotizacion")]
     public int? CotizacionId { get; set; }
 
     private int? loadedQuotationId;
     private string? loadedQuotationNumber;
+
+    private async Task<T> WithDbGateAsync<T>(
+        Func<Task<T>> action,
+        CancellationToken cancellationToken = default)
+    {
+        // Las búsquedas del autocompletado se cancelan entre sí. Serializarlas
+        // evita dos comandos concurrentes sobre la misma SqlConnection.
+        await dbGate.WaitAsync(cancellationToken);
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            dbGate.Release();
+        }
+    }
 
     private decimal ItemsCount => cart.Sum(item => item.Quantity);
     private decimal SubtotalAmount => decimal.Round(cart.Sum(item => item.GrossSubtotal), 2, MidpointRounding.AwayFromZero);
@@ -676,7 +722,8 @@
     {
         try
         {
-            openCashSession = await CashSession.GetOpenAsync(IdTienda, CancellationToken.None);
+            openCashSession = await WithDbGateAsync(
+                () => CashSession.GetOpenAsync(IdTienda, CancellationToken.None));
         }
         catch (Exception exception)
         {
@@ -692,9 +739,36 @@
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
+
         try
         {
-            openCashSession = await CashSession.GetOpenAsync(IdTienda, CancellationToken.None);
+            var configuredMode = await WithDbGateAsync(
+                () => ConfigurationQueries.GetParametroValueAsync(
+                    ProductSearchPreference.ParameterName,
+                    CancellationToken.None));
+            barcodeSearchMode = ProductSearchPreference.IsBarcode(configuredMode);
+        }
+        catch
+        {
+            barcodeSearchMode = false;
+        }
+
+        await LoadCashAsync();
+        await LoadSaleDataAsync();
+        await LoadSuspendedCountAsync();
+
+        if (CotizacionId is int cotizacionId)
+        {
+            await LoadQuotationAsync(cotizacionId);
+        }
+    }
+
+    private async Task LoadCashAsync()
+    {
+        try
+        {
+            openCashSession = await WithDbGateAsync(
+                () => CashSession.GetOpenAsync(IdTienda, CancellationToken.None));
         }
         catch (Exception exception)
         {
@@ -704,7 +778,10 @@
         {
             cashChecked = true;
         }
+    }
 
+    private async Task LoadSaleDataAsync()
+    {
         try
         {
             sellers = await SaleData.GetSellersAsync(CancellationToken.None);
@@ -723,13 +800,6 @@
         catch (Exception exception)
         {
             saleError = exception.Message;
-        }
-
-        await LoadSuspendedCountAsync();
-
-        if (CotizacionId is int cotizacionId)
-        {
-            await LoadQuotationAsync(cotizacionId);
         }
     }
 
@@ -833,13 +903,17 @@
     {
         try
         {
-            var favorites = await Products.GetFavoriteProductsAsync(QuickProductLimit, token);
+            var favorites = await WithDbGateAsync(
+                () => Products.GetFavoriteProductsAsync(QuickProductLimit, token),
+                token);
             var items = favorites.ToList();
             if (items.Count < QuickProductLimit)
             {
-                var recent = await Products.SearchAsync(
-                    null,
-                    QuickProductLimit + items.Count,
+                var recent = await WithDbGateAsync(
+                    () => Products.SearchAsync(
+                        null,
+                        QuickProductLimit + items.Count,
+                        token),
                     token);
                 var ids = items.Select(item => item.Id).ToHashSet();
                 items.AddRange(recent.Where(item => ids.Add(item.Id)));
@@ -855,13 +929,13 @@
 
     private async Task<IEnumerable<ProductListItem>> SearchProductsAsync(string? value, CancellationToken token)
     {
-        lastProductSearchTerm = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-        productSelectionHandled = false;
         searchError = null;
         try
         {
             var term = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-            return await Products.SearchAsync(term, ProductSearchLimit, token);
+            return await WithDbGateAsync(
+                () => Products.SearchByNameSkuIdAsync(term, ProductSearchLimit, token),
+                token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -906,7 +980,9 @@
         try
         {
             var term = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-            return await SaleData.SearchClientsAsync(term, ClientSearchLimit, token);
+            return await WithDbGateAsync(
+                () => SaleData.SearchClientsAsync(term, ClientSearchLimit, token),
+                token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -957,7 +1033,8 @@
     {
         try
         {
-            suspendedSaleCount = await SuspendedSales.CountAsync(IdTienda, CancellationToken.None);
+            suspendedSaleCount = await WithDbGateAsync(
+                () => SuspendedSales.CountAsync(IdTienda, CancellationToken.None));
         }
         catch (Exception exception)
         {
@@ -978,7 +1055,8 @@
 
         try
         {
-            selectedClient = await SaleData.GetDefaultClientAsync(CancellationToken.None);
+            selectedClient = await WithDbGateAsync(
+                () => SaleData.GetDefaultClientAsync(CancellationToken.None));
         }
         catch
         {
@@ -1329,68 +1407,8 @@
         }
 
         selectedProduct = product;
-        productSelectionHandled = true;
-
-        var raw = lastProductSearchTerm;
-        if (!string.IsNullOrWhiteSpace(raw))
-        {
-            try
-            {
-                var match = await Products.FindByBarcodeAsync(raw, CancellationToken.None);
-                if (match is not null && match.Product.Id == product.Id)
-                {
-                    await OnBarcodeScannedAsync(match);
-                    await SelectProductSearchAsync();
-                    return;
-                }
-            }
-            catch (Exception exception)
-            {
-                saleError = exception.Message;
-                Snackbar.Add(exception.Message, Severity.Error);
-            }
-        }
-
         await AddAsync(product);
         await SelectProductSearchAsync();
-    }
-
-    private async Task OnProductKeyDownAsync(KeyboardEventArgs args)
-    {
-        if (args.Key != "Enter")
-        {
-            productSelectionHandled = false;
-            return;
-        }
-
-        if (productSelectionHandled)
-        {
-            productSelectionHandled = false;
-            return;
-        }
-
-        var raw = lastProductSearchTerm;
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return;
-        }
-
-        try
-        {
-            var match = await Products.FindByBarcodeAsync(raw, CancellationToken.None);
-            if (match is null)
-            {
-                return;
-            }
-
-            await OnBarcodeScannedAsync(match);
-            await SelectProductSearchAsync();
-        }
-        catch (Exception exception)
-        {
-            saleError = exception.Message;
-            Snackbar.Add(exception.Message, Severity.Error);
-        }
     }
 
     private async Task OnBarcodeScannedAsync(ProductBarcodeMatchDto match)
@@ -1418,6 +1436,24 @@
         }
     }
 
+    private async Task ToggleProductSearchModeAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        barcodeSearchMode = !barcodeSearchMode;
+        selectedProduct = default!;
+        searchError = null;
+        StateHasChanged();
+
+        if (!barcodeSearchMode)
+        {
+            await SelectProductSearchAsync();
+        }
+    }
+
     private async Task AddAsync(
         ProductListItem product,
         int? idPresentacion = null,
@@ -1435,10 +1471,11 @@
 
         try
         {
-            var presentations = await Products.GetPresentationsAsync(
-                product.Id,
-                includeInactive: false,
-                CancellationToken.None);
+            var presentations = await WithDbGateAsync(
+                () => Products.GetPresentationsAsync(
+                    product.Id,
+                    includeInactive: false,
+                    CancellationToken.None));
             if (presentations.Count == 0)
             {
                 Snackbar.Add("El producto no tiene una presentación de venta configurada.", Severity.Warning);
@@ -1732,18 +1769,19 @@
                 ];
             }
 
-            lastSale = await SaleUseCase.ExecuteAsync(
-                new CreateSaleCommand(
-                    IdTienda,
-                    selectedClient.IdCliente,
-                    idVendedor.Value,
-                    paymentMethodId,
-                    items,
-                    payments,
-                    loadedQuotationId,
-                    suspendedSaleId,
-                    CajaSelection.Code),
-                CancellationToken.None);
+            lastSale = await WithDbGateAsync(
+                () => SaleUseCase.ExecuteAsync(
+                    new CreateSaleCommand(
+                        IdTienda,
+                        selectedClient.IdCliente,
+                        idVendedor.Value,
+                        paymentMethodId,
+                        items,
+                        payments,
+                        loadedQuotationId,
+                        suspendedSaleId,
+                        CajaSelection.Code),
+                    CancellationToken.None));
             var createdSale = lastSale;
             var saleNumber = createdSale.Number;
             var receipt = createdSale.Receipt;

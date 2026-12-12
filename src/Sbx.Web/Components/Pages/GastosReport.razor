@@ -136,6 +136,13 @@
     <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
 }
 
+@if (report is null && !loading)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+        Seleccione los filtros y pulse <strong>Aplicar</strong> para generar el reporte.
+    </MudAlert>
+}
+
 @if (report is not null)
 {
     var summary = report.Summary;
@@ -353,16 +360,14 @@
         {
             error = exception.Message;
         }
-
-        await LoadAsync();
     }
 
-    private async Task OnDateRangeChangedAsync(DateRange? value)
+    private Task OnDateRangeChangedAsync(DateRange? value)
     {
         filterDateRange = value is null
             ? null
             : new DateRange(value.Start?.Date, value.End?.Date);
-        await LoadAsync();
+        return Task.CompletedTask;
     }
 
     private async Task OnCategoriaChangedAsync(int? value)
@@ -381,26 +386,24 @@
                 error = exception.Message;
             }
         }
-
-        await LoadAsync();
     }
 
     private Task OnSubcategoriaChangedAsync(int? value)
     {
         filterSubcategoriaId = value;
-        return LoadAsync();
+        return Task.CompletedTask;
     }
 
     private Task OnSupplierChangedAsync(GastoReportSupplierOption? value)
     {
         filterSupplier = value;
-        return LoadAsync();
+        return Task.CompletedTask;
     }
 
     private Task OnStateChangedAsync(string value)
     {
         filterState = value;
-        return LoadAsync();
+        return Task.CompletedTask;
     }
 
     private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)

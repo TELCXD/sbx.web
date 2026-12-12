@@ -6,10 +6,28 @@
     </TitleContent>
     <DialogContent>
         <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
-            <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.Nombre" Label="Nombre"
-                          Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
-            <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.Value" Label="Valor"
-                          Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" Lines="3" />
+            @if (IsProductSearchParameter)
+            {
+                <MudTextField ShrinkLabel="true" T="string" Value="model.Nombre" Label="Parámetro"
+                              Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense"
+                              ReadOnly="true" />
+                <MudSelect T="string" @bind-Value="model.Value" Label="Modo de búsqueda en Ventas"
+                           Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense">
+                    <MudSelectItem T="string" Value="@ProductSearchPreference.ByName">Nombre, SKU o Id</MudSelectItem>
+                    <MudSelectItem T="string" Value="@ProductSearchPreference.ByBarcode">Código de barras</MudSelectItem>
+                </MudSelect>
+                <MudText Typo="Typo.caption" Class="mt-1">
+                    Define el modo inicial al abrir Ventas. El botón junto al buscador permite
+                    cambiarlo solo durante la sesión actual.
+                </MudText>
+            }
+            else
+            {
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.Nombre" Label="Nombre"
+                              Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.Value" Label="Valor"
+                              Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense" Lines="3" />
+            }
         </MudForm>
     </DialogContent>
     <DialogActions>
@@ -36,6 +54,12 @@
     private bool busy;
     private ParametroModel model = new();
 
+    private bool IsProductSearchParameter =>
+        string.Equals(
+            Parametro?.Nombre,
+            ProductSearchPreference.ParameterName,
+            StringComparison.OrdinalIgnoreCase);
+
     protected override void OnInitialized()
     {
         model = new ParametroModel
@@ -43,6 +67,13 @@
             Nombre = Parametro?.Nombre ?? string.Empty,
             Value = Parametro?.Value ?? string.Empty
         };
+
+        if (IsProductSearchParameter
+            && !string.Equals(model.Value, ProductSearchPreference.ByName, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(model.Value, ProductSearchPreference.ByBarcode, StringComparison.OrdinalIgnoreCase))
+        {
+            model.Value = ProductSearchPreference.ByName;
+        }
     }
 
     private async Task SubmitAsync()

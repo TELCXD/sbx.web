@@ -112,6 +112,7 @@
                                          Value="rootCost"
                                          ValueChanged="OnRootCostChanged"
                                          Label="Costo presentación principal"
+                                         Format="0.00"
                                          Min="0"
                                          Max="@(99999999.99m)"
                                          Variant="Variant.Outlined"
@@ -299,10 +300,10 @@
                         <MudSimpleTable Dense="true" Bordered="true" Hover="true">
                             <thead>
                                 <tr>
-                                    <th style="min-width:180px;">Presentación</th>
+                                    <th style="min-width:150px;">Presentación</th>
                                     <th style="width:76px;">Contiene</th>
-                                    <th style="width:104px;">Precio</th>
-                                    <th style="width:76px; white-space:nowrap;"></th>
+                                    <th style="width:140px;">Precio</th>
+                                    <th class="sbx-presentation-actions" style="width:96px; white-space:nowrap;"></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -373,24 +374,36 @@
                                                              HideSpinButtons="true"
                                                              Variant="Variant.Outlined"
                                                              Margin="MudBlazor.Margin.Dense"
-                                                             Style="width:96px;" />
+                                                             Style="width:128px;" />
                                         </td>
-                                        <td>
-                                            <div class="d-flex align-center" style="gap:1px; white-space:nowrap;">
-                                                <SbxIconButton Icon="@Icons.Material.Filled.Add"
-                                                               Tooltip="Agregar presentación hija"
-                                                               Size="Size.Small"
-                                                               Style="width:24px;height:24px;min-width:24px;padding:0;"
-                                                               OnClick="@(() => AddChild(row))"
-                                                               Disabled="@(isEdit && row.IsBase)" />
+                                        <td class="sbx-presentation-actions">
+                                            <div class="d-flex align-center" style="gap:8px; white-space:nowrap;">
+                                                <MudTooltip Text="Agregar presentación hija" Placement="Placement.Top">
+                                                    <span class="d-inline-flex">
+                                                        <MudFab StartIcon="@Icons.Material.Filled.Add"
+                                                                Size="Size.Small"
+                                                                IconSize="Size.Small"
+                                                                Class="sbx-presentation-fab sbx-presentation-add-btn"
+                                                                Style="width:26px;height:26px;min-width:26px;min-height:26px;padding:0;"
+                                                                OnClick="@(() => AddChild(row))"
+                                                                Disabled="@(isEdit && row.IsBase)"
+                                                                aria-label="Agregar presentación hija" />
+                                                    </span>
+                                                </MudTooltip>
                                                 @if (CanRemove(row))
                                                 {
-                                                    <SbxIconButton Icon="@Icons.Material.Filled.Delete"
-                                                                   Tooltip="Quitar presentación"
-                                                                   Size="Size.Small"
-                                                                   Color="Color.Error"
-                                                                   Style="width:24px;height:24px;min-width:24px;padding:0;"
-                                                                   OnClick="@(() => RemovePresentation(row))" />
+                                                    <MudTooltip Text="Quitar presentación" Placement="Placement.Top">
+                                                        <span class="d-inline-flex">
+                                                            <MudFab StartIcon="@Icons.Material.Filled.Delete"
+                                                                    Size="Size.Small"
+                                                                    IconSize="Size.Small"
+                                                                    Color="Color.Error"
+                                                                    Class="sbx-presentation-fab"
+                                                                    Style="width:26px;height:26px;min-width:26px;min-height:26px;padding:0;"
+                                                                    OnClick="@(() => RemovePresentation(row))"
+                                                                    aria-label="Quitar presentación" />
+                                                        </span>
+                                                    </MudTooltip>
                                                 }
                                                 @if (!isEdit && CanBeBase(row))
                                                 {
@@ -398,7 +411,7 @@
                                                                    Tooltip="Marcar como unidad base"
                                                                    Size="Size.Small"
                                                                    Color="Color.Info"
-                                                                   Style="width:24px;height:24px;min-width:24px;padding:0;"
+                                                                   Style="width:20px;height:20px;min-width:20px;padding:0;"
                                                                    OnClick="@(() => SetBase(row))" />
                                                 }
                                             </div>
@@ -1178,7 +1191,16 @@
             return;
         }
 
+        var removedRows = new List<PresentationRow>();
+        CollectSubtree(row, removedRows);
         row.Parent!.Children.Remove(row);
+        foreach (var removedRow in removedRows)
+        {
+            removedRow.Parent = null;
+            removedRow.IsBase = false;
+            removedRow.IsPrincipal = false;
+        }
+
         FlattenRows();
         if (movementPresentation is not null && !presentationRows.Contains(movementPresentation))
         {
@@ -1193,10 +1215,29 @@
         RecalculatePresentationTree();
     }
 
+    private static void CollectSubtree(PresentationRow row, List<PresentationRow> rows)
+    {
+        rows.Add(row);
+        foreach (var child in row.Children)
+        {
+            CollectSubtree(child, rows);
+        }
+    }
+
     private bool CanRemove(PresentationRow row)
-        => row.Parent is not null
-           && !row.IsBase
-           && !ContainsBase(row);
+    {
+        if (row.Parent is null)
+        {
+            return false;
+        }
+
+        if (!isEdit)
+        {
+            return true;
+        }
+
+        return !row.IsBase && !ContainsBase(row);
+    }
 
     private bool ContainsBase(PresentationRow row)
         => row.IsBase || row.Children.Any(ContainsBase);

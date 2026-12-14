@@ -751,6 +751,37 @@ div.mud-input-slot.mud-input-root-outlined.mud-input-root-margin-dense {
     }
 }
 
+.sbx-presentation-actions {
+    padding-left: 2px !important;
+    padding-right: 2px !important;
+}
+
+.sbx-presentation-fab {
+    box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+}
+
+.sbx-presentation-fab:hover:not(:disabled) {
+    box-shadow: 0 2px 5px rgb(0 0 0 / 28%);
+}
+
+.sbx-presentation-add-btn {
+    border-radius: 50%;
+    transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+@media (hover: hover) {
+    .sbx-presentation-add-btn:not(:disabled):hover {
+        background-color: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent);
+        color: var(--mud-palette-primary) !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sbx-presentation-add-btn {
+        transition: none;
+    }
+}
+
 .mud-dialog:has(.sbx-quotation-dialog-content) {
     max-width: calc(70vw - 44.8px);
 }

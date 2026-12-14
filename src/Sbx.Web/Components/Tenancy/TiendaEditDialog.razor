@@ -14,7 +14,7 @@
         <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
             <MudGrid>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="int"
+                    <MudTextField ShrinkLabel="true" T="int"
                                   Value="@Tienda.IdTienda"
                                   Label="IdTienda"
                                   ReadOnly="true"
@@ -22,7 +22,7 @@
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect T="int?"
+                    <MudSelect ShrinkLabel="true" T="int?"
                                For="() => model.IdIdentificationType"
                                @bind-Value="model.IdIdentificationType"
                                Label="Tipo de identificación"
@@ -36,7 +36,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   For="() => model.NumeroDocumento"
                                   @bind-Value="model.NumeroDocumento"
                                   Label="Número de documento"
@@ -44,7 +44,7 @@
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   For="() => model.NombreRazonSocial"
                                   @bind-Value="model.NombreRazonSocial"
                                   Label="Nombre o razón social"
@@ -52,7 +52,7 @@
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect T="int?"
+                    <MudSelect ShrinkLabel="true" T="int?"
                                For="() => model.IdTipoResponsabilidad"
                                @bind-Value="model.IdTipoResponsabilidad"
                                Label="Tipo de responsabilidad"
@@ -66,7 +66,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect T="int?"
+                    <MudSelect ShrinkLabel="true" T="int?"
                                For="() => model.IdResponsabilidadTributaria"
                                @bind-Value="model.IdResponsabilidadTributaria"
                                Label="Responsabilidad tributaria"
@@ -80,7 +80,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect T="int?"
+                    <MudSelect ShrinkLabel="true" T="int?"
                                For="() => model.IdTipoContribuyente"
                                @bind-Value="model.IdTipoContribuyente"
                                Label="Tipo de contribuyente"
@@ -94,7 +94,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   For="() => model.CorreoDistribucion"
                                   @bind-Value="model.CorreoDistribucion"
                                   Label="Correo de distribución"
@@ -102,7 +102,7 @@
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   For="() => model.Telefono"
                                   @bind-Value="model.Telefono"
                                   Label="Teléfono"
@@ -110,7 +110,7 @@
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   For="() => model.Direccion"
                                   @bind-Value="model.Direccion"
                                   Label="Dirección"
@@ -118,7 +118,7 @@
                                   Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect T="int?"
+                    <MudSelect ShrinkLabel="true" T="int?"
                                For="() => model.IdCountry"
                                Value="model.IdCountry"
                                ValueChanged="OnCountryChanged"
@@ -133,7 +133,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect T="int?"
+                    <MudSelect ShrinkLabel="true" T="int?"
                                For="() => model.IdDepartament"
                                Value="model.IdDepartament"
                                ValueChanged="OnDepartmentChanged"
@@ -148,7 +148,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect T="int?"
+                    <MudSelect ShrinkLabel="true" T="int?"
                                For="() => model.IdCity"
                                @bind-Value="model.IdCity"
                                Label="Ciudad"
@@ -162,7 +162,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect T="int?"
+                    <MudSelect ShrinkLabel="true" T="int?"
                                For="() => model.IdCodigoPostal"
                                @bind-Value="model.IdCodigoPostal"
                                Label="Código postal"
@@ -176,7 +176,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect T="int?"
+                    <MudSelect ShrinkLabel="true" T="int?"
                                For="() => model.IdActividadEconomica"
                                @bind-Value="model.IdActividadEconomica"
                                Label="Actividad económica"
@@ -210,13 +210,14 @@
         </MudForm>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Color="Color.Default"
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Color="Color.Default"
                    Variant="Variant.Filled"
                    OnClick="SubmitAsync"
-                   Disabled="busy || options is null">
-            Guardar
-        </MudButton>
+                   Disabled="busy || options is null">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

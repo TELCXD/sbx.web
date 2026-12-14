@@ -12,7 +12,8 @@ public sealed class ProductQueries(
     IProductPresentationRepository presentationRepository,
     IPromotionPricingService promotionPricingService,
     IStockRepository stockRepository,
-    ICurrentUser currentUser) : IProductQueries
+    ICurrentUser currentUser,
+    IProductPackageRepository? packageRepository = null) : IProductQueries
 {
     public async Task<IReadOnlyList<ProductListItem>> SearchAsync(
         string? term,
@@ -22,10 +23,48 @@ public sealed class ProductQueries(
     {
         var products = await repository.SearchAsync(
             term,
-            Math.Clamp(take, 1, 500),
+            Math.Clamp(take, 1, 5000),
             cancellationToken,
             includeInactive);
         return await WithCurrentStoreStockAsync(products, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ProductListItem>> SearchByNameSkuIdAsync(
+        string? term,
+        int take,
+        CancellationToken cancellationToken,
+        bool includeInactive = false)
+    {
+        var products = await repository.SearchByNameSkuIdAsync(
+            term,
+            Math.Clamp(take, 1, 5000),
+            cancellationToken,
+            includeInactive);
+        return await WithCurrentStoreStockAsync(products, cancellationToken);
+    }
+
+    public async Task<ProductSearchPage> SearchPageAsync(
+        string? term,
+        int skip,
+        int take,
+        string? sortBy,
+        bool descending,
+        CancellationToken cancellationToken,
+        bool includeInactive = false)
+    {
+        var idTienda = currentUser.IdTienda
+            ?? throw new InvalidOperationException("No hay tienda activa para el usuario.");
+        var page = await repository.SearchPageAsync(
+            term,
+            Math.Max(skip, 0),
+            Math.Clamp(take, 1, 200),
+            sortBy,
+            descending,
+            idTienda,
+            cancellationToken,
+            includeInactive);
+        var items = await WithCurrentStoreStockAsync(page.Items, cancellationToken);
+        return new ProductSearchPage(items, page.TotalCount);
     }
 
     public async Task<ProductBarcodeMatchDto?> FindByBarcodeAsync(
@@ -111,7 +150,7 @@ public sealed class ProductQueries(
             ?? throw new InvalidOperationException("No hay tienda activa para el usuario.");
         var products = await repository.GetTopSellingAsync(
             idTienda,
-            Math.Clamp(take, 1, 10),
+            Math.Clamp(take, 1, 14),
             cancellationToken);
         return await WithCurrentStoreStockAsync(products, cancellationToken);
     }
@@ -184,6 +223,20 @@ public sealed class ProductQueries(
             product.SaleType,
             product.StockMinimo,
             product.StockMaximo);
+    }
+
+    public async Task<ProductListItem?> GetByIdIncludingInactiveAsync(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var product = await repository.GetByIdIncludingInactiveAsync(id, cancellationToken);
+        if (product is null)
+        {
+            return null;
+        }
+
+        var items = await WithCurrentStoreStockAsync([product], cancellationToken);
+        return items.FirstOrDefault();
     }
 
     public Task<ProductFormOptions> GetFormOptionsAsync(CancellationToken cancellationToken)
@@ -260,5 +313,20 @@ public sealed class ProductQueries(
                 lot.Available,
                 lot.Cost))
             .ToList();
+    }
+
+    public async Task<IReadOnlyList<ProductPackageComponentDto>> GetPackageComponentsAsync(
+        int idProducto,
+        CancellationToken cancellationToken)
+    {
+        if (packageRepository is null)
+        {
+            return [];
+        }
+
+        return await packageRepository.GetComponentsAsync(
+            TenantScope.GetTenantId(currentUser),
+            idProducto,
+            cancellationToken);
     }
 }

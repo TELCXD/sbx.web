@@ -7,7 +7,7 @@
             ¿Anular el gasto <strong>#@Gasto.Id</strong> por <strong>@Format(Gasto.Amount)</strong>?
         </MudText>
         <MudText Typo="Typo.body2" Class="mb-4">@Gasto.Detail</MudText>
-        <MudTextField T="string"
+        <MudTextField ShrinkLabel="true" T="string"
                       @bind-Value="reason"
                       Label="Motivo de anulación (opcional)"
                       Variant="Variant.Outlined"
@@ -16,10 +16,14 @@
                       MaxLength="200" />
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Color="Color.Default" Variant="Variant.Filled" OnClick="Confirm">
-            Anular gasto
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Undo"
+                       Tooltip="Anular gasto"
+                       Color="Color.Default"
+                       Variant="Variant.Filled"
+                       OnClick="Confirm" />
     </DialogActions>
 </MudDialog>
 

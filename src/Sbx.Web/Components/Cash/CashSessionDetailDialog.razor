@@ -85,14 +85,17 @@
     <DialogActions>
         @if (Session.ClosedAt is not null)
         {
-            <MudButton Color="Color.Default"
-                       Variant="Variant.Outlined"
-                       StartIcon="@Icons.Material.Filled.Print"
-                       OnClick="ReprintAsync">
-                Reimprimir ticket
-            </MudButton>
+            <SbxIconButton Icon="@Icons.Material.Filled.Print"
+                           Tooltip="Reimprimir ticket"
+                           Color="Color.Default"
+                           Variant="Variant.Outlined"
+                           OnClick="ReprintAsync" />
         }
-        <MudButton Color="Color.Default" Variant="Variant.Filled" OnClick="Close">Cerrar</MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Close"
+                       Tooltip="Cerrar"
+                       Color="Color.Default"
+                       Variant="Variant.Filled"
+                       OnClick="Close" />
     </DialogActions>
 </MudDialog>
 

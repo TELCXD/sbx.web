@@ -19,12 +19,12 @@
                     <span>
                         Sugerencia de usuario: <strong>@suggestedUserName</strong>
                     </span>
-                    <MudButton Size="Size.Small"
-                               Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               OnClick="UseSuggestedUserName">
-                        Usar
-                    </MudButton>
+                    <SbxIconButton Icon="@Icons.Material.Filled.Check"
+                                   Tooltip="Usar"
+                                   Size="Size.Small"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="UseSuggestedUserName" />
                 </div>
             </MudAlert>
         }
@@ -32,7 +32,7 @@
         <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
             <MudGrid>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="model.UserName"
                                   ValueChanged="OnUserNameChanged"
                                   Immediate="true"
@@ -49,7 +49,7 @@
                                   HelperText="Debe ser único en toda la plataforma." />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="model.Password"
                                   ValueChanged="OnPasswordChanged"
                                   Immediate="true"
@@ -62,17 +62,17 @@
                                   ErrorText="@passwordError" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string" @bind-Value="model.FirstName" Label="Nombre"
+                    <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.FirstName" Label="Nombre"
                                   Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense"
                                   MaxLength="50" Required="true" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string" @bind-Value="model.LastName" Label="Apellido"
+                    <MudTextField ShrinkLabel="true" T="string" @bind-Value="model.LastName" Label="Apellido"
                                   Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense"
                                   MaxLength="50" Required="true" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   Value="model.Email"
                                   ValueChanged="OnEmailChanged"
                                   Immediate="true"
@@ -85,7 +85,7 @@
                                   HelperText="Debe ser único en toda la plataforma." />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudSelect T="int?" @bind-Value="model.IdRole" Label="Rol"
+                    <MudSelect ShrinkLabel="true" T="int?" @bind-Value="model.IdRole" Label="Rol"
                                Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense">
                         @foreach (var option in Roles)
                         {
@@ -94,7 +94,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudSelect T="int" @bind-Value="model.IdTienda" Label="Tienda"
+                    <MudSelect ShrinkLabel="true" T="int" @bind-Value="model.IdTienda" Label="Tienda"
                                Variant="Variant.Outlined" Margin="MudBlazor.Margin.Dense">
                         @foreach (var option in Tiendas)
                         {
@@ -109,11 +109,15 @@
         </MudForm>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Default" Disabled="busy || !isValid"
-                   OnClick="SubmitAsync">
-            @(busy ? "Guardando..." : "Guardar")
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel"
+                   Disabled="busy">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Variant="Variant.Filled"
+                   Color="Color.Default"
+                   Disabled="busy || !isValid"
+                   OnClick="SubmitAsync">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

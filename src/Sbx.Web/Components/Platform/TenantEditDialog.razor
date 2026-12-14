@@ -18,7 +18,7 @@
         {
             <MudGrid Spacing="2">
                 <MudItem xs="12">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   @bind-Value="nombre"
                                   Label="Nombre del tenant"
                                   MaxLength="100"
@@ -27,7 +27,7 @@
                                   Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   @bind-Value="correo"
                                   Label="Correo de contacto"
                                   MaxLength="100"
@@ -35,7 +35,7 @@
                                   Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   @bind-Value="telefono"
                                   Label="Teléfono"
                                   MaxLength="20"
@@ -43,7 +43,7 @@
                                   Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   @bind-Value="plan"
                                   Label="Plan"
                                   MaxLength="50"
@@ -51,7 +51,7 @@
                                   Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   @bind-Value="notas"
                                   Label="Notas"
                                   MaxLength="500"
@@ -63,13 +63,15 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled"
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel"
+                   Disabled="busy">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Variant="Variant.Filled"
                    Color="Color.Default"
                    OnClick="SubmitAsync"
-                   Disabled="@(busy || loading || details is null)">
-            @(busy ? "Guardando..." : "Guardar")
-        </MudButton>
+                   Disabled="@(busy || loading || details is null)">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

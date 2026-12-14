@@ -4,7 +4,7 @@
     </TitleContent>
     <DialogContent>
         <MudText Class="mb-4">El producto fue creado correctamente. Copie el IdProducto para usarlo en la búsqueda:</MudText>
-        <MudTextField T="int"
+        <MudTextField ShrinkLabel="true" T="int"
                       Value="ProductId"
                       Label="IdProducto"
                        ReadOnly="true"
@@ -12,11 +12,11 @@
                        Margin="Margin.Dense" />
     </DialogContent>
     <DialogActions>
-        <MudButton Color="Color.Default"
-                   Variant="Variant.Filled"
-                   OnClick="Close">
-            Cerrar
-        </MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Close"
+                       Tooltip="Cerrar"
+                       Color="Color.Default"
+                       Variant="Variant.Filled"
+                       OnClick="Close" />
     </DialogActions>
 </MudDialog>
 

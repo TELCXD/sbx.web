@@ -14,20 +14,6 @@
     <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
 }
 
-<div class="d-flex flex-wrap align-center gap-2 mb-4">
-    <MudTextField T="string"
-                  @bind-Value="filterTerm"
-                  Placeholder="Buscar documento, nombre, teléfono o email..."
-                  Variant="Variant.Outlined"
-                  Adornment="Adornment.Start"
-                  AdornmentIcon="@Icons.Material.Filled.Search"
-                  Immediate="true"
-                  Margin="Margin.Dense"
-                  Clearable="true"
-                  OnKeyDown="OnFilterKeyDownAsync"
-                  Style="max-width: 460px;" />
-</div>
-
 <MudTable Items="sellers ?? Array.Empty<SellerRecordListItem>()"
           T="SellerRecordListItem"
           Dense="true"
@@ -42,29 +28,37 @@
     <ToolBarContent>
         <div class="sbx-inventory-toolbar">
             <AuthorizeView Policy="@MenuPolicies.VendedoresCreate" Context="createSeller">
-                <div class="sbx-inventory-actions">
-                    <MudButton Variant="Variant.Outlined"
+                <SbxIconButton Icon="@Icons.Material.Filled.PersonAdd"
+                               Tooltip="Nuevo vendedor"
+                               Variant="Variant.Outlined"
                                Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.PersonAdd"
-                               OnClick="OpenCreateAsync">
-                        Nuevo vendedor
-                    </MudButton>
-                </div>
+                               OnClick="OpenCreateAsync" />
             </AuthorizeView>
-            <div class="sbx-inventory-filters">
-                <MudSelect T="bool?"
-                           Value="filterActive"
-                           ValueChanged="OnActiveChangedAsync"
-                           Label="Estado"
-                           Variant="Variant.Outlined"
-                           Margin="Margin.Dense"
-                           Clearable="false"
-                           OuterClass="sbx-inventory-tipo">
-                    <MudSelectItem T="bool?" Value="@((bool?)null)">Todos</MudSelectItem>
-                    <MudSelectItem T="bool?" Value="@((bool?)true)">Activos</MudSelectItem>
-                    <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivos</MudSelectItem>
-                </MudSelect>
-            </div>
+
+            <MudTextField ShrinkLabel="true" T="string"
+                          @bind-Value="filterTerm"
+                          Placeholder="Buscar documento, nombre, teléfono o email..."
+                          Variant="Variant.Outlined"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          Margin="Margin.Dense"
+                          Clearable="true"
+                          OnKeyDown="OnFilterKeyDownAsync"
+                          Style="max-width: 460px;" />
+
+            <MudSelect ShrinkLabel="true" T="bool?"
+                       Value="filterActive"
+                       ValueChanged="OnActiveChangedAsync"
+                       Label="Estado"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Clearable="false"
+                       OuterClass="sbx-inventory-tipo">
+                <MudSelectItem T="bool?" Value="@((bool?)null)">Todos</MudSelectItem>
+                <MudSelectItem T="bool?" Value="@((bool?)true)">Activos</MudSelectItem>
+                <MudSelectItem T="bool?" Value="@((bool?)false)">Inactivos</MudSelectItem>
+            </MudSelect>
         </div>
     </ToolBarContent>
     <HeaderContent>
@@ -93,28 +87,28 @@
         <MudTd DataLabel="Acciones">
             <div class="d-flex">
                 <AuthorizeView Policy="@MenuPolicies.VendedoresUpdate" Context="editSeller">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                    <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                   Tooltip="Editar vendedor"
                                    Color="Color.Default"
                                    Size="Size.Small"
-                                   OnClick="@(() => OpenEditAsync(row))"
-                                   title="Editar vendedor" />
+                                   OnClick="@(() => OpenEditAsync(row))" />
                 </AuthorizeView>
                 <AuthorizeView Policy="@MenuPolicies.VendedoresDelete" Context="toggleSeller">
                     @if (row.Active)
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.PersonOff"
+                        <SbxIconButton Icon="@Icons.Material.Filled.PersonOff"
+                                       Tooltip="Desactivar vendedor"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => DeactivateAsync(row))"
-                                       title="Desactivar vendedor" />
+                                       OnClick="@(() => DeactivateAsync(row))" />
                     }
                     else
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                        <SbxIconButton Icon="@Icons.Material.Filled.CheckCircle"
+                                       Tooltip="Activar vendedor"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => ActivateAsync(row))"
-                                       title="Activar vendedor" />
+                                       OnClick="@(() => ActivateAsync(row))" />
                     }
                 </AuthorizeView>
             </div>
@@ -256,7 +250,8 @@
         {
             ["Title"] = "Desactivar vendedor",
             ["Message"] = $"¿Está seguro de desactivar el vendedor {row.Name}?",
-            ["ConfirmText"] = "Desactivar"
+            ["ConfirmText"] = "Desactivar",
+            ["ConfirmIcon"] = Icons.Material.Filled.PersonOff
         };
         var options = new DialogOptions
         {

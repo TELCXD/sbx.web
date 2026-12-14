@@ -1,0 +1,105 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Detalle producto</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.subtitle2">@ProductName</MudText>
+
+        <div style="height: 12px;"></div>
+
+        <MudSelect ShrinkLabel="true" T="ProductPresentationDto"
+                   @bind-Value="selectedPresentation"
+                   ToStringFunc="@(presentation => presentation.Nombre)"
+                   Label="Presentación"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   FullWidth="true">
+            @foreach (var presentation in Presentations)
+            {
+                <MudSelectItem T="ProductPresentationDto" Value="@presentation">
+                    @presentation.Nombre
+                </MudSelectItem>
+            }
+        </MudSelect>
+
+        @if (Lots.Count > 0)
+        {
+            <div style="height: 12px;"></div>
+
+            <MudSelect ShrinkLabel="true" T="LotSelection"
+                       @bind-Value="selectedLot"
+                       ToStringFunc="@(option => option.Label)"
+                       Label="Lote"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       FullWidth="true">
+                @foreach (var option in Lots)
+                {
+                    <MudSelectItem T="LotSelection" Value="@option">
+                        @option.Label
+                    </MudSelectItem>
+                }
+            </MudSelect>
+        }
+
+        @if (selectedLot?.Lot is { } lot)
+        {
+            <div style="height: 12px;"></div>
+
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                Disponible en lote: @lot.Quantity.ToString("0.###")
+            </MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Variant="Variant.Filled"
+                   Color="Color.Default"
+                   OnClick="Save">Guardar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public string ProductName { get; set; } = string.Empty;
+
+    [Parameter]
+    public IReadOnlyList<ProductPresentationDto> Presentations { get; set; } = [];
+
+    [Parameter]
+    public ProductPresentationDto SelectedPresentation { get; set; } = default!;
+
+    [Parameter]
+    public IReadOnlyList<LotSelection> Lots { get; set; } = [];
+
+    [Parameter]
+    public LotSelection SelectedLot { get; set; } = default!;
+
+    private ProductPresentationDto selectedPresentation = default!;
+    private LotSelection selectedLot = default!;
+
+    protected override void OnInitialized()
+    {
+        selectedPresentation = SelectedPresentation;
+        selectedLot = SelectedLot;
+    }
+
+    private void Save()
+    {
+        if (selectedPresentation is null || selectedLot is null)
+        {
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(
+            new CartItemDetailResult(selectedPresentation, selectedLot)));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

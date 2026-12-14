@@ -22,7 +22,7 @@
 <MudPaper Outlined="true" Class="pa-4 mb-4">
     <MudGrid Spacing="2">
         <MudItem xs="12" md="2">
-            <MudSelect T="InventoryAlertType"
+            <MudSelect ShrinkLabel="true" T="InventoryAlertType"
                        @bind-Value="alertType"
                        Label="Tipo de alerta"
                        Variant="Variant.Outlined"
@@ -37,7 +37,7 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="12" md="2">
-            <MudNumericField T="int"
+            <MudNumericField ShrinkLabel="true" T="int"
                              @bind-Value="daysToExpire"
                              Label="Días de anticipación"
                              Min="1"
@@ -48,7 +48,7 @@
                              FullWidth="true" />
         </MudItem>
         <MudItem xs="12" md="3">
-            <MudAutocomplete T="ProductListItem"
+            <MudAutocomplete ShrinkLabel="true" T="ProductListItem"
                              Value="selectedProduct"
                              ValueChanged="OnProductSelected"
                              SearchFunc="@SearchProductsAsync"
@@ -65,7 +65,7 @@
                              FullWidth="true" />
         </MudItem>
         <MudItem xs="12" md="3">
-            <MudTextField T="string"
+            <MudTextField ShrinkLabel="true" T="string"
                           @bind-Value="term"
                           Label="Buscar"
                           Placeholder="Nombre, SKU, código de barras o lote..."
@@ -79,38 +79,34 @@
                           FullWidth="true" />
         </MudItem>
         <MudItem xs="12" md="2" Class="d-flex align-center gap-2">
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.FilterAlt"
-                       OnClick="LoadAsync"
-                       Disabled="loading">
-                Aplicar
-            </MudButton>
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Default"
-                       StartIcon="@Icons.Material.Filled.Clear"
-                       OnClick="ClearAsync"
-                       Disabled="loading">
-                Limpiar
-            </MudButton>
+            <SbxIconButton Icon="@Icons.Material.Filled.FilterAlt"
+                           Tooltip="Aplicar"
+                           Variant="Variant.Filled"
+                           Color="Color.Default"
+                           OnClick="LoadAsync"
+                           Disabled="loading" />
+            <SbxIconButton Icon="@Icons.Material.Filled.Clear"
+                           Tooltip="Limpiar"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="ClearAsync"
+                           Disabled="loading" />
         </MudItem>
     </MudGrid>
 
     <div class="d-flex flex-wrap align-center gap-2 mt-2">
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   StartIcon="@Icons.Material.Filled.GridOn"
-                   OnClick="ExportExcelAsync"
-                   Disabled="@(result is null || loading)">
-            Excel
-        </MudButton>
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   StartIcon="@Icons.Material.Filled.PictureAsPdf"
-                   OnClick="ExportPdfAsync"
-                   Disabled="@(result is null || loading)">
-            PDF
-        </MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                       Tooltip="Excel"
+                       Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       OnClick="ExportExcelAsync"
+                       Disabled="@(result is null || loading)" />
+        <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                       Tooltip="PDF"
+                       Variant="Variant.Outlined"
+                       Color="Color.Default"
+                       OnClick="ExportPdfAsync"
+                       Disabled="@(result is null || loading)" />
     </div>
 </MudPaper>
 
@@ -122,7 +118,7 @@
 @if (result is not null)
 {
     var summary = result.Summary;
-    <MudGrid Class="mb-4" Spacing="3">
+    <MudGrid Class="mb-4" Spacing="1">
         <MudItem xs="12" sm="6" lg="2">
             <MudPaper Outlined="true" Class="pa-3 h-100">
                 <MudText Typo="Typo.caption" Color="Color.Secondary">Sin stock</MudText>
@@ -199,11 +195,11 @@
                     </MudChip>
                 </MudTd>
                 <MudTd DataLabel="Acciones">
-                    <MudIconButton Icon="@Icons.Material.Filled.Inventory"
+                    <SbxIconButton Icon="@Icons.Material.Filled.Inventory"
+                                   Tooltip="Ver lotes"
                                    Color="Color.Default"
                                    Size="Size.Small"
-                                   OnClick="@(() => OpenLotsAsync(row))"
-                                   title="Ver lotes" />
+                                   OnClick="@(() => OpenLotsAsync(row))" />
                 </MudTd>
             </RowTemplate>
         </MudTable>

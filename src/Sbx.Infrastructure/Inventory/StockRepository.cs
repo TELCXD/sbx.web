@@ -124,6 +124,7 @@ public sealed class StockRepository(IDbSession session, IClock clock) : IStockRe
             SELECT IdTipoEntrada AS Id,
                    ISNULL(Nombre, N'') AS Name
             FROM dbo.T_TipoEntrada
+            WHERE Nombre NOT IN (N'Armado de paquete', N'Anulación de armado')
             ORDER BY Nombre, IdTipoEntrada;
             """;
 
@@ -131,7 +132,7 @@ public sealed class StockRepository(IDbSession session, IClock clock) : IStockRe
             SELECT IdTipoSalida AS Id,
                    ISNULL(Nombre, N'') AS Name
             FROM dbo.T_TipoSalida
-            WHERE Nombre <> N'Venta'
+            WHERE Nombre NOT IN (N'Venta', N'Armado de paquete', N'Anulación de armado')
             ORDER BY Nombre, IdTipoSalida;
             """;
 
@@ -258,7 +259,7 @@ public sealed class StockRepository(IDbSession session, IClock clock) : IStockRe
                 (TenantId, IdTipoSalida, IdProveedor, OrdenCompra, NumFactura, Comentario,
                  CreationDate, UpdateDate, IdUserAction, IdTienda)
             VALUES
-                (@TenantId, @IdTipoSalida, @IdProveedor, NULL, NULL, @Comentario,
+                (@TenantId, @IdTipoSalida, @IdProveedor, @OrdenCompra, @NumFactura, @Comentario,
                  @Now, @Now, @IdUserAction, @IdTienda);
             SELECT CAST(SCOPE_IDENTITY() AS INT);
             """;
@@ -272,6 +273,8 @@ public sealed class StockRepository(IDbSession session, IClock clock) : IStockRe
                 header.IdTienda,
                 IdTipoSalida = idTipoSalida,
                 header.IdProveedor,
+                header.NumFactura,
+                header.OrdenCompra,
                 Now = now
             }, cancellationToken));
 

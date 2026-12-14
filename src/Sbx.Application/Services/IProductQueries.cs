@@ -9,10 +9,24 @@ public interface IProductQueries
         int take,
         CancellationToken cancellationToken,
         bool includeInactive = false);
+    Task<ProductSearchPage> SearchPageAsync(
+        string? term,
+        int skip,
+        int take,
+        string? sortBy,
+        bool descending,
+        CancellationToken cancellationToken,
+        bool includeInactive = false);
+    Task<IReadOnlyList<ProductListItem>> SearchByNameSkuIdAsync(
+        string? term,
+        int take,
+        CancellationToken cancellationToken,
+        bool includeInactive = false);
     Task<IReadOnlyList<ProductListItem>> GetByIdsAsync(IReadOnlyList<int> ids, CancellationToken cancellationToken);
     Task<ProductBarcodeMatchDto?> FindByBarcodeAsync(string barcode, CancellationToken cancellationToken);
     Task<IReadOnlyList<ProductListItem>> GetFavoriteProductsAsync(int take, CancellationToken cancellationToken);
     Task<ProductDetailsDto?> GetByIdAsync(int id, CancellationToken cancellationToken);
+    Task<ProductListItem?> GetByIdIncludingInactiveAsync(int id, CancellationToken cancellationToken);
     Task<ProductFormOptions> GetFormOptionsAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<ProductPresentationDto>> GetPresentationsAsync(
         int idProducto,
@@ -21,6 +35,9 @@ public interface IProductQueries
     Task<decimal> GetCurrentStockAsync(int idTienda, int idProducto, CancellationToken cancellationToken);
     Task<IReadOnlyList<ProductLotDto>> GetLotsAsync(
         int idTienda,
+        int idProducto,
+        CancellationToken cancellationToken);
+    Task<IReadOnlyList<ProductPackageComponentDto>> GetPackageComponentsAsync(
         int idProducto,
         CancellationToken cancellationToken);
 }

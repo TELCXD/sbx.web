@@ -1,13 +1,14 @@
 ﻿@using System.Security.Claims
 @inherits LayoutComponentBase
+@inject IJSRuntime Js
 
 <MudLayout>
     <MudAppBar Elevation="1">
-        <MudIconButton Icon="@Icons.Material.Filled.Menu"
+        <SbxIconButton Icon="@Icons.Material.Filled.Menu"
+                       Tooltip="Alternar menú"
                        Color="Color.Inherit"
                        Edge="Edge.Start"
-                       OnClick="ToggleDrawer"
-                       aria-label="Alternar menú" />
+                       OnClick="ToggleDrawer" />
         <MudText Typo="Typo.h6" Class="ml-2">SBX</MudText>
         <MudSpacer />
         <AuthorizeView>
@@ -57,9 +58,11 @@
                 </MudMenu>
             </Authorized>
             <NotAuthorized>
-                <MudButton Href="/login" Variant="Variant.Text" Color="Color.Inherit">
-                    Iniciar sesión
-                </MudButton>
+                <SbxIconButton Icon="@Icons.Material.Filled.Login"
+                               Tooltip="Iniciar sesión"
+                               Href="/login"
+                               Variant="Variant.Text"
+                               Color="Color.Inherit" />
             </NotAuthorized>
         </AuthorizeView>
     </MudAppBar>
@@ -178,7 +181,7 @@
     </MudMainContent>
 </MudLayout>
 
-<MudThemeProvider @ref="themeProvider" @bind-IsDarkMode="isDarkMode" Theme="theme" />
+<MudThemeProvider @bind-IsDarkMode="isDarkMode" Theme="theme" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
@@ -192,7 +195,6 @@
 @code {
     private bool drawerOpen = true;
     private bool isDarkMode;
-    private MudThemeProvider? themeProvider;
 
     private readonly MudTheme theme = new()
     {
@@ -209,6 +211,21 @@
             Secondary = "#2DD4BF",
             AppbarBackground = "#256F46",
             AppbarText = "#FFFFFF"
+        },
+        LayoutProperties = new LayoutProperties
+        {
+            DrawerWidthLeft = "200px",
+            DefaultBorderRadius = "4px"
+        },
+        Typography = new Typography
+        {
+            Default = new DefaultTypography { FontSize = "0.8125rem" },
+            Body1 = new Body1Typography { FontSize = "0.8125rem" },
+            Body2 = new Body2Typography { FontSize = "0.75rem" },
+            Button = new ButtonTypography { FontSize = "0.75rem" },
+            Caption = new CaptionTypography { FontSize = "0.6875rem" },
+            Subtitle1 = new Subtitle1Typography { FontSize = "0.875rem" },
+            Subtitle2 = new Subtitle2Typography { FontSize = "0.8125rem" }
         }
     };
 
@@ -249,14 +266,22 @@
 
     private void ToggleDrawer() => drawerOpen = !drawerOpen;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override async Task OnInitializedAsync()
     {
-        if (!firstRender || themeProvider is null)
+        if (!RendererInfo.IsInteractive)
         {
             return;
         }
 
-        isDarkMode = await themeProvider.GetSystemDarkModeAsync();
-        StateHasChanged();
+        try
+        {
+            isDarkMode = await Js.InvokeAsync<bool>("sbx.prefersDarkMode");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 }

@@ -12,7 +12,7 @@
         <MudForm @ref="form" Model="model" @bind-IsValid="isValid">
             <MudGrid>
                 <MudItem xs="12">
-                    <MudSelect T="int?"
+                    <MudSelect ShrinkLabel="true" T="int?"
                                Value="selectedTypeId"
                                ValueChanged="OnTypeChanged"
                                Label="@(Tipo == StockMovementType.Entrada ? "Tipo de entrada" : "Tipo de salida")"
@@ -32,7 +32,7 @@
                         <AuthorizeView Policy="@MenuPolicies.ProveedoresRead" Context="supplierRead">
                             <div class="d-flex align-center gap-2">
                                 <div style="flex: 1 1 auto; min-width: 0;">
-                                    <MudAutocomplete T="SupplierRecordListItem"
+                                    <MudAutocomplete ShrinkLabel="true" T="SupplierRecordListItem"
                                                      Value="selectedSupplier"
                                                      ValueChanged="OnSupplierChanged"
                                                      SearchFunc="SearchSuppliersAsync"
@@ -48,11 +48,11 @@
                                                      ShowProgressIndicator="true" />
                                 </div>
                                 <AuthorizeView Policy="@MenuPolicies.ProveedoresCreate" Context="supplierCreate">
-                                    <MudIconButton Icon="@Icons.Material.Filled.PersonAdd"
+                                    <SbxIconButton Icon="@Icons.Material.Filled.PersonAdd"
+                                                   Tooltip="Crear proveedor"
                                                    Color="Color.Default"
                                                    Variant="Variant.Outlined"
-                                                   OnClick="CreateSupplierAsync"
-                                                   title="Crear proveedor" />
+                                                   OnClick="CreateSupplierAsync" />
                                 </AuthorizeView>
                             </div>
                         </AuthorizeView>
@@ -66,7 +66,7 @@
                 </MudItem>
 
                 <MudItem xs="12">
-                    <MudAutocomplete T="ProductListItem"
+                    <MudAutocomplete ShrinkLabel="true" T="ProductListItem"
                                      Value="model.Producto"
                                      ValueChanged="OnProductChangedAsync"
                                      For="() => model.Producto"
@@ -86,7 +86,7 @@
                 @if (model.Producto is not null)
                 {
                     <MudItem xs="12" sm="6">
-                        <MudSelect T="ProductPresentationDto"
+                        <MudSelect ShrinkLabel="true" T="ProductPresentationDto"
                                    Value="selectedPresentation"
                                    ValueChanged="OnPresentationChanged"
                                    ToStringFunc="@FormatPresentation"
@@ -109,7 +109,7 @@
                 @if (model.Producto is not null && lots.Count > 0)
                 {
                     <MudItem xs="12">
-                        <MudSelect T="LotSelection"
+                        <MudSelect ShrinkLabel="true" T="LotSelection"
                                    Value="selectedLotSelection"
                                    ValueChanged="OnLotSelectionChanged"
                                    ToStringFunc="@(option => option.Label)"
@@ -135,7 +135,7 @@
                     @if (selectedLot is null)
                     {
                         <MudItem xs="12" md="6">
-                            <MudTextField T="string"
+                            <MudTextField ShrinkLabel="true" T="string"
                                           @bind-Value="model.Lot"
                                           Label="Lote nuevo"
                                           MaxLength="40"
@@ -143,7 +143,7 @@
                                           Margin="Margin.Dense" />
                         </MudItem>
                         <MudItem xs="12" md="6">
-                            <MudDatePicker @bind-Date="expirationDate"
+                            <MudDatePicker ShrinkLabel="true" @bind-Date="expirationDate"
                                            Label="Vencimiento"
                                            Variant="Variant.Outlined"
                                            Margin="Margin.Dense"
@@ -161,7 +161,7 @@
                         </MudItem>
                     }
                     <MudItem xs="12" md="6">
-                        <MudNumericField T="decimal"
+                        <MudNumericField ShrinkLabel="true" T="decimal"
                                          @bind-Value="model.Cost"
                                          Label="Costo por presentación"
                                          Min="0m"
@@ -170,7 +170,7 @@
                                          Margin="Margin.Dense" />
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudTextField T="string"
+                        <MudTextField ShrinkLabel="true" T="string"
                                       @bind-Value="model.NumFactura"
                                       Label="Factura"
                                       Variant="Variant.Outlined"
@@ -196,7 +196,7 @@
                     </MudItem>
                 }
                 <MudItem xs="12" md="6">
-                    <MudNumericField T="decimal"
+                    <MudNumericField ShrinkLabel="true" T="decimal"
                                      @bind-Value="model.Quantity"
                                      Label="Cantidad"
                                      Min="@(AllowsDecimal ? 0.001m : 1m)"
@@ -206,7 +206,7 @@
                                      Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string"
+                    <MudTextField ShrinkLabel="true" T="string"
                                   @bind-Value="model.Comentario"
                                   Label="Comentario"
                                   Variant="Variant.Outlined"
@@ -216,13 +216,14 @@
         </MudForm>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Color="Color.Default"
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Color="Color.Default"
                    Variant="Variant.Filled"
                    OnClick="SubmitAsync"
-                   Disabled="busy || form is null">
-            @(busy ? "Guardando..." : "Guardar")
-        </MudButton>
+                   Disabled="busy || form is null">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

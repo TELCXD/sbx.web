@@ -47,3 +47,5 @@ packages/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+/src/Sbx.Web/factura/

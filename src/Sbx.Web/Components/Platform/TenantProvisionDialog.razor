@@ -13,7 +13,7 @@
         <MudText Typo="Typo.subtitle2" Class="mb-2">Empresa</MudText>
         <MudGrid Spacing="2">
             <MudItem xs="12" sm="6">
-                <MudTextField T="string"
+                <MudTextField ShrinkLabel="true" T="string"
                               Value="nombre"
                               ValueChanged="OnNombreChanged"
                               Immediate="true"
@@ -24,48 +24,48 @@
                               Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="correo" Label="Correo de contacto" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="correo" Label="Correo de contacto" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="telefono" Label="Teléfono" MaxLength="20" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="telefono" Label="Teléfono" MaxLength="20" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="plan" Label="Plan" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="plan" Label="Plan" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12">
-                <MudTextField T="string" @bind-Value="notas" Label="Notas" MaxLength="500" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="notas" Label="Notas" MaxLength="500" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
         </MudGrid>
 
         <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">Primera tienda</MudText>
         <MudGrid Spacing="2">
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="storeName" Label="Nombre / razón social" MaxLength="100" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="storeName" Label="Nombre / razón social" MaxLength="100" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="storeDocument" Label="Documento / NIT" MaxLength="11" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="storeDocument" Label="Documento / NIT" MaxLength="11" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="storePhone" Label="Teléfono tienda" MaxLength="10" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="storePhone" Label="Teléfono tienda" MaxLength="10" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="storeEmail" Label="Correo tienda" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="storeEmail" Label="Correo tienda" MaxLength="100" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12">
-                <MudTextField T="string" @bind-Value="storeAddress" Label="Dirección" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="storeAddress" Label="Dirección" MaxLength="200" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
         </MudGrid>
 
         <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">Administrador inicial</MudText>
         <MudGrid Spacing="2">
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="adminFirstName" Label="Nombre" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="adminFirstName" Label="Nombre" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="adminLastName" Label="Apellido" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="adminLastName" Label="Apellido" MaxLength="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string"
+                <MudTextField ShrinkLabel="true" T="string"
                               Value="adminUserName"
                               ValueChanged="OnUserNameChanged"
                               Immediate="true"
@@ -82,7 +82,7 @@
                               HelperText="Se sugiere un usuario único; puede editarlo." />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string"
+                <MudTextField ShrinkLabel="true" T="string"
                               Value="adminEmail"
                               ValueChanged="OnEmailChanged"
                               Immediate="true"
@@ -95,15 +95,21 @@
                               ErrorText="@emailError" />
             </MudItem>
             <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="adminPassword" Label="Contraseña" InputType="InputType.Password" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField ShrinkLabel="true" T="string" @bind-Value="adminPassword" Label="Contraseña" InputType="InputType.Password" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
         </MudGrid>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel" Disabled="busy">Cancelar</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Default" OnClick="SubmitAsync" Disabled="busy">
-            @(busy ? "Registrando..." : "Registrar")
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel"
+                   Disabled="busy">Cancelar</MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.AddBusiness"
+                       Tooltip="@(busy ? "Registrando..." : "Registrar")"
+                       Variant="Variant.Filled"
+                       Color="Color.Default"
+                       OnClick="SubmitAsync"
+                       Busy="busy" />
     </DialogActions>
 </MudDialog>
 

@@ -41,7 +41,8 @@ public sealed record CreditNoteSaleLineDto(
     string NombrePromocion = "",
     string TipoPromocion = "",
     decimal? ValorPromocion = null,
-    DateOnly? FinPromocion = null)
+    DateOnly? FinPromocion = null,
+    string? TipoProducto = null)
 {
     public decimal Total => decimal.Round(
         UnitPrice * Quantity - DiscountAmount + TaxAmount,

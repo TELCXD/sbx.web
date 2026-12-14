@@ -528,6 +528,14 @@ public class ProductSaveHandlerTreeTests
             CancellationToken cancellationToken)
             => Task.CompletedTask;
 
+        public Task DeactivateNonBaseAsync(
+            int tenantId,
+            int idProducto,
+            int idUserAction,
+            DateTime now,
+            CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
         private static ProductPresentationDto ToDto(
             int id,
             ProductPresentationWriteRequest request,

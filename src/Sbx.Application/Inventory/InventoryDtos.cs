@@ -40,7 +40,9 @@ public sealed record StockOutputHeader(
     int? IdPresentacion = null,
     string? PresentationName = null,
     decimal FactorPresentacion = 1m,
-    decimal CantidadPresentacion = 0m);
+    decimal CantidadPresentacion = 0m,
+    string? NumFactura = null,
+    string? OrdenCompra = null);
 
 public sealed record StockReceiptLine(
     int IdProducto,

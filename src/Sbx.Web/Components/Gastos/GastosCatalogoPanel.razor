@@ -17,10 +17,10 @@
                 </CardHeaderContent>
                 <CardHeaderActions>
                     <AuthorizeView Policy="@MenuPolicies.GastosCategoriasCreate">
-                        <MudIconButton Icon="@Icons.Material.Filled.Add"
+                        <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                       Tooltip="Nueva categoría"
                                        Color="Color.Default"
-                                       OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Categoria, null, null))"
-                                       title="Nueva categoría" />
+                                       OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Categoria, null, null))" />
                     </AuthorizeView>
                 </CardHeaderActions>
             </MudCardHeader>
@@ -52,11 +52,11 @@
                         </MudTd>
                         <MudTd>
                             <AuthorizeView Policy="@MenuPolicies.GastosCategoriasUpdate">
-                                <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                               Tooltip="Editar categoría"
                                                Size="Size.Small"
                                                Color="Color.Default"
-                                               OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Categoria, row.Id, null))"
-                                               title="Editar categoría" />
+                                               OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Categoria, row.Id, null))" />
                             </AuthorizeView>
                         </MudTd>
                     </RowTemplate>
@@ -82,11 +82,11 @@
                 </CardHeaderContent>
                 <CardHeaderActions>
                     <AuthorizeView Policy="@MenuPolicies.GastosCategoriasCreate">
-                        <MudIconButton Icon="@Icons.Material.Filled.Add"
+                        <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                       Tooltip="Nueva subcategoría"
                                        Color="Color.Default"
                                        Disabled="SelectedCategoria is null"
-                                       OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Subcategoria, null, SelectedCategoria?.Id))"
-                                       title="Nueva subcategoría" />
+                                       OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Subcategoria, null, SelectedCategoria?.Id))" />
                     </AuthorizeView>
                 </CardHeaderActions>
             </MudCardHeader>
@@ -124,11 +124,11 @@
                             </MudTd>
                             <MudTd>
                                 <AuthorizeView Policy="@MenuPolicies.GastosCategoriasUpdate">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                    <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                                   Tooltip="Editar subcategoría"
                                                    Size="Size.Small"
                                                    Color="Color.Default"
-                                                   OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Subcategoria, row.Id, null))"
-                                                   title="Editar subcategoría" />
+                                                   OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Subcategoria, row.Id, null))" />
                                 </AuthorizeView>
                             </MudTd>
                         </RowTemplate>
@@ -155,11 +155,11 @@
                 </CardHeaderContent>
                 <CardHeaderActions>
                     <AuthorizeView Policy="@MenuPolicies.GastosCategoriasCreate">
-                        <MudIconButton Icon="@Icons.Material.Filled.Add"
+                        <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                       Tooltip="Nuevo detalle"
                                        Color="Color.Default"
                                        Disabled="SelectedSubcategoria is null"
-                                       OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Detalle, null, SelectedSubcategoria?.Id))"
-                                       title="Nuevo detalle" />
+                                       OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Detalle, null, SelectedSubcategoria?.Id))" />
                     </AuthorizeView>
                 </CardHeaderActions>
             </MudCardHeader>
@@ -193,11 +193,11 @@
                             </MudTd>
                             <MudTd>
                                 <AuthorizeView Policy="@MenuPolicies.GastosCategoriasUpdate">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                    <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                                   Tooltip="Editar detalle"
                                                    Size="Size.Small"
                                                    Color="Color.Default"
-                                                   OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Detalle, row.Id, null))"
-                                                   title="Editar detalle" />
+                                                   OnClick="@(() => OpenDialogAsync(GastoCatalogoTipo.Detalle, row.Id, null))" />
                                 </AuthorizeView>
                             </MudTd>
                         </RowTemplate>

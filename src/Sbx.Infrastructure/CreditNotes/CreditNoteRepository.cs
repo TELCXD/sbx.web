@@ -124,6 +124,7 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
                 ISNULL(dv.CostoUnitario, 0) AS Cost,
                 CAST(dv.FechaVencimiento AS DATE) AS Expiration,
                 CAST(ISNULL(p.EsInventariable, 0) AS BIT) AS IsInventoryTracked,
+                ISNULL(p.TipoProducto, N'Individual') AS TipoProducto,
                 ISNULL(NULLIF(LTRIM(RTRIM(dv.CodigoLote)), N''), N'') AS Lot,
                 dv.IdPromocion,
                 ISNULL(dv.NombrePromocion, N'') AS NombrePromocion,
@@ -166,7 +167,8 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
             row.NombrePromocion,
             row.TipoPromocion,
             row.ValorPromocion,
-            row.FinPromocion.HasValue ? DateOnly.FromDateTime(row.FinPromocion.Value) : null)).ToList();
+            row.FinPromocion.HasValue ? DateOnly.FromDateTime(row.FinPromocion.Value) : null,
+            row.TipoProducto)).ToList();
         var total = decimal.Round(
             lines.Sum(line => line.Total),
             2,
@@ -537,6 +539,7 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
         decimal Cost,
         DateTime? Expiration,
         bool IsInventoryTracked,
+        string TipoProducto,
         string Lot,
         int? IdPromocion,
         string NombrePromocion,

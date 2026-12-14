@@ -6,10 +6,14 @@
         <MudText>@Message</MudText>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Color="Color.Default" Variant="Variant.Filled" OnClick="Confirm">
-            @ConfirmText
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <SbxIconButton Icon="@ConfirmIcon"
+                       Tooltip="@ConfirmText"
+                       Color="Color.Default"
+                       Variant="Variant.Filled"
+                       OnClick="Confirm" />
     </DialogActions>
 </MudDialog>
 
@@ -25,6 +29,9 @@
 
     [Parameter]
     public string ConfirmText { get; set; } = "Aceptar";
+
+    [Parameter]
+    public string ConfirmIcon { get; set; } = Icons.Material.Filled.Check;
 
     private void Confirm() => MudDialog.Close(DialogResult.Ok(true));
 

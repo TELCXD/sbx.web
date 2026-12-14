@@ -10,7 +10,7 @@
 
         <MudGrid>
             <MudItem xs="12" md="6">
-                <MudDatePicker @bind-Date="model.Fecha"
+                <MudDatePicker ShrinkLabel="true" @bind-Date="model.Fecha"
                                Label="Fecha del gasto"
                                Variant="Variant.Outlined"
                                Margin="Margin.Dense"
@@ -18,7 +18,7 @@
                                Required="true" />
             </MudItem>
             <MudItem xs="12" md="6">
-                <MudNumericField T="decimal"
+                <MudNumericField ShrinkLabel="true" T="decimal"
                                  @bind-Value="model.Amount"
                                  Label="Valor"
                                  Min="0m"
@@ -29,7 +29,7 @@
             </MudItem>
 
             <MudItem xs="12">
-                <MudSelect T="int?"
+                <MudSelect ShrinkLabel="true" T="int?"
                            Value="model.IdCategoriaGasto"
                            ValueChanged="OnCategoriaChangedAsync"
                            Label="Categoría"
@@ -44,7 +44,7 @@
             </MudItem>
 
             <MudItem xs="12" md="6">
-                <MudSelect T="int?"
+                <MudSelect ShrinkLabel="true" T="int?"
                            Value="model.IdSubcategoriaGasto"
                            ValueChanged="OnSubcategoriaChangedAsync"
                            Label="Subcategoría"
@@ -60,7 +60,7 @@
             </MudItem>
 
             <MudItem xs="12" md="6">
-                <MudSelect T="int?"
+                <MudSelect ShrinkLabel="true" T="int?"
                            Value="model.IdDetalleGasto"
                            ValueChanged="OnDetalleChanged"
                            Label="Detalle"
@@ -76,7 +76,7 @@
             </MudItem>
 
             <MudItem xs="12">
-                <MudAutocomplete T="GastoSupplierLookupItem"
+                <MudAutocomplete ShrinkLabel="true" T="GastoSupplierLookupItem"
                                  @bind-Value="model.Supplier"
                                  SearchFunc="SearchSuppliersAsync"
                                  ToStringFunc="@FormatSupplier"
@@ -92,7 +92,7 @@
             </MudItem>
 
             <MudItem xs="12">
-                <MudTextField T="string"
+                <MudTextField ShrinkLabel="true" T="string"
                               @bind-Value="model.Reference"
                               Label="Referencia / comprobante"
                               Variant="Variant.Outlined"
@@ -102,13 +102,14 @@
         </MudGrid>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Color="Color.Default"
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Save"
+                   Color="Color.Default"
                    Variant="Variant.Filled"
                    OnClick="SubmitAsync"
-                   Disabled="busy || loadError is not null">
-            @(busy ? "Guardando..." : "Guardar")
-        </MudButton>
+                   Disabled="@(busy || loadError is not null)">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
 

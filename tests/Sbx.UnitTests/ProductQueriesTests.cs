@@ -111,9 +111,9 @@ public class ProductQueriesTests
     }
 
     [Fact]
-    public async Task GetFavoriteProductsAsync_LimitsToTenAndKeepsRanking()
+    public async Task GetFavoriteProductsAsync_LimitsToFourteenAndKeepsRanking()
     {
-        var products = Enumerable.Range(1, 12)
+        var products = Enumerable.Range(1, 20)
             .Select(id => new Product { Id = id, Name = $"Producto {id}", BasePrice = id, TaxRate = 0m })
             .ToArray();
         var productRepository = new FakeProductRepository(products);
@@ -122,8 +122,8 @@ public class ProductQueriesTests
 
         var result = await queries.GetFavoriteProductsAsync(50, CancellationToken.None);
 
-        Assert.Equal(10, result.Count);
-        Assert.Equal(Enumerable.Range(1, 10), result.Select(product => product.Id));
+        Assert.Equal(14, result.Count);
+        Assert.Equal(Enumerable.Range(1, 14), result.Select(product => product.Id));
         Assert.Equal(4m, result[1].Stock);
     }
 
@@ -526,6 +526,14 @@ public class ProductQueriesTests
             => Task.CompletedTask;
 
         public Task EnsurePrincipalAsync(
+            int tenantId,
+            int idProducto,
+            int idUserAction,
+            DateTime now,
+            CancellationToken cancellationToken)
+            => Task.CompletedTask;
+
+        public Task DeactivateNonBaseAsync(
             int tenantId,
             int idProducto,
             int idUserAction,

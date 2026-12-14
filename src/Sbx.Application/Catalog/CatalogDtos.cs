@@ -6,8 +6,9 @@ public static class ProductTypes
 {
     public const string Individual = "Individual";
     public const string Grupo = "Grupo";
+    public const string Paquete = "Paquete";
 
-    public static readonly string[] All = [Individual, Grupo];
+    public static readonly string[] All = [Individual, Grupo, Paquete];
 }
 
 public sealed record ProductLookupOption(
@@ -48,6 +49,10 @@ public sealed record ProductListItem(
     public decimal StockPrincipalEquivalent
         => PrincipalFactor > 0m ? Stock / PrincipalFactor : Stock;
 }
+
+public sealed record ProductSearchPage(
+    IReadOnlyList<ProductListItem> Items,
+    int TotalCount);
 
 public sealed record ProductBarcodeMatchDto(
     ProductListItem Product,
@@ -106,7 +111,8 @@ public sealed record ProductEditorResult(
     ProductStockMovement? Movement,
     IReadOnlyList<ProductPresentationNodeDraft>? Presentations = null,
     ProductInitialStockDraft? InitialStock = null,
-    decimal? PrincipalPrice = null);
+    decimal? PrincipalPrice = null,
+    IReadOnlyList<ProductPackageComponentDraft>? PackageComponents = null);
 
 public sealed record ProductPresentationNodeDraft(
     string Key,

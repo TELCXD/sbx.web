@@ -10,7 +10,7 @@
             {
                 <MudPaper Outlined="true" Class="pa-3 mb-3">
                     <MudText Typo="Typo.subtitle2" Class="mb-2">@row.Method.Name</MudText>
-                    <MudNumericField T="decimal"
+                    <MudNumericField ShrinkLabel="true" T="decimal"
                                      @bind-Value="row.Amount"
                                      Label="Valor"
                                      Min="0m"
@@ -22,7 +22,7 @@
                                      Class="mb-2" />
                     @if (row.AllowsReference)
                     {
-                        <MudTextField @bind-Value="row.Reference"
+                        <MudTextField ShrinkLabel="true" @bind-Value="row.Reference"
                                       Label="Referencia"
                                       Variant="Variant.Outlined"
                                       Margin="Margin.Dense"
@@ -33,7 +33,7 @@
                     }
                     else
                     {
-                        <MudTextField T="string"
+                        <MudTextField ShrinkLabel="true" T="string"
                                       Value="@("N/A")"
                                       Label="Referencia"
                                       Variant="Variant.Outlined"
@@ -44,7 +44,7 @@
                     }
                     @if (row.AllowsBank)
                     {
-                        <MudSelect T="int?"
+                        <MudSelect ShrinkLabel="true" T="int?"
                                    @bind-Value="row.IdBanco"
                                    Label="Banco"
                                    Variant="Variant.Outlined"
@@ -58,7 +58,7 @@
                     }
                     else
                     {
-                        <MudTextField T="string"
+                        <MudTextField ShrinkLabel="true" T="string"
                                       Value="@("N/A")"
                                       Label="Banco"
                                       Variant="Variant.Outlined"
@@ -86,7 +86,7 @@
                         <tr>
                             <td>@row.Method.Name</td>
                             <td>
-                                <MudNumericField T="decimal"
+                                <MudNumericField ShrinkLabel="true" T="decimal"
                                                  @bind-Value="row.Amount"
                                                  Min="0m"
                                                  Immediate="true"
@@ -97,7 +97,7 @@
                             <td>
                                 @if (row.AllowsReference)
                                 {
-                                    <MudTextField @bind-Value="row.Reference"
+                                    <MudTextField ShrinkLabel="true" @bind-Value="row.Reference"
                                                   Variant="Variant.Outlined"
                                                   Margin="Margin.Dense"
                                                   MaxLength="100"
@@ -111,7 +111,7 @@
                             <td>
                                 @if (row.AllowsBank)
                                 {
-                                    <MudSelect T="int?"
+                                    <MudSelect ShrinkLabel="true" T="int?"
                                                @bind-Value="row.IdBanco"
                                                Variant="Variant.Outlined"
                                                Margin="Margin.Dense">
@@ -144,13 +144,15 @@
         </div>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="Cancel">Cancelar</MudButton>
-        <MudButton Color="Color.Default"
-                   Variant="Variant.Filled"
-                   Disabled="@(MissingAmount != 0m)"
-                   OnClick="Submit">
-            Guardar Venta
-        </MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Cancel">Cancelar</MudButton>
+        <SbxIconButton Icon="@Icons.Material.Filled.Save"
+                       Tooltip="Guardar venta"
+                       Color="Color.Default"
+                       Variant="Variant.Filled"
+                       Disabled="@(MissingAmount != 0m)"
+                       OnClick="Submit" />
     </DialogActions>
 </MudDialog>
 

@@ -13,7 +13,8 @@ public interface IProductSaveUseCase
         int idTienda,
         CancellationToken cancellationToken,
         IReadOnlyList<ProductPresentationNodeDraft>? presentations = null,
-        ProductInitialStockDraft? initialStock = null);
+        ProductInitialStockDraft? initialStock = null,
+        IReadOnlyList<ProductPackageComponentDraft>? packageComponents = null);
 
     Task UpdateAsync(
         int id,
@@ -23,7 +24,8 @@ public interface IProductSaveUseCase
         CancellationToken cancellationToken,
         IReadOnlyList<ProductPresentationNodeDraft>? presentations = null,
         ProductInitialStockDraft? initialStock = null,
-        decimal? principalPrice = null);
+        decimal? principalPrice = null,
+        IReadOnlyList<ProductPackageComponentDraft>? packageComponents = null);
 }
 
 public sealed class ProductSaveHandler(
@@ -34,7 +36,8 @@ public sealed class ProductSaveHandler(
     IProductRepository productRepository,
     IProductPresentationRepository presentationRepository,
     IInventoryMovementUseCase inventoryMovement,
-    IStockRepository stockRepository) : IProductSaveUseCase
+    IStockRepository stockRepository,
+    IProductPackageRepository? packageRepository = null) : IProductSaveUseCase
 {
     public async Task<int> CreateAsync(
         ProductWriteRequest request,
@@ -42,14 +45,32 @@ public sealed class ProductSaveHandler(
         int idTienda,
         CancellationToken cancellationToken,
         IReadOnlyList<ProductPresentationNodeDraft>? presentations = null,
-        ProductInitialStockDraft? initialStock = null)
+        ProductInitialStockDraft? initialStock = null,
+        IReadOnlyList<ProductPackageComponentDraft>? packageComponents = null)
     {
         _ = TenantScope.GetTenantId(currentUser);
         TenantScope.EnsureStore(idTienda, currentUser.IdTienda);
         Validate(request, movement, idTienda);
 
+        var isPackage = IsPackage(request);
         ProductPresentationTreeResult? tree = null;
-        if (presentations is { Count: > 0 })
+        IReadOnlyList<ProductPackageComponentRequest>? normalizedComponents = null;
+        decimal packageCost = 0m;
+
+        if (isPackage)
+        {
+            (normalizedComponents, packageCost) = await NormalizePackageComponentsAsync(
+                null,
+                packageComponents,
+                cancellationToken);
+            request = request with
+            {
+                BaseCost = packageCost,
+                IsInventoryTracked = true,
+                SaleType = "UNIDAD"
+            };
+        }
+        else if (presentations is { Count: > 0 })
         {
             tree = ProductPresentationTreeCalculator.Calculate(presentations);
             request = request with { BasePrice = tree.BasePrice };
@@ -80,7 +101,33 @@ public sealed class ProductSaveHandler(
                 now,
                 cancellationToken);
 
-            if (tree is not null)
+            if (isPackage)
+            {
+                await presentationRepository.DeactivateNonBaseAsync(
+                    tenantId,
+                    id,
+                    GetUserId(),
+                    now,
+                    cancellationToken);
+                await presentationRepository.UpdateBaseAsync(
+                    tenantId,
+                    id,
+                    await ResolvePackageBaseNameAsync(tenantId, id, cancellationToken),
+                    request.BasePrice,
+                    request.Barcode,
+                    permiteCantidadDecimal: false,
+                    GetUserId(),
+                    now,
+                    cancellationToken);
+                await packageRepository!.ReplaceComponentsAsync(
+                    tenantId,
+                    id,
+                    normalizedComponents!,
+                    GetUserId(),
+                    now,
+                    cancellationToken);
+            }
+            else if (tree is not null)
             {
                 await CreatePresentationTreeAsync(
                     tenantId,
@@ -101,7 +148,11 @@ public sealed class ProductSaveHandler(
                 now,
                 cancellationToken);
 
-            await ApplyMovementAsync(id, request.BaseCost, movement, idTienda, cancellationToken);
+            if (!isPackage)
+            {
+                await ApplyMovementAsync(id, request.BaseCost, movement, idTienda, cancellationToken);
+            }
+
             await session.CommitAsync(cancellationToken);
             return id;
         }
@@ -120,7 +171,8 @@ public sealed class ProductSaveHandler(
         CancellationToken cancellationToken,
         IReadOnlyList<ProductPresentationNodeDraft>? presentations = null,
         ProductInitialStockDraft? initialStock = null,
-        decimal? principalPrice = null)
+        decimal? principalPrice = null,
+        IReadOnlyList<ProductPackageComponentDraft>? packageComponents = null)
     {
         _ = TenantScope.GetTenantId(currentUser);
         TenantScope.EnsureStore(idTienda, currentUser.IdTienda);
@@ -136,19 +188,36 @@ public sealed class ProductSaveHandler(
             throw new InvalidOperationException("Ya existe una transacción activa en la sesión.");
         }
 
+        var isPackage = IsPackage(request);
+        ProductPresentationTreeResult? tree = null;
+        IReadOnlyList<ProductPackageComponentRequest>? normalizedComponents = null;
+        decimal packageCost = 0m;
+
+        if (isPackage)
+        {
+            (normalizedComponents, packageCost) = await NormalizePackageComponentsAsync(
+                id,
+                packageComponents,
+                cancellationToken);
+            request = request with
+            {
+                BaseCost = packageCost,
+                IsInventoryTracked = true,
+                SaleType = "UNIDAD"
+            };
+        }
+        else if (presentations is { Count: > 0 })
+        {
+            tree = ProductPresentationTreeCalculator.Calculate(presentations);
+            request = request with { BasePrice = tree.BasePrice };
+        }
+
         await session.BeginTransactionAsync(cancellationToken);
         try
         {
             var tenantId = TenantScope.GetTenantId(currentUser);
             var now = await clock.NowAsync(cancellationToken);
-            ProductPresentationTreeResult? tree = null;
             ProductPresentationDto? legacyPrincipal = null;
-
-            if (presentations is { Count: > 0 })
-            {
-                tree = ProductPresentationTreeCalculator.Calculate(presentations);
-                request = request with { BasePrice = tree.BasePrice };
-            }
 
             await EnsureBarcodesAvailableAsync(
                 tenantId,
@@ -157,7 +226,7 @@ public sealed class ProductSaveHandler(
                 tree,
                 cancellationToken);
 
-            if (presentations is not { Count: > 0 } && principalPrice is not null)
+            if (!isPackage && presentations is not { Count: > 0 } && principalPrice is not null)
             {
                 var currentPresentations = await presentationRepository.GetByProductAsync(
                     tenantId,
@@ -180,21 +249,34 @@ public sealed class ProductSaveHandler(
 
             await productCommands.UpdateAsync(id, ToUpdate(request), cancellationToken);
 
-            if (tree is not null)
+            if (isPackage)
             {
-                await SyncPresentationTreeAsync(
+                await presentationRepository.DeactivateNonBaseAsync(
                     tenantId,
                     id,
-                    tree,
-                    string.Equals(request.SaleType, "PESO", StringComparison.OrdinalIgnoreCase),
+                    GetUserId(),
                     now,
                     cancellationToken);
-            }
-            else
-            {
                 await presentationRepository.EnsureBaseAsync(
                     tenantId,
                     id,
+                    GetUserId(),
+                    now,
+                    cancellationToken);
+                await presentationRepository.UpdateBaseAsync(
+                    tenantId,
+                    id,
+                    await ResolvePackageBaseNameAsync(tenantId, id, cancellationToken),
+                    request.BasePrice,
+                    request.Barcode,
+                    permiteCantidadDecimal: false,
+                    GetUserId(),
+                    now,
+                    cancellationToken);
+                await packageRepository!.ReplaceComponentsAsync(
+                    tenantId,
+                    id,
+                    normalizedComponents!,
                     GetUserId(),
                     now,
                     cancellationToken);
@@ -204,20 +286,54 @@ public sealed class ProductSaveHandler(
                     GetUserId(),
                     now,
                     cancellationToken);
-
-                if (legacyPrincipal is { EsBase: false } && principalPrice is decimal price)
+            }
+            else
+            {
+                if (packageRepository is not null)
                 {
-                    await presentationRepository.UpdatePriceAsync(
+                    await packageRepository.DeleteComponentsAsync(tenantId, id, cancellationToken);
+                }
+
+                if (tree is not null)
+                {
+                    await SyncPresentationTreeAsync(
                         tenantId,
-                        legacyPrincipal.Id,
-                        price,
-                        GetUserId(),
+                        id,
+                        tree,
+                        string.Equals(request.SaleType, "PESO", StringComparison.OrdinalIgnoreCase),
                         now,
                         cancellationToken);
                 }
+                else
+                {
+                    await presentationRepository.EnsureBaseAsync(
+                        tenantId,
+                        id,
+                        GetUserId(),
+                        now,
+                        cancellationToken);
+                    await presentationRepository.EnsurePrincipalAsync(
+                        tenantId,
+                        id,
+                        GetUserId(),
+                        now,
+                        cancellationToken);
+
+                    if (legacyPrincipal is { EsBase: false } && principalPrice is decimal price)
+                    {
+                        await presentationRepository.UpdatePriceAsync(
+                            tenantId,
+                            legacyPrincipal.Id,
+                            price,
+                            GetUserId(),
+                            now,
+                            cancellationToken);
+                    }
+                }
+
+                await ApplyMovementAsync(id, request.BaseCost, movement, idTienda, cancellationToken);
             }
 
-            await ApplyMovementAsync(id, request.BaseCost, movement, idTienda, cancellationToken);
             await session.CommitAsync(cancellationToken);
         }
         catch
@@ -225,6 +341,169 @@ public sealed class ProductSaveHandler(
             await session.RollbackAsync(cancellationToken);
             throw;
         }
+    }
+
+    private static bool IsPackage(ProductWriteRequest request)
+        => string.Equals(
+            request.TipoProducto,
+            ProductTypes.Paquete,
+            StringComparison.OrdinalIgnoreCase);
+
+    private async Task<string> ResolvePackageBaseNameAsync(
+        int tenantId,
+        int idProducto,
+        CancellationToken cancellationToken)
+    {
+        var presentations = await presentationRepository.GetByProductAsync(
+            tenantId,
+            idProducto,
+            includeInactive: true,
+            cancellationToken);
+        var used = presentations
+            .Where(presentation => !presentation.EsBase)
+            .Select(presentation => presentation.Nombre.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (!used.Contains("Paquete"))
+        {
+            return "Paquete";
+        }
+
+        var index = 2;
+        while (used.Contains($"Paquete {index}"))
+        {
+            index++;
+        }
+
+        return $"Paquete {index}";
+    }
+
+    private async Task<(IReadOnlyList<ProductPackageComponentRequest> Components, decimal Cost)>
+        NormalizePackageComponentsAsync(
+            int? packageId,
+            IReadOnlyList<ProductPackageComponentDraft>? drafts,
+            CancellationToken cancellationToken)
+    {
+        if (packageRepository is null)
+        {
+            throw new InvalidOperationException("No está configurado el repositorio de paquetes.");
+        }
+
+        if (drafts is null || drafts.Count == 0)
+        {
+            throw new ArgumentException(
+                "El paquete debe tener al menos un componente.",
+                nameof(drafts));
+        }
+
+        if (drafts.Any(draft => draft.Cantidad <= 0m))
+        {
+            throw new ArgumentException(
+                "La cantidad de cada componente debe ser mayor que cero.",
+                nameof(drafts));
+        }
+
+        if (drafts
+            .GroupBy(draft => (draft.IdProducto, draft.IdPresentacion))
+            .Any(group => group.Count() > 1))
+        {
+            throw new ArgumentException(
+                "No se puede repetir el mismo producto y presentación en el paquete.",
+                nameof(drafts));
+        }
+
+        var ids = drafts.Select(draft => draft.IdProducto).Distinct().ToArray();
+        if (packageId is int currentId && ids.Contains(currentId))
+        {
+            throw new ArgumentException(
+                "El paquete no puede contenerse a sí mismo.",
+                nameof(drafts));
+        }
+
+        var tenantId = TenantScope.GetTenantId(currentUser);
+        var products = (await productRepository.GetByIdsAsync(ids, cancellationToken))
+            .ToDictionary(product => product.Id);
+        if (products.Count != ids.Length)
+        {
+            throw new ArgumentException(
+                "Uno o más componentes no existen o están inactivos.",
+                nameof(drafts));
+        }
+
+        var components = new List<ProductPackageComponentRequest>();
+        var cost = 0m;
+
+        for (var index = 0; index < drafts.Count; index++)
+        {
+            var draft = drafts[index];
+            var product = products[draft.IdProducto];
+
+            if (string.Equals(
+                    product.TipoProducto,
+                    ProductTypes.Paquete,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    $"El componente {product.Name} no puede ser un paquete.",
+                    nameof(drafts));
+            }
+
+            if (!product.IsInventoryTracked)
+            {
+                throw new ArgumentException(
+                    $"El componente {product.Name} debe ser inventariable.",
+                    nameof(drafts));
+            }
+
+            var factor = 1m;
+            string? presentationName = null;
+
+            if (draft.IdPresentacion is int presentationId)
+            {
+                var presentation = await presentationRepository.GetByIdAsync(
+                    tenantId,
+                    presentationId,
+                    cancellationToken);
+                if (presentation is null
+                    || presentation.IdProducto != product.Id
+                    || !presentation.Activo)
+                {
+                    throw new ArgumentException(
+                        $"La presentación del componente {product.Name} no es válida.",
+                        nameof(drafts));
+                }
+
+                factor = presentation.FactorBase;
+                presentationName = presentation.Nombre;
+            }
+
+            if (factor <= 0m)
+            {
+                throw new ArgumentException(
+                    $"El factor de la presentación del componente {product.Name} es inválido.",
+                    nameof(drafts));
+            }
+
+            var baseQuantity = decimal.Round(
+                draft.Cantidad * factor,
+                4,
+                MidpointRounding.AwayFromZero);
+            cost += decimal.Round(
+                product.BaseCost * baseQuantity,
+                4,
+                MidpointRounding.AwayFromZero);
+
+            components.Add(new ProductPackageComponentRequest(
+                product.Id,
+                draft.IdPresentacion,
+                presentationName,
+                factor,
+                draft.Cantidad,
+                baseQuantity,
+                index));
+        }
+
+        return (components, decimal.Round(cost, 4, MidpointRounding.AwayFromZero));
     }
 
     private async Task CreatePresentationTreeAsync(

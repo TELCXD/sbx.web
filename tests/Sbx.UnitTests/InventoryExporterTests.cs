@@ -58,6 +58,95 @@ public class InventoryExporterTests
         Assert.Equal("%PDF", Encoding.ASCII.GetString(bytes, 0, 4));
     }
 
+    [Fact]
+    public void KardexExcel_GeneratesWorkbookWithExpectedSheet()
+    {
+        var bytes = new ClosedXmlKardexExporter().Generate(CreateKardexModel());
+
+        Assert.True(bytes.Length > 4);
+        Assert.Equal((byte)'P', bytes[0]);
+        Assert.Equal((byte)'K', bytes[1]);
+
+        using var stream = new MemoryStream(bytes);
+        using var workbook = new XLWorkbook(stream);
+        var names = workbook.Worksheets.Select(sheet => sheet.Name).ToList();
+
+        Assert.Contains("Kardex", names);
+    }
+
+    [Fact]
+    public void KardexPdf_GeneratesPdf()
+    {
+        var bytes = new QuestPdfKardexGenerator().Generate(CreateKardexModel());
+
+        Assert.True(bytes.Length > 4);
+        Assert.Equal("%PDF", Encoding.ASCII.GetString(bytes, 0, 4));
+    }
+
+    private static KardexExportModel CreateKardexModel()
+    {
+        var result = new InventoryKardexResult(
+            1,
+            "Producto A",
+            "SKU-1",
+            "BAR-1",
+            "Unidad",
+            true,
+            true,
+            10m,
+            0m,
+            12m,
+            2m,
+            10m,
+            new DateTime(2026, 12, 5, 11, 0, 0),
+            false,
+            [
+                new InventoryKardexItem(
+                    StockMovementType.Entrada,
+                    1,
+                    new DateTime(2026, 12, 5, 10, 30, 0),
+                    "FV1",
+                    "Compra a proveedor",
+                    "Compra de prueba",
+                    "LOTE-1",
+                    new DateOnly(2027, 1, 1),
+                    12m,
+                    1m,
+                    "Caja",
+                    12m,
+                    100m,
+                    "admin",
+                    "Proveedor",
+                    12m,
+                    0m,
+                    12m),
+                new InventoryKardexItem(
+                    StockMovementType.Salida,
+                    2,
+                    new DateTime(2026, 12, 5, 11, 0, 0),
+                    "FV2",
+                    "Venta",
+                    "Venta de prueba",
+                    null,
+                    null,
+                    2m,
+                    2m,
+                    "Unidad",
+                    1m,
+                    100m,
+                    "admin",
+                    null,
+                    0m,
+                    2m,
+                    10m)
+            ]);
+
+        return new KardexExportModel(
+            result,
+            CreateTienda(),
+            [new InventoryExportFilter("Producto", "Producto A")]);
+    }
+
     private static InventoryStockExportModel CreateStockModel()
     {
         var items = new List<InventoryStockSummaryItem>

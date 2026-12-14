@@ -38,6 +38,12 @@ public sealed class ConfigurationQueries(
             item.DocElectronico)).ToList();
     }
 
+    public async Task<string?> GetParametroValueAsync(string nombre, CancellationToken cancellationToken)
+    {
+        _ = TenantScope.GetTenantId(currentUser);
+        return await parametros.GetValueAsync(nombre, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<ParametroItem>> GetParametrosAsync(CancellationToken cancellationToken)
     {
         _ = TenantScope.GetTenantId(currentUser);

@@ -1,0 +1,248 @@
+@inject IProductImportService ImportService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JsRuntime
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Importar productos</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (preview is null)
+        {
+            <MudText Typo="Typo.body2" Class="mb-4">
+                Descargue la plantilla, complete la hoja <strong>Productos</strong> y, si aplica,
+                la hoja <strong>Presentaciones</strong>. El stock inicial se registra como una
+                entrada de inventario.
+            </MudText>
+            <div class="d-flex flex-wrap align-center gap-2">
+                <MudButton StartIcon="@Icons.Material.Filled.Download"
+                           Variant="Variant.Outlined"
+                           OnClick="DownloadTemplateAsync"
+                           Disabled="loading">
+                    Descargar plantilla
+                </MudButton>
+                <MudFileUpload T="IBrowserFile"
+                               Accept=".xlsx"
+                               FilesChanged="OnFileSelectedAsync"
+                               Disabled="loading">
+                    <CustomContent>
+                        <MudButton StartIcon="@Icons.Material.Filled.UploadFile"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   OnClick="@context.OpenFilePickerAsync"
+                                   Disabled="loading">
+                            Seleccionar archivo
+                        </MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+            </div>
+        }
+        else
+        {
+            <MudAlert Severity="@(preview.HasErrors ? Severity.Warning : Severity.Success)"
+                      Variant="Variant.Outlined"
+                      Dense="true"
+                      Class="mb-4">
+                @preview.ProductCount producto(s) y @preview.PresentationCount presentación(es).
+                @if (preview.HasErrors)
+                {
+                    <span>@preview.Errors.Count error(es) por corregir.</span>
+                }
+            </MudAlert>
+
+            @if (preview.HasErrors)
+            {
+                <div class="mb-4" style="max-height:180px; overflow-y:auto;">
+                    @foreach (var issue in preview.Errors)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Error">
+                            @(issue.RowNumber > 0 ? $"Fila {issue.RowNumber}: " : string.Empty)@issue.Message
+                        </MudText>
+                    }
+                </div>
+            }
+
+            @if (result is not null)
+            {
+                <MudAlert Severity="@(result.Failed > 0 ? Severity.Warning : Severity.Success)"
+                          Variant="Variant.Outlined"
+                          Dense="true"
+                          Class="mb-4">
+                    @result.Imported producto(s) importados correctamente.
+                    @if (result.Failed > 0)
+                    {
+                        <span>@result.Failed con error.</span>
+                    }
+                </MudAlert>
+
+                @if (result.Failed > 0)
+                {
+                    <div style="max-height:180px; overflow-y:auto;">
+                        @foreach (var line in result.Lines.Where(line => !line.Success))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Error">
+                                Fila @line.RowNumber (@line.Name): @line.Error
+                            </MudText>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <div style="max-height:250px; overflow-y:auto;">
+                    <MudSimpleTable Dense="true" Bordered="true">
+                        <thead>
+                            <tr>
+                                <th>Fila</th>
+                                <th>Producto</th>
+                                <th>SKU</th>
+                                <th style="text-align:right;">Present.</th>
+                                <th style="text-align:right;">Stock inicial</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in preview.Rows)
+                            {
+                                <tr>
+                                    <td>@row.RowNumber</td>
+                                    <td>@row.Name</td>
+                                    <td>@(row.Sku ?? "-")</td>
+                                    <td style="text-align:right;">@row.Presentations.Count</td>
+                                    <td style="text-align:right;">@row.InitialStock.ToString("0.####")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </div>
+                <div class="d-flex justify-end mt-4">
+                    <MudButton Variant="Variant.Text"
+                               OnClick="ResetAsync"
+                               Disabled="loading">
+                        Elegir otro archivo
+                    </MudButton>
+                </div>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Close"
+                   Disabled="loading">Cerrar</MudButton>
+        @if (preview is not null && result is null)
+        {
+            <MudButton StartIcon="@Icons.Material.Filled.CloudUpload"
+                       Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       OnClick="ImportAsync"
+                       Disabled="@(loading || preview.HasErrors)">
+                Importar
+            </MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int IdTienda { get; set; }
+
+    private ProductImportPreview? preview;
+    private ProductImportResult? result;
+    private bool loading;
+
+    private async Task DownloadTemplateAsync()
+    {
+        try
+        {
+            var bytes = ImportService.GenerateTemplate();
+            await JsRuntime.InvokeVoidAsync(
+                "sbx.downloadFile",
+                "plantilla-productos.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                Convert.ToBase64String(bytes));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task OnFileSelectedAsync(IBrowserFile? file)
+    {
+        if (file is null)
+        {
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(10 * 1024 * 1024);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            buffer.Position = 0;
+
+            preview = await ImportService.ValidateAsync(buffer, CancellationToken.None);
+            result = null;
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task ImportAsync()
+    {
+        if (preview is null || preview.HasErrors || loading)
+        {
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            result = await ImportService.ImportAsync(preview, IdTienda, CancellationToken.None);
+            if (result.Imported > 0)
+            {
+                Snackbar.AddSuccess($"{result.Imported} producto(s) importados.");
+            }
+
+            if (result.Failed > 0)
+            {
+                Snackbar.Add($"{result.Failed} producto(s) no se importaron.", Severity.Warning);
+            }
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void ResetAsync()
+    {
+        preview = null;
+        result = null;
+    }
+
+    private void Close()
+    {
+        if (result is { Imported: > 0 })
+        {
+            MudDialog.Close(DialogResult.Ok(true));
+            return;
+        }
+
+        MudDialog.Close();
+    }
+}

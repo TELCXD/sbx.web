@@ -1117,5 +1117,13 @@ public class CreateSaleHandlerTests
             DateTime now,
             CancellationToken cancellationToken)
             => Task.CompletedTask;
+
+        public Task DeactivateNonBaseAsync(
+            int tenantId,
+            int idProducto,
+            int idUserAction,
+            DateTime now,
+            CancellationToken cancellationToken)
+            => Task.CompletedTask;
     }
 }

@@ -31,7 +31,6 @@ public sealed class ClientRepository(IDbSession session) : IClientRepository
                 ON city.IdCity = c.IdCity
             LEFT JOIN dbo.T_TipoCliente tc
                 ON tc.IdTipoCliente = c.IdTipoCliente
-               AND tc.TenantId = c.TenantId
             WHERE c.TenantId = @TenantId
               AND (@active IS NULL OR ISNULL(c.Estado, 0) = @active)
               AND (
@@ -127,7 +126,6 @@ public sealed class ClientRepository(IDbSession session) : IClientRepository
                    ISNULL(Nombre, N'') AS Name,
                    CAST(NULL AS INT) AS ParentId
             FROM dbo.T_TipoCliente
-            WHERE TenantId = @TenantId
             ORDER BY Nombre, IdTipoCliente;
 
             SELECT IdTipoResponsabilidad AS Id,

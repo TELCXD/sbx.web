@@ -1,7 +1,7 @@
 @inject IProductQueries ProductQueries
 @inject ISnackbar Snackbar
 
-<MudTextField T="string"
+<MudTextField ShrinkLabel="true" T="string"
               @bind-Value="code"
               @ref="input"
               Label="@Label"
@@ -50,7 +50,7 @@
 
     private async Task OnKeyDownAsync(KeyboardEventArgs args)
     {
-        if (args.Key != "Enter" || Disabled || string.IsNullOrWhiteSpace(code))
+        if (args.Key is not ("Enter" or "NumpadEnter") || Disabled || string.IsNullOrWhiteSpace(code))
         {
             return;
         }

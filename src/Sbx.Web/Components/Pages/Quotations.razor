@@ -19,20 +19,6 @@
     <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
 }
 
-<div class="d-flex flex-wrap align-center gap-2 mb-4">
-    <MudTextField T="string"
-                  @bind-Value="filterTerm"
-                  Placeholder="Buscar número, cliente, vendedor o código de barras..."
-                  Variant="Variant.Outlined"
-                  Adornment="Adornment.Start"
-                  AdornmentIcon="@Icons.Material.Filled.Search"
-                  Immediate="true"
-                  Margin="Margin.Dense"
-                  Clearable="true"
-                  OnKeyDown="OnFilterKeyDownAsync"
-                  Style="max-width: 420px;" />
-</div>
-
 <MudTable Items="quotations ?? Array.Empty<QuotationListItem>()"
           T="QuotationListItem"
           Dense="true"
@@ -48,14 +34,25 @@
         <div class="sbx-inventory-toolbar">
             <AuthorizeView Policy="@MenuPolicies.CotizacionesCreate" Context="createQuotation">
                 <div class="sbx-inventory-actions">
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.Add"
-                               OnClick="OpenCreate">
-                        Nueva cotización
-                    </MudButton>
+                    <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                   Tooltip="Nueva cotización"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="OpenCreateAsync" />
                 </div>
             </AuthorizeView>
+            <div style="flex: 0 1 420px; min-width: 220px;">
+                <MudTextField ShrinkLabel="true" T="string"
+                              @bind-Value="filterTerm"
+                              Placeholder="Buscar número, cliente, vendedor o código de barras..."
+                              Variant="Variant.Outlined"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              Margin="Margin.Dense"
+                              Clearable="true"
+                              OnKeyDown="OnFilterKeyDownAsync" />
+            </div>
             <div class="sbx-inventory-filters">
                 <div class="sbx-inventory-fecha">
                     <MudDateRangePicker DateRange="filterDateRange"
@@ -104,38 +101,38 @@
         <MudTd DataLabel="Usuario">@row.UserName</MudTd>
         <MudTd DataLabel="Acciones">
             <div class="d-flex">
-                <MudIconButton Icon="@Icons.Material.Filled.Visibility"
+                <SbxIconButton Icon="@Icons.Material.Filled.Visibility"
+                               Tooltip="Ver detalle"
                                Color="Color.Default"
                                Size="Size.Small"
-                               OnClick="@(() => OpenDetailAsync(row))"
-                               title="Ver detalle" />
+                               OnClick="@(() => OpenDetailAsync(row))" />
                 @if (row.Estado == "PENDIENTE")
                 {
                     <AuthorizeView Policy="@MenuPolicies.CotizacionesUpdate" Context="editQuotation">
-                        <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                        <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                       Tooltip="Editar cotización"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => Edit(row))"
-                                       title="Editar cotización" />
+                                       OnClick="@(() => EditAsync(row))" />
                     </AuthorizeView>
                     @if (!IsExpired(row))
                     {
                         <AuthorizeView Policy="@MenuPolicies.CotizacionesUpdate" Context="billQuotation">
                             <AuthorizeView Policy="@MenuPolicies.VentasCreate" Context="billQuotationSale">
-                                <MudIconButton Icon="@Icons.Material.Filled.PointOfSale"
+                                <SbxIconButton Icon="@Icons.Material.Filled.PointOfSale"
+                                               Tooltip="Facturar cotización"
                                                Color="Color.Default"
                                                Size="Size.Small"
-                                               OnClick="@(() => Bill(row))"
-                                               title="Facturar cotización" />
+                                               OnClick="@(() => Bill(row))" />
                             </AuthorizeView>
                         </AuthorizeView>
                     }
                     <AuthorizeView Policy="@MenuPolicies.CotizacionesDelete" Context="cancelQuotation">
-                        <MudIconButton Icon="@Icons.Material.Filled.Cancel"
+                        <SbxIconButton Icon="@Icons.Material.Filled.Cancel"
+                                       Tooltip="Anular cotización"
                                        Color="Color.Default"
                                        Size="Size.Small"
-                                       OnClick="@(() => CancelAsync(row))"
-                                       title="Anular cotización" />
+                                       OnClick="@(() => CancelAsync(row))" />
                     </AuthorizeView>
                 }
             </div>
@@ -245,10 +242,34 @@
         };
     }
 
-    private void OpenCreate() => Navigation.NavigateTo("/cotizaciones/nueva");
+    private async Task OpenCreateAsync() => await OpenEditorAsync(null);
 
-    private void Edit(QuotationListItem row)
-        => Navigation.NavigateTo($"/cotizaciones/{row.IdCotizacion}/editar");
+    private async Task EditAsync(QuotationListItem row) => await OpenEditorAsync(row.IdCotizacion);
+
+    private async Task OpenEditorAsync(int? id)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Id"] = id,
+            ["IdTienda"] = IdTienda
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.ExtraLarge,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<QuotationEditDialog>(
+            id is null ? "Nueva cotización" : "Editar cotización",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await LoadAsync();
+        }
+    }
 
     private void Bill(QuotationListItem row)
         => Navigation.NavigateTo($"/ventas?cotizacion={row.IdCotizacion}");
@@ -259,7 +280,8 @@
         {
             ["Title"] = "Anular cotización",
             ["Message"] = $"¿Está seguro de anular la cotización {row.Number}?",
-            ["ConfirmText"] = "Anular"
+            ["ConfirmText"] = "Anular",
+            ["ConfirmIcon"] = Icons.Material.Filled.Cancel
         };
         var options = new DialogOptions
         {

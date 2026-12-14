@@ -12,11 +12,10 @@
         <div class="d-flex justify-end w-100">
             @if (CanCreate)
             {
-                <MudButton Variant="Variant.Outlined" Color="Color.Default"
-                           StartIcon="@Icons.Material.Filled.Add" Disabled="busy"
-                           OnClick="CreateAsync">
-                    Nueva caja
-                </MudButton>
+                <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                               Tooltip="Nueva caja"
+                               Variant="Variant.Outlined" Color="Color.Default" Disabled="busy"
+                               OnClick="CreateAsync" />
             }
         </div>
     </ToolBarContent>
@@ -44,24 +43,24 @@
         <MudTd DataLabel="Acciones">
             @if (CanUpdate)
             {
-                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
-                               aria-label="Editar caja" Disabled="busy"
+                <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                               Tooltip="Editar caja" Disabled="busy"
                                OnClick="@(() => EditAsync(context))" />
-                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.VpnKey"
-                               aria-label="Regenerar clave" Disabled="busy"
+                <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.VpnKey"
+                               Tooltip="Regenerar clave" Disabled="busy"
                                OnClick="@(() => RegenerateAsync(context))" />
-                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Print"
-                               aria-label="Probar impresión" Disabled="busy"
+                <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Print"
+                               Tooltip="Probar impresión" Disabled="busy"
                                OnClick="@(() => TestAsync(context))" />
-                <MudIconButton Size="Size.Small"
+                <SbxIconButton Size="Size.Small"
                                Icon="@(context.Active ? Icons.Material.Filled.ToggleOn : Icons.Material.Filled.ToggleOff)"
-                               aria-label="Activar o desactivar" Disabled="busy"
+                               Tooltip="Activar o desactivar" Disabled="busy"
                                OnClick="@(() => ToggleAsync(context))" />
             }
             @if (CanDelete)
             {
-                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
-                               Color="Color.Default" aria-label="Eliminar caja" Disabled="busy"
+                <SbxIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
+                               Tooltip="Eliminar caja" Color="Color.Default" Disabled="busy"
                                OnClick="@(() => DeleteAsync(context))" />
             }
         </MudTd>

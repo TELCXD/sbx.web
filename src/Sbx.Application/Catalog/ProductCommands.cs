@@ -206,7 +206,14 @@ public sealed class ProductCommands(
             return ProductTypes.Grupo;
         }
 
-        throw new ArgumentException("El tipo de producto debe ser Individual o Grupo.", parameterName);
+        if (string.Equals(trimmed, ProductTypes.Paquete, StringComparison.OrdinalIgnoreCase))
+        {
+            return ProductTypes.Paquete;
+        }
+
+        throw new ArgumentException(
+            "El tipo de producto debe ser Individual, Grupo o Paquete.",
+            parameterName);
     }
 
     private static string NormalizeSaleType(string? value, string parameterName)

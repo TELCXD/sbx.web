@@ -12,47 +12,11 @@
 @inject ISnackbar Snackbar
 @inject IAuthorizationService AuthorizationService
 @inject IJSRuntime JsRuntime
+@inject NavigationManager Navigation
 
 <PageTitle>Productos</PageTitle>
 
 @* <MudText Typo="Typo.h3" Class="mb-6">Productos</MudText> *@
-
-<MudGrid Class="mb-4">
-    <MudItem xs="12" md="6">
-        <MudTextField T="string"
-                      @bind-Value="term"
-                      Placeholder="Buscar por nombre, SKU o código de barras..."
-                      Variant="Variant.Outlined"
-                      Adornment="Adornment.Start"
-                      AdornmentIcon="@Icons.Material.Filled.Search"
-                      Immediate="true"
-                      Margin="Margin.Dense"
-                      OnKeyDown="OnKeyDownAsync" />
-    </MudItem>
-    <MudItem xs="12" md="3" Class="d-flex align-center">
-        <MudSwitch T="bool"
-                   Value="includeDeleted"
-                   ValueChanged="OnIncludeDeletedChanged"
-                   Color="Color.Default"
-                   Label="Mostrar eliminados" />
-    </MudItem>
-    <MudItem xs="12" md="3" Class="d-flex align-center justify-end gap-2">
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   StartIcon="@Icons.Material.Filled.GridOn"
-                   OnClick="ExportExcelAsync"
-                   Disabled="@(items is null || busy)">
-            Excel
-        </MudButton>
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Default"
-                   StartIcon="@Icons.Material.Filled.PictureAsPdf"
-                   OnClick="ExportPdfAsync"
-                   Disabled="@(items is null || busy)">
-            PDF
-        </MudButton>
-    </MudItem>
-</MudGrid>
 
 @if (error is not null)
 {
@@ -60,45 +24,87 @@
 }
 else
 {
-    <MudTable Items="items ?? Array.Empty<ProductListItem>()"
+    <MudTable @ref="table"
               T="ProductListItem"
+              ServerData="LoadServerDataAsync"
               Dense="true"
               Hover="true"
               Striped="true"
-              Loading="items is null || busy"
               Bordered="true"
               FixedHeader="true"
               Height="500px"
+              Class="sbx-inventory-table"
               RowsPerPage="10">
         <ToolBarContent>
-            <AuthorizeView Policy="@MenuPolicies.ProductosCreate">
-                <MudButton Variant="Variant.Outlined"
+            <div class="sbx-products-toolbar">
+                <AuthorizeView Policy="@MenuPolicies.ProductosCreate">
+                    <SbxIconButton Icon="@Icons.Material.Filled.Add"
+                                   Tooltip="Nuevo producto"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="OpenCreateAsync"
+                                   Disabled="busy" />
+                </AuthorizeView>
+
+                <MudTextField ShrinkLabel="true" T="string"
+                              @bind-Value="term"
+                              Placeholder="Buscar por nombre, SKU o código de barras..."
+                              Variant="Variant.Outlined"
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              Margin="Margin.Dense"
+                              OnKeyDown="OnKeyDownAsync"
+                              Style="max-width: 460px;" />
+
+                <MudSwitch T="bool"
+                           Value="includeDeleted"
+                           ValueChanged="OnIncludeDeletedChanged"
                            Color="Color.Default"
-                           OnClick="OpenCreateAsync"
-                           Disabled="busy"
-                           StartIcon="@Icons.Material.Filled.Add">
-                    Nuevo
-                </MudButton>
-            </AuthorizeView>
+                           Label="Mostrar eliminados" />
+
+                <SbxIconButton Icon="@Icons.Material.Filled.GridOn"
+                               Tooltip="Excel"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="ExportExcelAsync"
+                               Disabled="@(items is null || busy)" />
+
+                <SbxIconButton Icon="@Icons.Material.Filled.PictureAsPdf"
+                               Tooltip="PDF"
+                               Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               OnClick="ExportPdfAsync"
+                               Disabled="@(items is null || busy)" />
+
+                <AuthorizeView Policy="@MenuPolicies.ProductosCreate">
+                    <SbxIconButton Icon="@Icons.Material.Filled.UploadFile"
+                                   Tooltip="Importar productos (Excel)"
+                                   Variant="Variant.Outlined"
+                                   Color="Color.Default"
+                                   OnClick="OpenImportAsync"
+                                   Disabled="busy" />
+                </AuthorizeView>
+            </div>
         </ToolBarContent>
         <HeaderContent>
             <MudTh>
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.Id" InitialDirection="SortDirection.Descending">IdProducto</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="id" SortBy="x => x.Id" InitialDirection="SortDirection.Descending">IdProducto</MudTableSortLabel>
             </MudTh>
             <MudTh>
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.Sku ?? string.Empty">SKU</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="sku" SortBy="x => x.Sku ?? string.Empty">SKU</MudTableSortLabel>
             </MudTh>
             <MudTh>
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.Barcode ?? string.Empty">Código de barras</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="barcode" SortBy="x => x.Barcode ?? string.Empty">Código de barras</MudTableSortLabel>
             </MudTh>
             <MudTh>
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.Name">Nombre</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="name" SortBy="x => x.Name">Nombre</MudTableSortLabel>
             </MudTh>
             <MudTh Style="text-align: right;">
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.DisplayPrice">Precio</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="price" SortBy="x => x.DisplayPrice">Precio</MudTableSortLabel>
             </MudTh>
             <MudTh Style="text-align: right;">
-                <MudTableSortLabel T="ProductListItem" SortBy="x => x.Stock">Stock</MudTableSortLabel>
+                <MudTableSortLabel T="ProductListItem" SortLabel="stock" SortBy="x => x.Stock">Stock</MudTableSortLabel>
             </MudTh>
             <MudTh>Inventario</MudTh>
             <MudTh>Acciones</MudTh>
@@ -110,6 +116,15 @@ else
             <MudTd DataLabel="Nombre">
                 <div class="d-flex align-center gap-2 flex-wrap">
                     <span>@row.Name</span>
+                    @if (string.Equals(row.TipoProducto, ProductTypes.Paquete, StringComparison.OrdinalIgnoreCase))
+                    {
+                        <MudChip T="string"
+                                 Size="Size.Small"
+                                 Color="Color.Info"
+                                 Variant="Variant.Text">
+                            Paquete
+                        </MudChip>
+                    }
                     @if (!row.Activo)
                     {
                         <MudChip T="string"
@@ -149,48 +164,62 @@ else
             </MudTd>
             <MudTd DataLabel="Acciones">
                 <div class="d-flex gap-2">
+                    <AuthorizeView Policy="@MenuPolicies.InventarioRead">
+                        <SbxIconButton Icon="@Icons.Material.Filled.History"
+                                       Tooltip="Ver Kardex"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => OpenKardex(row))" />
+                    </AuthorizeView>
                     @if (row.Activo)
                     {
                         @if (row.IsInventoryTracked)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Inventory"
+                            <SbxIconButton Icon="@Icons.Material.Filled.Inventory"
+                                           Tooltip="Ver lotes"
                                            Color="Color.Default"
                                            Size="Size.Small"
-                                           OnClick="@(() => OpenLotsAsync(row))"
-                                           title="Ver lotes" />
+                                           OnClick="@(() => OpenLotsAsync(row))" />
+                        }
+                        @if (string.Equals(row.TipoProducto, ProductTypes.Paquete, StringComparison.OrdinalIgnoreCase))
+                        {
+                            <AuthorizeView Policy="@MenuPolicies.InventarioCreate">
+                                <SbxIconButton Icon="@Icons.Material.Filled.Inventory2"
+                                               Tooltip="Armar paquete"
+                                               Color="Color.Info"
+                                               Size="Size.Small"
+                                               OnClick="@(() => OpenAssemblyAsync(row))" />
+                            </AuthorizeView>
                         }
                         <AuthorizeView Policy="@MenuPolicies.ProductosUpdate">
-                            <MudButton Size="Size.Small"
-                                       Variant="Variant.Outlined"
-                                       Color="Color.Default"
-                                       Disabled="busy"
-                                       StartIcon="@Icons.Material.Filled.Edit"
-                                       OnClick="@(() => OpenEditAsync(row))">
-                                Editar
-                            </MudButton>
+                            <SbxIconButton Icon="@Icons.Material.Filled.Edit"
+                                           Tooltip="Editar"
+                                           Size="Size.Small"
+                                           Variant="Variant.Outlined"
+                                           Color="Color.Default"
+                                           Disabled="busy"
+                                           OnClick="@(() => OpenEditAsync(row))" />
                         </AuthorizeView>
                         <AuthorizeView Policy="@MenuPolicies.ProductosDelete">
-                            <MudButton Size="Size.Small"
-                                       Variant="Variant.Outlined"
-                                       Color="Color.Default"
-                                       Disabled="busy"
-                                       StartIcon="@Icons.Material.Filled.Delete"
-                                       OnClick="@(() => DeleteAsync(row))">
-                                Eliminar
-                            </MudButton>
+                            <SbxIconButton Icon="@Icons.Material.Filled.Delete"
+                                           Tooltip="Eliminar"
+                                           Size="Size.Small"
+                                           Variant="Variant.Outlined"
+                                           Color="Color.Default"
+                                           Disabled="busy"
+                                           OnClick="@(() => DeleteAsync(row))" />
                         </AuthorizeView>
                     }
                     else
                     {
                         <AuthorizeView Policy="@MenuPolicies.ProductosDelete">
-                            <MudButton Size="Size.Small"
-                                       Variant="Variant.Outlined"
-                                       Color="Color.Default"
-                                       Disabled="busy"
-                                       StartIcon="@Icons.Material.Filled.Restore"
-                                       OnClick="@(() => ReactivateAsync(row))">
-                                Reactivar
-                            </MudButton>
+                            <SbxIconButton Icon="@Icons.Material.Filled.Restore"
+                                           Tooltip="Reactivar"
+                                           Size="Size.Small"
+                                           Variant="Variant.Outlined"
+                                           Color="Color.Default"
+                                           Disabled="busy"
+                                           OnClick="@(() => ReactivateAsync(row))" />
                         </AuthorizeView>
                     }
                 </div>
@@ -208,62 +237,110 @@ else
 @code {
     private const string ExcelContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private const string PdfContentType = "application/pdf";
+    private const int ProductListLimit = 5000;
 
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
 
+    private MudTable<ProductListItem>? table;
     private string? term;
     private bool includeDeleted;
     private IReadOnlyList<ProductListItem>? items;
     private string? error;
     private bool busy;
+    private int loadVersion;
+    private readonly SemaphoreSlim loadGate = new(1, 1);
 
-    protected override async Task OnInitializedAsync()
+    private async Task<TableData<ProductListItem>> LoadServerDataAsync(
+        TableState state,
+        CancellationToken cancellationToken)
     {
-        await base.OnInitializedAsync();
-        await SearchAsync();
+        // MudTable cancela la carga anterior al ordenar o paginar. La compuerta
+        // espera a que termine antes de lanzar el siguiente comando SQL.
+        await loadGate.WaitAsync(cancellationToken);
+        try
+        {
+            return await LoadServerDataCoreAsync(state, cancellationToken);
+        }
+        finally
+        {
+            loadGate.Release();
+        }
+    }
+
+    private async Task<TableData<ProductListItem>> LoadServerDataCoreAsync(
+        TableState state,
+        CancellationToken cancellationToken)
+    {
+        var version = ++loadVersion;
+        busy = true;
+        error = null;
+        try
+        {
+            var page = await ProductQueries.SearchPageAsync(
+                term,
+                state.Page * state.PageSize,
+                state.PageSize,
+                state.SortLabel,
+                state.SortDirection == SortDirection.Descending,
+                cancellationToken,
+                includeDeleted);
+
+            if (version == loadVersion)
+            {
+                items = page.Items;
+            }
+
+            return new TableData<ProductListItem>
+            {
+                Items = page.Items,
+                TotalItems = page.TotalCount
+            };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new TableData<ProductListItem> { Items = [], TotalItems = 0 };
+        }
+        catch (Exception exception)
+        {
+            if (version == loadVersion)
+            {
+                error = exception.Message;
+                items = null;
+                Snackbar.Add(exception.Message, Severity.Error);
+                StateHasChanged();
+            }
+
+            return new TableData<ProductListItem> { Items = [], TotalItems = 0 };
+        }
+        finally
+        {
+            if (version == loadVersion)
+            {
+                busy = false;
+            }
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (table is not null)
+        {
+            await table.ReloadServerData();
+        }
     }
 
     private async Task OnKeyDownAsync(KeyboardEventArgs args)
     {
         if (args.Key == "Enter")
         {
-            await SearchAsync();
-        }
-    }
-
-    private async Task SearchAsync()
-    {
-        if (busy)
-        {
-            return;
-        }
-
-        busy = true;
-        error = null;
-        try
-        {
-            items = await ProductQueries.SearchAsync(
-                term,
-                100,
-                CancellationToken.None,
-                includeDeleted);
-        }
-        catch (Exception exception)
-        {
-            error = exception.Message;
-            items = null;
-            Snackbar.Add(exception.Message, Severity.Error);
-        }
-        finally
-        {
-            busy = false;
+            await ReloadAsync();
         }
     }
 
     private async Task OnIncludeDeletedChanged(bool value)
     {
         includeDeleted = value;
-        await SearchAsync();
+        await ReloadAsync();
     }
 
     private async Task ExportExcelAsync()
@@ -290,8 +367,13 @@ else
 
         try
         {
+            var exportItems = await ProductQueries.SearchAsync(
+                term,
+                ProductListLimit,
+                CancellationToken.None,
+                includeDeleted);
             var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
-            var model = new ProductExportModel(items, tienda, BuildFilters());
+            var model = new ProductExportModel(exportItems, tienda, BuildFilters());
             var bytes = generate(model);
             var fileName = $"productos-{DateTime.Today:yyyyMMdd}.{extension}";
 
@@ -313,6 +395,33 @@ else
             new("Búsqueda", string.IsNullOrWhiteSpace(term) ? "Todos" : term!),
             new("Incluir eliminados", includeDeleted ? "Sí" : "No")
         ];
+
+    private async Task OpenImportAsync()
+    {
+        if (!await CanAsync(MenuPolicies.ProductosCreate))
+        {
+            Snackbar.Add("No tiene permiso para importar productos.", Severity.Warning);
+            return;
+        }
+
+        var dialog = await DialogService.ShowAsync<ProductImportDialog>(
+            "Importar productos",
+            new DialogParameters
+            {
+                ["IdTienda"] = IdTienda
+            },
+            new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Large,
+                FullWidth = true
+            });
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await SearchAsyncCore();
+        }
+    }
 
     private async Task OpenCreateAsync()
     {
@@ -337,7 +446,8 @@ else
                 IdTienda,
                 CancellationToken.None,
                 editorResult.Presentations,
-                editorResult.InitialStock);
+                editorResult.InitialStock,
+                editorResult.PackageComponents);
             await SearchAsyncCore();
             await ShowCreatedDialogAsync(id);
         }
@@ -349,6 +459,35 @@ else
         {
             busy = false;
         }
+    }
+
+    private void OpenKardex(ProductListItem item)
+        => Navigation.NavigateTo($"/inventario?producto={item.Id}&tab=kardex");
+
+    private async Task OpenAssemblyAsync(ProductListItem item)
+    {
+        var parameters = new DialogParameters
+        {
+            ["IdProductoPaquete"] = item.Id
+        };
+        var options = new DialogOptions
+        {
+            CloseOnEscapeKey = true,
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<PackageAssemblyDialog>(
+            "Armar paquete",
+            parameters,
+            options);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        await SearchAsyncCore();
     }
 
     private async Task OpenLotsAsync(ProductListItem item)
@@ -405,7 +544,8 @@ else
                 CancellationToken.None,
                 editorResult.Presentations,
                 editorResult.InitialStock,
-                editorResult.PrincipalPrice);
+                editorResult.PrincipalPrice,
+                editorResult.PackageComponents);
             Snackbar.AddSuccess(
                 editorResult.Movement is null
                     ? "Producto actualizado."
@@ -550,11 +690,7 @@ else
     private async Task SearchAsyncCore()
     {
         error = null;
-        items = await ProductQueries.SearchAsync(
-            term,
-            100,
-            CancellationToken.None,
-            includeDeleted);
+        await ReloadAsync();
     }
 
     private static string Format(decimal value) => value.ToString("N2", Culture);

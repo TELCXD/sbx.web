@@ -6,9 +6,15 @@
 
 <main class="sbx-auth-page">
     <section class="sbx-auth-card">
-        <img class="sbx-auth-logo"
-             src="/images/Logo_SBX.png"
-             alt="SBX" />
+        <picture class="sbx-auth-logo-wrap">
+            <source srcset="@Assets["images/Logo_SBX.webp"]" type="image/webp" />
+            <img class="sbx-auth-logo"
+                 src="@Assets["images/Logo_SBX.png"]"
+                 alt="SBX"
+                 width="200"
+                 height="130"
+                 fetchpriority="high" />
+        </picture>
 
         <header class="sbx-auth-header">
             <h1>Recuperar contraseña</h1>

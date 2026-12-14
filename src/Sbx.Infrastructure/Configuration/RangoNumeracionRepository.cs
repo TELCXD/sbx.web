@@ -107,6 +107,10 @@ public sealed class RangoNumeracionRepository(IDbSession session) : IRangoNumera
                 Prefijo = @Prefijo,
                 NumeroDesde = @NumeroDesde,
                 NumeroHasta = @NumeroHasta,
+                Consecutivo = CASE
+                    WHEN Consecutivo < @NumeroDesde THEN @NumeroDesde - 1
+                    ELSE Consecutivo
+                END,
                 NumeroResolucion = @NumeroResolucion,
                 ClaveTecnica = @ClaveTecnica,
                 FechaExpedicion = @FechaExpedicion,

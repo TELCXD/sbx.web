@@ -64,6 +64,12 @@
                     <MudCheckBox T="bool" @bind-Value="model.DocElectronico" Label="Documento electrónico" />
                 </MudItem>
             </MudGrid>
+            @if (!IsRangeValid)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-2">
+                    El número desde debe ser menor que el número hasta.
+                </MudAlert>
+            }
         </MudForm>
     </DialogContent>
     <DialogActions>
@@ -73,7 +79,7 @@
         <MudButton StartIcon="@Icons.Material.Filled.Save"
                    Variant="Variant.Filled"
                    Color="Color.Default"
-                   Disabled="busy || !isValid"
+                   Disabled="busy || !isValid || !IsRangeValid"
                    OnClick="SubmitAsync">@(busy ? "Guardando..." : "Guardar")</MudButton>
     </DialogActions>
 </MudDialog>
@@ -97,6 +103,11 @@
     private RangoModel model = new();
 
     private IReadOnlyList<LookupOption> TiposDocumento => Options?.TiposDocumento ?? [];
+
+    private bool IsRangeValid =>
+        model.NumeroDesde > 0
+        && model.NumeroHasta > 0
+        && model.NumeroDesde < model.NumeroHasta;
 
     protected override void OnInitialized()
     {

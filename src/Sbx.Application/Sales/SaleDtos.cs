@@ -93,7 +93,8 @@ public sealed record SaleDetailPaymentDto(
     string BankName,
     decimal Amount,
     decimal Received,
-    string? Reference);
+    string? Reference,
+    string MethodCode = "");
 
 public sealed record SaleDetailDto(
     int IdVenta,

@@ -52,6 +52,22 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
                OR (@idTerm IS NOT NULL AND p.IdProducto = @idTerm))
         """;
 
+    private const string ProductSearchRelevanceOrder = """
+        CASE
+            WHEN p.Sku = @term THEN 0
+            WHEN @idTerm IS NOT NULL AND p.IdProducto = @idTerm THEN 1
+            WHEN p.Sku LIKE N'%' + @term + N'%' THEN 2
+            WHEN p.Nombre LIKE N'%' + @term + N'%'
+              OR p.CodigoBarras LIKE N'%' + @term + N'%' THEN 3
+            ELSE 4
+        END
+        """;
+
+    private static string BuildSearchOrder(string? term, string tieBreakerOrder)
+        => string.IsNullOrWhiteSpace(term)
+            ? tieBreakerOrder
+            : $"{ProductSearchRelevanceOrder}, {tieBreakerOrder}";
+
     public async Task<IReadOnlyList<Product>> SearchAsync(
         string? term,
         int take,
@@ -59,12 +75,13 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
         bool includeInactive = false)
     {
         var idTerm = int.TryParse(term, out var parsedId) ? parsedId : (int?)null;
+        var orderBy = BuildSearchOrder(term, "p.IdProducto DESC");
         var sql = $"""
             SELECT TOP (@take)
             {ProductProjection}
             FROM dbo.T_Productos p
             WHERE {ProductSearchFilter}
-            ORDER BY p.IdProducto DESC
+            ORDER BY {orderBy}
             """;
 
         var products = await session.Connection.QueryAsync<Product>(
@@ -79,6 +96,7 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
         bool includeInactive = false)
     {
         var idTerm = int.TryParse(term, out var parsedId) ? parsedId : (int?)null;
+        var orderBy = BuildSearchOrder(term, "p.IdProducto DESC");
         var sql = $"""
             SELECT TOP (@take)
             {ProductProjection}
@@ -90,7 +108,7 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
                    OR p.Nombre LIKE N'%' + @term + N'%'
                    OR p.Sku LIKE N'%' + @term + N'%'
                    OR (@idTerm IS NOT NULL AND p.IdProducto = @idTerm))
-            ORDER BY p.IdProducto DESC
+            ORDER BY {orderBy}
             """;
 
         var products = await session.Connection.QueryAsync<Product>(
@@ -157,6 +175,9 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
                 """;
         }
 
+        var relevancePrefix = string.IsNullOrWhiteSpace(term)
+            ? string.Empty
+            : $"{ProductSearchRelevanceOrder}, ";
         var countSql = $"""
             SELECT COUNT(*)
             FROM dbo.T_Productos p
@@ -168,7 +189,7 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
             {ProductProjection}{sortColumns}
             FROM dbo.T_Productos p{sortApplies}
             WHERE {ProductSearchFilter}
-            ORDER BY {orderBy} {direction}{tieBreaker}
+            ORDER BY {relevancePrefix}{orderBy} {direction}{tieBreaker}
             OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY
             """;
 

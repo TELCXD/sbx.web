@@ -33,6 +33,10 @@ public class PosReceiptServiceTests
         Assert.Equal("factura/FV1-10.txt", result.TxtPath);
         Assert.Equal(new[] { "txt", "print" }, events);
         Assert.Contains("Gracias", writer.Content);
+        Assert.Contains("RECIBIDO", writer.Content);
+        Assert.Contains("250.00", writer.Content);
+        Assert.Contains("CAMBIO", writer.Content);
+        Assert.Contains("50.00", writer.Content);
         Assert.Equal("Generic", result.PrinterName);
     }
 
@@ -131,16 +135,20 @@ public class PosReceiptServiceTests
         Assert.Null(job.TerminalId);
     }
 
+    private static bool ContainsSequence(byte[] data, byte[] sequence)
+        => data.AsSpan().IndexOf(sequence) >= 0;
+
     private static PosReceiptService CreateService(
         IInvoiceTxtWriter writer,
         IThermalPrinter printer,
         IReadOnlyDictionary<string, string> parameters,
         IPrintingSettings? printingSettings = null,
         IPrintQueueService? printQueue = null,
-        IPrintTerminalService? printTerminals = null)
+        IPrintTerminalService? printTerminals = null,
+        ISaleQueries? saleQueries = null)
         => new(
             new FakeParametroRepository(parameters),
-            new FakeSaleQueries(),
+            saleQueries ?? new FakeSaleQueries(),
             new FakeQuotationQueries(),
             new FakeTiendaQueries(),
             new PosReceiptRenderer(),
@@ -174,6 +182,47 @@ public class PosReceiptServiceTests
         Assert.Contains("Documento no válido como factura", writer.Content);
         Assert.DoesNotContain("PAGOS", writer.Content);
         Assert.Equal(new[] { "txt", "print" }, events);
+        Assert.False(ContainsSequence(
+            printer.LastData!,
+            new byte[] { 0x1B, 0x70, 0x00, 0x19, 0xFA }));
+    }
+
+    [Fact]
+    public async Task GenerateAndPrintAsync_WithCashPayment_OpensCashDrawer()
+    {
+        var writer = new FakeInvoiceTxtWriter([]);
+        var printer = new FakeThermalPrinter([]);
+        var service = CreateService(writer, printer, new Dictionary<string, string>
+        {
+            ["Impresora"] = "Generic",
+            ["Ancho tirilla"] = "80"
+        });
+
+        await service.GenerateAndPrintAsync(10, null, CancellationToken.None);
+
+        Assert.Equal(
+            new byte[] { 0x1B, 0x70, 0x00, 0x19, 0xFA },
+            printer.LastData![^5..]);
+    }
+
+    [Fact]
+    public async Task GenerateAndPrintAsync_WithoutCashPayment_DoesNotOpenCashDrawer()
+    {
+        var writer = new FakeInvoiceTxtWriter([]);
+        var printer = new FakeThermalPrinter([]);
+        var saleQueries = new FakeSaleQueries(
+            [new SaleDetailPaymentDto(2, "Tarjeta crédito", 1, "N/A", 200m, 200m, null, "TC")]);
+        var service = CreateService(writer, printer, new Dictionary<string, string>
+        {
+            ["Impresora"] = "Generic",
+            ["Ancho tirilla"] = "80"
+        }, saleQueries: saleQueries);
+
+        await service.GenerateAndPrintAsync(10, null, CancellationToken.None);
+
+        Assert.False(ContainsSequence(
+            printer.LastData!,
+            new byte[] { 0x1B, 0x70, 0x00, 0x19, 0xFA }));
     }
 
     private sealed class FakeParametroRepository(IReadOnlyDictionary<string, string> parameters)
@@ -225,7 +274,8 @@ public class PosReceiptServiceTests
             => throw new NotSupportedException();
     }
 
-    private sealed class FakeSaleQueries : ISaleQueries
+    private sealed class FakeSaleQueries(
+        IReadOnlyList<SaleDetailPaymentDto>? payments = null) : ISaleQueries
     {
         public Task<SaleDetailDto?> GetByIdAsync(
             int idTienda,
@@ -243,7 +293,7 @@ public class PosReceiptServiceTests
                     200m,
                     200m,
                     [new SaleDetailLineDto(1, "SKU", "", "Producto", 2m, 100m, 10m, 0m, 0m, "No aplica", null, "N/A")],
-                    [new SaleDetailPaymentDto(1, "Efectivo", 1, "N/A", 200m, 200m, null)],
+                    payments ?? [new SaleDetailPaymentDto(1, "Efectivo", 1, "N/A", 200m, 250m, null, "EF")],
                     "admin"));
 
         public Task<IReadOnlyList<SaleHistoryDetailDto>> GetDetailsByIdsAsync(
@@ -439,10 +489,12 @@ public class PosReceiptServiceTests
     {
         public int PrintCount { get; private set; }
         public string? Failure { get; init; }
+        public byte[]? LastData { get; private set; }
 
         public Task PrintAsync(string printerName, byte[] data, CancellationToken cancellationToken)
         {
             PrintCount++;
+            LastData = data;
             events.Add("print");
             if (Failure is not null)
             {

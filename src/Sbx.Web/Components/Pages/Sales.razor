@@ -952,6 +952,7 @@
         => product is null
             ? string.Empty
             : $"{product.Id} - {product.Name}"
+              + (string.IsNullOrWhiteSpace(product.Sku) ? string.Empty : $" · SKU {product.Sku}")
               + (string.IsNullOrWhiteSpace(product.Barcode) ? string.Empty : $" [{product.Barcode}]")
               + $" - Stock {FormatProductStock(product)}";
 

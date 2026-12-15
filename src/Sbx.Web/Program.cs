@@ -331,13 +331,13 @@ app.MapGet("/health", () => Results.Ok("OK"));
 app.MapPost("/auth/signout", async (HttpContext context) =>
 {
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-    return Results.Redirect("/login");
+    return Results.Redirect("/");
 }).DisableAntiforgery();
 
 app.MapGet("/auth/signout", async (HttpContext context) =>
 {
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-    return Results.Redirect("/login");
+    return Results.Redirect("/");
 });
 
 app.MapRazorComponents<App>()

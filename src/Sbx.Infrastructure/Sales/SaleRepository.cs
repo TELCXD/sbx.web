@@ -461,7 +461,8 @@ public sealed class SaleRepository(IDbSession session) : ISaleRepository
                    COALESCE(b.Nombre, N'-') AS BankName,
                    pv.Monto AS Amount,
                    ISNULL(pv.Recibido, 0) AS Received,
-                   pv.Referencia AS Reference
+                   pv.Referencia AS Reference,
+                   COALESCE(mp.Codigo, N'') AS MethodCode
             FROM dbo.T_PagosVenta pv
             LEFT JOIN dbo.T_MetodoPago mp
               ON mp.IdMetodoPago = pv.IdMetodoPago

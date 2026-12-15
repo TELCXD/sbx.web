@@ -257,14 +257,17 @@ public sealed class PosReceiptService(
                 })
                 .ToList(),
             venta.Payments
-                .Select(payment => new PosReceiptPayment(payment.MethodName, payment.Amount))
+                .Select(payment => new PosReceiptPayment(payment.MethodName, payment.Amount, payment.Received))
                 .ToList(),
             venta.Total,
             venta.Paid,
             width,
             footer,
             bottomLines,
-            printerName ?? string.Empty);
+            printerName ?? string.Empty,
+            OpenCashDrawer: venta.Payments.Any(payment =>
+                string.Equals(payment.MethodCode, "EF", StringComparison.OrdinalIgnoreCase)
+                && payment.Amount > 0m));
 
         return renderer.Render(data);
     }

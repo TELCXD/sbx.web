@@ -80,7 +80,19 @@ public sealed class PosReceiptRenderer : IPosReceiptRenderer
         Pair("TOTAL", Format(data.Total));
         if (data.ShowPayments)
         {
-            Pair("PAGADO", Format(data.Paid));
+            var received = data.Payments.Sum(payment => payment.Received);
+            if (received <= 0m)
+            {
+                received = data.Paid;
+            }
+
+            Pair("RECIBIDO", Format(received));
+            var change = received - data.Total;
+            if (change > 0m)
+            {
+                Pair("CAMBIO", Format(change));
+            }
+
             Separator('-');
             lines.Add("PAGOS");
 
@@ -109,16 +121,22 @@ public sealed class PosReceiptRenderer : IPosReceiptRenderer
         }
 
         var text = string.Join(Environment.NewLine, lines) + Environment.NewLine;
-        return new PosReceiptDocument(text, BuildEscPos(text), data.Number);
+        return new PosReceiptDocument(text, BuildEscPos(text, data.OpenCashDrawer), data.Number);
     }
 
-    private static byte[] BuildEscPos(string text)
+    private static byte[] BuildEscPos(string text, bool openCashDrawer)
     {
         using var stream = new MemoryStream();
         stream.Write(new byte[] { 0x1B, 0x40 });
         stream.Write(new byte[] { 0x1B, 0x61, 0x00 });
         stream.Write(Encoding.ASCII.GetBytes(ToPosAscii(text)));
         stream.Write(new byte[] { 0x1D, 0x56, 0x42, 0x01 });
+        if (openCashDrawer)
+        {
+            // ESC p m t1 t2: pulso al pin 2 del cajón monedero (50 ms on, 500 ms off).
+            stream.Write(new byte[] { 0x1B, 0x70, 0x00, 0x19, 0xFA });
+        }
+
         return stream.ToArray();
     }
 

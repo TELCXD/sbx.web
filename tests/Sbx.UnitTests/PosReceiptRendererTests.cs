@@ -21,6 +21,43 @@ public class PosReceiptRendererTests
         Assert.Equal(0x1B, document.EscPosBytes[0]);
         Assert.Equal(0x40, document.EscPosBytes[1]);
         Assert.Equal(0x1D, document.EscPosBytes[^4]);
+        Assert.False(ContainsSequence(
+            document.EscPosBytes,
+            new byte[] { 0x1B, 0x70, 0x00, 0x19, 0xFA }));
+    }
+
+    [Fact]
+    public void Render_WithOpenCashDrawer_AppendsDrawerKickCommand()
+    {
+        var data = CreateData(width: 48, footer: "Gracias") with
+        {
+            OpenCashDrawer = true
+        };
+
+        var document = new PosReceiptRenderer().Render(data);
+
+        Assert.Equal(
+            new byte[] { 0x1B, 0x70, 0x00, 0x19, 0xFA },
+            document.EscPosBytes[^5..]);
+    }
+
+    [Fact]
+    public void Render_ShowsReceivedAmountInsteadOfPaid()
+    {
+        var data = CreateData(width: 48, footer: "Gracias") with
+        {
+            Total = 16000m,
+            Paid = 16000m,
+            Payments = [new PosReceiptPayment("Efectivo", 16000m, 20000m)]
+        };
+
+        var document = new PosReceiptRenderer().Render(data);
+
+        Assert.Contains("RECIBIDO", document.Text);
+        Assert.Contains("20000.00", document.Text);
+        Assert.Contains("CAMBIO", document.Text);
+        Assert.Contains("4000.00", document.Text);
+        Assert.DoesNotContain("PAGADO", document.Text);
     }
 
     [Fact]
@@ -69,6 +106,9 @@ public class PosReceiptRendererTests
         Assert.DoesNotContain("PAGOS", document.Text);
         Assert.DoesNotContain("PAGADO", document.Text);
     }
+
+    private static bool ContainsSequence(byte[] data, byte[] sequence)
+        => data.AsSpan().IndexOf(sequence) >= 0;
 
     private static PosReceiptData CreateData(int width, string footer)
         => new(

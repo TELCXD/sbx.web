@@ -1,0 +1,268 @@
+@using System.Globalization
+@inject IProductStockImportService StockImportService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JsRuntime
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Actualizar stocks</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (preview is null)
+        {
+            <MudText Typo="Typo.body2" Class="mb-4">
+                Descargue la plantilla y complete la hoja <strong>Stocks</strong> con SKU y stock objetivo.
+                También puede usar la hoja <strong>Productos</strong> de la plantilla de productos
+                (columnas SKU y Stock inicial). Solo se registran las diferencias como ajustes de inventario.
+            </MudText>
+            <div class="d-flex flex-wrap align-center gap-2">
+                <MudButton StartIcon="@Icons.Material.Filled.Download"
+                           Variant="Variant.Outlined"
+                           OnClick="DownloadTemplateAsync"
+                           Disabled="loading">
+                    Descargar plantilla
+                </MudButton>
+                <MudFileUpload T="IBrowserFile"
+                               Accept=".xlsx"
+                               FilesChanged="OnFileSelectedAsync"
+                               Disabled="loading">
+                    <CustomContent>
+                        <MudButton StartIcon="@Icons.Material.Filled.UploadFile"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   OnClick="@context.OpenFilePickerAsync"
+                                   Disabled="loading">
+                            Seleccionar archivo
+                        </MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+            </div>
+        }
+        else
+        {
+            <MudAlert Severity="@(preview.HasErrors ? Severity.Warning : Severity.Success)"
+                      Variant="Variant.Outlined"
+                      Dense="true"
+                      Class="mb-4">
+                @preview.ProductCount producto(s) en el archivo:
+                @preview.ChangedCount con ajuste
+                (@preview.PositiveCount entrada(s), @preview.NegativeCount salida(s)),
+                @preview.UnchangedCount sin cambio.
+                @if (preview.HasErrors)
+                {
+                    <span>@preview.Errors.Count error(es) por corregir.</span>
+                }
+            </MudAlert>
+
+            @if (preview.HasErrors)
+            {
+                <div class="mb-4" style="max-height:180px; overflow-y:auto;">
+                    @foreach (var issue in preview.Errors)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Error">
+                            @(issue.RowNumber > 0 ? $"Fila {issue.RowNumber}: " : string.Empty)@issue.Message
+                        </MudText>
+                    }
+                </div>
+            }
+
+            @if (result is not null)
+            {
+                <MudAlert Severity="@(result.Failed > 0 ? Severity.Warning : Severity.Success)"
+                          Variant="Variant.Outlined"
+                          Dense="true"
+                          Class="mb-4">
+                    @result.Updated producto(s) actualizados, @result.Unchanged sin cambios.
+                    @if (result.Failed > 0)
+                    {
+                        <span>@result.Failed con error.</span>
+                    }
+                </MudAlert>
+
+                @if (result.Failed > 0)
+                {
+                    <div style="max-height:180px; overflow-y:auto;">
+                        @foreach (var line in result.Lines.Where(line => !line.Success))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Error">
+                                Fila @line.RowNumber (@line.Sku): @line.Error
+                            </MudText>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <div style="max-height:320px; overflow-y:auto;">
+                    <MudSimpleTable Dense="true" Bordered="true">
+                        <thead>
+                            <tr>
+                                <th>Fila</th>
+                                <th>SKU</th>
+                                <th>Producto</th>
+                                <th style="text-align:right;">Stock actual</th>
+                                <th style="text-align:right;">Stock archivo</th>
+                                <th style="text-align:right;">Diferencia</th>
+                                <th>Ajuste</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in preview.Rows)
+                            {
+                                <tr>
+                                    <td>@row.RowNumber</td>
+                                    <td>@row.Sku</td>
+                                    <td>@row.ProductName</td>
+                                    <td style="text-align:right;">@FormatQuantity(row.CurrentStock)</td>
+                                    <td style="text-align:right;">@FormatQuantity(row.TargetStock)</td>
+                                    <td style="text-align:right;">@FormatQuantity(row.Difference)</td>
+                                    <td>@FormatAction(row.Action)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </div>
+                <div class="d-flex justify-end mt-4">
+                    <MudButton Variant="Variant.Text"
+                               OnClick="ResetAsync"
+                               Disabled="loading">
+                        Elegir otro archivo
+                    </MudButton>
+                </div>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton StartIcon="@Icons.Material.Filled.Close"
+                   Variant="Variant.Text"
+                   OnClick="Close"
+                   Disabled="loading">Cerrar</MudButton>
+        @if (preview is not null && result is null)
+        {
+            <MudButton StartIcon="@Icons.Material.Filled.CloudUpload"
+                       Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       OnClick="ImportAsync"
+                       Disabled="@(loading || preview.HasErrors)">
+                Actualizar stocks
+            </MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int IdTienda { get; set; }
+
+    private ProductStockImportPreview? preview;
+    private ProductStockImportResult? result;
+    private bool loading;
+
+    private async Task DownloadTemplateAsync()
+    {
+        try
+        {
+            var bytes = StockImportService.GenerateTemplate();
+            await JsRuntime.InvokeVoidAsync(
+                "sbx.downloadFile",
+                "plantilla-stocks.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                Convert.ToBase64String(bytes));
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task OnFileSelectedAsync(IBrowserFile? file)
+    {
+        if (file is null)
+        {
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(10 * 1024 * 1024);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            buffer.Position = 0;
+
+            preview = await StockImportService.ValidateAsync(buffer, IdTienda, CancellationToken.None);
+            result = null;
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task ImportAsync()
+    {
+        if (preview is null || preview.HasErrors || loading)
+        {
+            return;
+        }
+
+        loading = true;
+        try
+        {
+            result = await StockImportService.ImportAsync(preview, IdTienda, CancellationToken.None);
+            if (result.Updated > 0)
+            {
+                Snackbar.AddSuccess($"{result.Updated} producto(s) actualizados.");
+            }
+
+            if (result.Failed > 0)
+            {
+                Snackbar.Add($"{result.Failed} producto(s) no se actualizaron.", Severity.Warning);
+            }
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void ResetAsync()
+    {
+        preview = null;
+        result = null;
+    }
+
+    private void Close()
+    {
+        if (result is { Updated: > 0 })
+        {
+            MudDialog.Close(DialogResult.Ok(true));
+            return;
+        }
+
+        MudDialog.Close();
+    }
+
+    private static string FormatQuantity(decimal value) => value.ToString("0.####", Culture);
+
+    private static string FormatAction(ProductStockImportAction action)
+        => action switch
+        {
+            ProductStockImportAction.PositiveAdjustment => "Entrada (+)",
+            ProductStockImportAction.NegativeAdjustment => "Salida (-)",
+            _ => "Sin cambio"
+        };
+}

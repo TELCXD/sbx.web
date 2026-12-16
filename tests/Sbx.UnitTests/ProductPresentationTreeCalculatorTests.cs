@@ -67,6 +67,28 @@ public class ProductPresentationTreeCalculatorTests
     }
 
     [Fact]
+    public void Calculate_NewRootWrappingExistingBase_PreservesBaseAndComputesFactors()
+    {
+        var drafts = new List<ProductPresentationNodeDraft>
+        {
+            Node("caja", null, "Caja", null, 12000m, isPrincipal: true, order: 0),
+            Node("unidad", "caja", "Unidad", 12m, 800m, isBase: true, order: 1, id: 42)
+        };
+
+        var result = ProductPresentationTreeCalculator.Calculate(drafts);
+        var factors = result.Nodes.ToDictionary(node => node.Draft.Key, node => node.FactorBase);
+
+        Assert.Equal(12m, factors["caja"]);
+        Assert.Equal(1m, factors["unidad"]);
+        Assert.Equal("unidad", result.BaseKey);
+        Assert.Equal(42, result.BaseId);
+        Assert.Equal("caja", result.PrincipalKey);
+        Assert.Null(result.PrincipalId);
+        Assert.Equal(800m, result.BasePrice);
+        Assert.Equal(12000m, result.PrincipalPrice);
+    }
+
+    [Fact]
     public void Calculate_RejectsMultipleBases()
     {
         var drafts = new List<ProductPresentationNodeDraft>
@@ -124,11 +146,12 @@ public class ProductPresentationTreeCalculatorTests
         decimal price,
         bool isBase = false,
         bool isPrincipal = false,
-        int order = 0)
+        int order = 0,
+        int? id = null)
         => new(
             key,
             parentKey,
-            null,
+            id,
             name,
             quantity,
             price,

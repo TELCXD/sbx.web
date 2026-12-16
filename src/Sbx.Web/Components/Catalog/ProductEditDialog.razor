@@ -286,6 +286,13 @@
                         <MudText Typo="Typo.caption" Color="Color.Secondary">
                             La primera fila es la presentación principal. Agregue niveles inferiores con el botón +.
                             La unidad base es la hoja más pequeña.
+                            @if (isEdit)
+                            {
+                                <text>
+                                    En un producto existente, el botón + sobre la unidad base agrega una
+                                    presentación que la contiene.
+                                </text>
+                            }
                         </MudText>
                     </div>
 
@@ -378,7 +385,7 @@
                                         </td>
                                         <td class="sbx-presentation-actions">
                                             <div class="d-flex align-center" style="gap:8px; white-space:nowrap;">
-                                                <MudTooltip Text="Agregar presentación hija" Placement="Placement.Top">
+                                                <MudTooltip Text="@AddPresentationTooltip(row)" Placement="Placement.Top">
                                                     <span class="d-inline-flex">
                                                         <MudFab StartIcon="@Icons.Material.Filled.Add"
                                                                 Size="Size.Small"
@@ -386,8 +393,7 @@
                                                                 Class="sbx-presentation-fab sbx-presentation-add-btn"
                                                                 Style="width:26px;height:26px;min-width:26px;min-height:26px;padding:0;"
                                                                 OnClick="@(() => AddChild(row))"
-                                                                Disabled="@(isEdit && row.IsBase)"
-                                                                aria-label="Agregar presentación hija" />
+                                                                aria-label="@AddPresentationTooltip(row)" />
                                                     </span>
                                                 </MudTooltip>
                                                 @if (CanRemove(row))
@@ -1158,16 +1164,45 @@
         }
     }
 
+    private string AddPresentationTooltip(PresentationRow row)
+        => isEdit && row.IsBase
+            ? "Agregar presentación que la contiene"
+            : "Agregar presentación hija";
+
+    private string NextPresentationName()
+    {
+        const string baseName = "Nueva presentación";
+        if (!presentationRows.Any(row => string.Equals(
+                row.Name?.Trim(),
+                baseName,
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            return baseName;
+        }
+
+        var index = 2;
+        while (presentationRows.Any(row => string.Equals(
+                   row.Name?.Trim(),
+                   $"{baseName} {index}",
+                   StringComparison.OrdinalIgnoreCase)))
+        {
+            index++;
+        }
+
+        return $"{baseName} {index}";
+    }
+
     private void AddChild(PresentationRow parent)
     {
         if (isEdit && parent.IsBase)
         {
+            AddContainerForBase(parent);
             return;
         }
 
         var child = new PresentationRow
         {
-            Name = "Nueva presentación",
+            Name = NextPresentationName(),
             QuantityInParent = 1m,
             Price = 0m,
             Parent = parent
@@ -1184,10 +1219,65 @@
         RecalculatePresentationTree();
     }
 
+    private void AddContainerForBase(PresentationRow baseRow)
+    {
+        var wrapper = new PresentationRow
+        {
+            Name = NextPresentationName(),
+            Price = 0m
+        };
+
+        var previousParent = baseRow.Parent;
+        if (previousParent is null)
+        {
+            wrapper.Parent = null;
+            wrapper.QuantityInParent = null;
+            baseRow.Parent = wrapper;
+            if (baseRow.QuantityInParent is null or <= 0m)
+            {
+                baseRow.QuantityInParent = 1m;
+            }
+
+            wrapper.Children.Add(baseRow);
+            rootPresentation = wrapper;
+        }
+        else
+        {
+            var index = previousParent.Children.IndexOf(baseRow);
+            if (index >= 0)
+            {
+                previousParent.Children[index] = wrapper;
+            }
+            else
+            {
+                previousParent.Children.Add(wrapper);
+            }
+
+            wrapper.Parent = previousParent;
+            wrapper.QuantityInParent = 1m;
+            baseRow.Parent = wrapper;
+            if (baseRow.QuantityInParent is null or <= 0m)
+            {
+                baseRow.QuantityInParent = 1m;
+            }
+
+            wrapper.Children.Add(baseRow);
+        }
+
+        FlattenRows();
+        RecalculatePresentationTree();
+    }
+
     private void RemovePresentation(PresentationRow row)
     {
         if (!CanRemove(row))
         {
+            return;
+        }
+
+        if (isEdit && row.Id is null && ContainsBase(row))
+        {
+            RemoveContainerForBase(row);
             return;
         }
 
@@ -1224,8 +1314,61 @@
         }
     }
 
+    private void RemoveContainerForBase(PresentationRow wrapper)
+    {
+        var baseRow = wrapper.Children.FirstOrDefault(ContainsBase);
+        if (baseRow is null || wrapper.Children.Count != 1)
+        {
+            return;
+        }
+
+        var previousParent = wrapper.Parent;
+        if (previousParent is null)
+        {
+            baseRow.Parent = null;
+            baseRow.QuantityInParent = null;
+            rootPresentation = baseRow;
+        }
+        else
+        {
+            var index = previousParent.Children.IndexOf(wrapper);
+            if (index >= 0)
+            {
+                previousParent.Children[index] = baseRow;
+            }
+            else
+            {
+                previousParent.Children.Add(baseRow);
+            }
+
+            baseRow.Parent = previousParent;
+        }
+
+        wrapper.Children.Remove(baseRow);
+        wrapper.Parent = null;
+        wrapper.IsBase = false;
+        wrapper.IsPrincipal = false;
+        FlattenRows();
+        if (movementPresentation is not null && !presentationRows.Contains(movementPresentation))
+        {
+            movementPresentation = null;
+        }
+
+        if (movementPresentation is null)
+        {
+            movementPresentation = presentationRows.FirstOrDefault(item => item.Id is not null);
+        }
+
+        RecalculatePresentationTree();
+    }
+
     private bool CanRemove(PresentationRow row)
     {
+        if (isEdit && row.Id is null && ContainsBase(row))
+        {
+            return row.Children.Count == 1;
+        }
+
         if (row.Parent is null)
         {
             return false;

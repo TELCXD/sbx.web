@@ -248,6 +248,7 @@ builder.Services.AddScoped<IInventoryAlertRepository, InventoryAlertRepository>(
 builder.Services.AddScoped<IInventoryAlertQueries, InventoryAlertQueries>();
 builder.Services.AddScoped<IProductSaveUseCase, ProductSaveHandler>();
 builder.Services.AddScoped<IProductImportService, ProductImportService>();
+builder.Services.AddScoped<IProductStockImportService, ProductStockImportService>();
 builder.Services.AddScoped<ITiendaQueries, TiendaQueries>();
 builder.Services.AddScoped<ITiendaUpdateUseCase, TiendaUpdateHandler>();
 builder.Services.AddScoped<ICashSessionService, CashSessionService>();

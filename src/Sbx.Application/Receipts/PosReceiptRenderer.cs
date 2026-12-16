@@ -5,6 +5,8 @@ namespace Sbx.Application.Receipts;
 
 public sealed class PosReceiptRenderer : IPosReceiptRenderer
 {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
     public PosReceiptDocument Render(PosReceiptData data)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -43,6 +45,11 @@ public sealed class PosReceiptRenderer : IPosReceiptRenderer
                 secondaryDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
         }
 
+        if (data.CurrentPaymentNumber is int currentPaymentNumber)
+        {
+            lines.Add($"Pago #{currentPaymentNumber}");
+        }
+
         if (!string.IsNullOrWhiteSpace(data.ClientName))
         {
             Pair("Cliente", data.ClientName);
@@ -51,6 +58,11 @@ public sealed class PosReceiptRenderer : IPosReceiptRenderer
         if (!string.IsNullOrWhiteSpace(data.SellerName))
         {
             Pair("Vendedor", data.SellerName);
+        }
+
+        if (!string.IsNullOrWhiteSpace(data.UserName))
+        {
+            Pair("Usuario", data.UserName);
         }
 
         Separator('-');
@@ -93,12 +105,32 @@ public sealed class PosReceiptRenderer : IPosReceiptRenderer
                 Pair("CAMBIO", Format(change));
             }
 
-            Separator('-');
-            lines.Add("PAGOS");
-
-            foreach (var payment in data.Payments)
+            if (data.PendingBalance is decimal pendingBalance)
             {
-                Pair(payment.MethodName, Format(payment.Amount));
+                Pair("SALDO", Format(pendingBalance));
+            }
+
+            if (data.ShowPaymentList)
+            {
+                Separator('-');
+                lines.Add("PAGOS");
+
+                for (var index = 0; index < data.Payments.Count; index++)
+                {
+                    var payment = data.Payments[index];
+                    if (data.ShowPaymentNumbers)
+                    {
+                        var paymentLabel = $"Pago #{index + 1}";
+                        if (payment.CreatedAt is DateTime paymentDate)
+                        {
+                            paymentLabel += $"  {paymentDate.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}";
+                        }
+
+                        lines.Add(paymentLabel);
+                    }
+
+                    Pair(payment.MethodName, Format(payment.Amount));
+                }
             }
         }
 
@@ -162,7 +194,7 @@ public sealed class PosReceiptRenderer : IPosReceiptRenderer
     }
 
     private static string Format(decimal value)
-        => value.ToString("0.00", CultureInfo.InvariantCulture);
+        => value.ToString("N2", Culture);
 
     private static string CenterText(string value, int width)
     {

@@ -247,8 +247,14 @@ public sealed class StockRepository(IDbSession session, IClock clock) : IStockRe
         }
     }
 
+    public Task CreateOutputAsync(
+        StockOutputHeader header,
+        CancellationToken cancellationToken)
+        => CreateOutputAsync(header, allowNegativeStock: false, cancellationToken);
+
     public async Task CreateOutputAsync(
         StockOutputHeader header,
+        bool allowNegativeStock,
         CancellationToken cancellationToken)
     {
         var idTipoSalida = header.IdTipoSalida
@@ -289,15 +295,32 @@ public sealed class StockRepository(IDbSession session, IClock clock) : IStockRe
                  @CantidadPresentacion, @Cost, @Now, @Now, @IdUserAction, @IdTienda);
             """;
 
-        const string stockSql = """
-            UPDATE dbo.T_StockActual
-            SET Cantidad = Cantidad - @Quantity
-            WHERE TenantId = @TenantId
-              AND IdTienda = @IdTienda
-              AND IdProducto = @IdProducto
-              AND CodigoLote = @Lot
-              AND FechaVencimiento = @Expiration
-              AND Cantidad >= @Quantity;
+        var stockSql = allowNegativeStock
+            ? """
+              UPDATE dbo.T_StockActual
+              SET Cantidad = Cantidad - @Quantity
+              WHERE TenantId = @TenantId
+                AND IdTienda = @IdTienda
+                AND IdProducto = @IdProducto
+                AND CodigoLote = @Lot
+                AND FechaVencimiento = @Expiration;
+              """
+            : """
+              UPDATE dbo.T_StockActual
+              SET Cantidad = Cantidad - @Quantity
+              WHERE TenantId = @TenantId
+                AND IdTienda = @IdTienda
+                AND IdProducto = @IdProducto
+                AND CodigoLote = @Lot
+                AND FechaVencimiento = @Expiration
+                AND Cantidad >= @Quantity;
+              """;
+
+        const string insertNegativeSql = """
+            INSERT INTO dbo.T_StockActual
+                (TenantId, IdTienda, IdProducto, CodigoLote, FechaVencimiento, Cantidad, CostoUnitario)
+            VALUES
+                (@TenantId, @IdTienda, @IdProducto, @Lot, @Expiration, -@Quantity, @Cost);
             """;
 
         foreach (var allocation in header.Allocations)
@@ -329,6 +352,12 @@ public sealed class StockRepository(IDbSession session, IClock clock) : IStockRe
                 session.Command(detailSql, parameters, cancellationToken));
             var affected = await session.Connection.ExecuteAsync(
                 session.Command(stockSql, parameters, cancellationToken));
+            if (affected == 0 && allowNegativeStock)
+            {
+                affected = await session.Connection.ExecuteAsync(
+                    session.Command(insertNegativeSql, parameters, cancellationToken));
+            }
+
             if (affected != 1)
             {
                 throw new InvalidOperationException($"No hay stock suficiente para el lote {allocation.Lot}.");

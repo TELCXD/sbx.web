@@ -32,13 +32,13 @@
             </thead>
             <tbody>
                 <tr><th>Ventas</th><td style="text-align: right;">@Format(Session.Totals.Sales)</td></tr>
-                <tr><th>Efectivo</th><td style="text-align: right;">@Format(Session.Totals.Cash)</td></tr>
-                <tr><th>Nequi</th><td style="text-align: right;">@Format(Session.Totals.Nequi)</td></tr>
-                <tr><th>DaviPlata</th><td style="text-align: right;">@Format(Session.Totals.DaviPlata)</td></tr>
-                <tr><th>Bancolombia QR</th><td style="text-align: right;">@Format(Session.Totals.BancolombiaQr)</td></tr>
-                <tr><th>Transferencia</th><td style="text-align: right;">@Format(Session.Totals.Transferencia)</td></tr>
-                <tr><th>Tarjeta crédito</th><td style="text-align: right;">@Format(Session.Totals.TarjetaCredito)</td></tr>
-                <tr><th>Tarjeta débito</th><td style="text-align: right;">@Format(Session.Totals.TarjetaDebito)</td></tr>
+                <tr><th>Efectivo @BreakdownInfo(Session.Totals, "EF", "Efectivo")</th><td style="text-align: right;">@Format(Session.Totals.Cash)</td></tr>
+                <tr><th>Nequi @BreakdownInfo(Session.Totals, "NQ", "Nequi")</th><td style="text-align: right;">@Format(Session.Totals.Nequi)</td></tr>
+                <tr><th>DaviPlata @BreakdownInfo(Session.Totals, "DV", "DaviPlata")</th><td style="text-align: right;">@Format(Session.Totals.DaviPlata)</td></tr>
+                <tr><th>Bancolombia QR @BreakdownInfo(Session.Totals, "BN", "Bancolombia QR")</th><td style="text-align: right;">@Format(Session.Totals.BancolombiaQr)</td></tr>
+                <tr><th>Transferencia @BreakdownInfo(Session.Totals, "TR", "Transferencia")</th><td style="text-align: right;">@Format(Session.Totals.Transferencia)</td></tr>
+                <tr><th>Tarjeta crédito @BreakdownInfo(Session.Totals, "TC", "Tarjeta crédito")</th><td style="text-align: right;">@Format(Session.Totals.TarjetaCredito)</td></tr>
+                <tr><th>Tarjeta débito @BreakdownInfo(Session.Totals, "TD", "Tarjeta débito")</th><td style="text-align: right;">@Format(Session.Totals.TarjetaDebito)</td></tr>
                 <tr><th>Salidas de efectivo</th><td style="text-align: right;">@Format(Session.Totals.CashOut)</td></tr>
                 <tr><th>Efectivo esperado</th><td style="text-align: right;">@Format(ExpectedCash)</td></tr>
             </tbody>
@@ -113,6 +113,23 @@
 
     private decimal ExpectedCash
         => Session.DeclaredOpeningAmount + Session.Totals.Cash - Session.Totals.CashOut;
+
+    private static RenderFragment BreakdownInfo(
+        CashTotals totals,
+        string methodCode,
+        string methodName)
+        => builder =>
+    {
+        if (!totals.Breakdown.TryGetValue(methodCode, out var breakdown))
+        {
+            return;
+        }
+
+        builder.OpenComponent<CashMethodBreakdownTooltip>(0);
+        builder.AddAttribute(1, nameof(CashMethodBreakdownTooltip.MethodName), methodName);
+        builder.AddAttribute(2, nameof(CashMethodBreakdownTooltip.Breakdown), breakdown);
+        builder.CloseComponent();
+    };
 
     private void Close() => MudDialog.Close();
 

@@ -1,0 +1,97 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Separado @separado?.Numero</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        @if (separado is not null)
+        {
+            <div class="d-flex flex-wrap gap-4 mb-4">
+                <div><MudText Typo="Typo.caption">Cliente</MudText><MudText>@separado.ClientName</MudText></div>
+                <div><MudText Typo="Typo.caption">Vendedor</MudText><MudText>@separado.SellerName</MudText></div>
+                <div><MudText Typo="Typo.caption">Estado</MudText><MudText>@separado.Estado</MudText></div>
+                <div><MudText Typo="Typo.caption">Total</MudText><MudText>@Format(separado.Total)</MudText></div>
+                <div><MudText Typo="Typo.caption">Abonado</MudText><MudText>@Format(separado.Abonado)</MudText></div>
+                <div><MudText Typo="Typo.caption">Saldo</MudText><MudText>@Format(separado.Saldo)</MudText></div>
+                <div><MudText Typo="Typo.caption">Vence</MudText><MudText>@(separado.FechaVencimiento?.ToString("d", Culture) ?? "-")</MudText></div>
+            </div>
+
+            <MudTable Items="separado.Lines" T="SeparadoLineDto" Dense="true" Hover="true" Bordered="true" RowsPerPage="10">
+                <HeaderContent>
+                    <MudTh>Producto</MudTh>
+                    <MudTh Style="text-align:right;">Cantidad</MudTh>
+                    <MudTh Style="text-align:right;">Precio</MudTh>
+                    <MudTh Style="text-align:right;">Total</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.ProductName</MudTd>
+                    <MudTd Style="text-align:right;">@context.Quantity.ToString("0.####", Culture)</MudTd>
+                    <MudTd Style="text-align:right;">@Format(context.UnitPrice)</MudTd>
+                    <MudTd Style="text-align:right;">@Format(context.UnitPrice * context.Quantity - context.DiscountAmount + context.TaxAmount)</MudTd>
+                </RowTemplate>
+            </MudTable>
+
+            <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">Abonos</MudText>
+            <MudTable Items="separado.Abonos" T="SeparadoAbonoDto" Dense="true" Hover="true" Bordered="true" RowsPerPage="10">
+                <HeaderContent>
+                    <MudTh>Fecha</MudTh>
+                    <MudTh>Método</MudTh>
+                    <MudTh Style="text-align:right;">Monto</MudTh>
+                    <MudTh Style="text-align:right;">Recibido</MudTh>
+                    <MudTh>Referencia</MudTh>
+                    <MudTh>Usuario</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.CreatedAt.ToString("g", Culture)</MudTd>
+                    <MudTd>@context.MethodName</MudTd>
+                    <MudTd Style="text-align:right;">@Format(context.Amount)</MudTd>
+                    <MudTd Style="text-align:right;">@Format(context.Received)</MudTd>
+                    <MudTd>@context.Reference</MudTd>
+                    <MudTd>@context.UserName</MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">Cerrar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public int IdTienda { get; set; }
+    [Parameter] public int IdSeparado { get; set; }
+
+    [Inject] private ISeparadoService SeparadoService { get; set; } = default!;
+
+    private SeparadoDto? separado;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            separado = await SeparadoService.GetByIdAsync(IdTienda, IdSeparado, CancellationToken.None);
+            if (separado is null)
+            {
+                error = "El separado no existe.";
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private void Close() => MudDialog.Close();
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

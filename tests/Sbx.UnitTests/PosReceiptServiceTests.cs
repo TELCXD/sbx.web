@@ -3,6 +3,7 @@ using Sbx.Application.Printing;
 using Sbx.Application.Quotations;
 using Sbx.Application.Receipts;
 using Sbx.Application.Sales;
+using Sbx.Application.Separados;
 using Sbx.Application.Services;
 using Sbx.Application.Tenancy;
 using Sbx.Domain.Configuration;
@@ -34,9 +35,9 @@ public class PosReceiptServiceTests
         Assert.Equal(new[] { "txt", "print" }, events);
         Assert.Contains("Gracias", writer.Content);
         Assert.Contains("RECIBIDO", writer.Content);
-        Assert.Contains("250.00", writer.Content);
+        Assert.Contains("250,00", writer.Content);
         Assert.Contains("CAMBIO", writer.Content);
-        Assert.Contains("50.00", writer.Content);
+        Assert.Contains("50,00", writer.Content);
         Assert.Equal("Generic", result.PrinterName);
     }
 
@@ -156,7 +157,8 @@ public class PosReceiptServiceTests
             printer,
             printingSettings ?? new FakePrintingSettings(),
             printQueue ?? new FakePrintQueueService(),
-            printTerminals ?? new FakePrintTerminalService());
+            printTerminals ?? new FakePrintTerminalService(),
+            new FakeSeparadoRepository());
 
     [Fact]
     public async Task GenerateAndPrintQuotationAsync_WritesTxtWithoutPayments()
@@ -225,6 +227,31 @@ public class PosReceiptServiceTests
             new byte[] { 0x1B, 0x70, 0x00, 0x19, 0xFA }));
     }
 
+    [Fact]
+    public async Task GenerateAndPrintAsync_GroupsSameProductLinesFromDifferentLots()
+    {
+        var writer = new FakeInvoiceTxtWriter([]);
+        var printer = new FakeThermalPrinter([]);
+        var saleQueries = new FakeSaleQueries(
+            lines:
+            [
+                new SaleDetailLineDto(1, "SKU", "", "Panal de Huevo AAA", 0.47m, 16000m, 1000m, 0m, 0m, "No aplica", null, "LOTE-1"),
+                new SaleDetailLineDto(1, "SKU", "", "Panal de Huevo AAA", 0.53m, 16000m, 1000m, 0m, 0m, "No aplica", null, "LOTE-2")
+            ]);
+        var service = CreateService(writer, printer, new Dictionary<string, string>
+        {
+            ["Impresora"] = "Generic",
+            ["Ancho tirilla"] = "80"
+        }, saleQueries: saleQueries);
+
+        await service.GenerateAndPrintAsync(10, null, CancellationToken.None);
+
+        var occurrences = writer.Content!.Split("Panal de Huevo AAA").Length - 1;
+        Assert.Equal(1, occurrences);
+        Assert.Contains("1,00 x 16.000,00", writer.Content);
+        Assert.Contains("16.000,00", writer.Content);
+    }
+
     private sealed class FakeParametroRepository(IReadOnlyDictionary<string, string> parameters)
         : IParametroRepository
     {
@@ -275,7 +302,8 @@ public class PosReceiptServiceTests
     }
 
     private sealed class FakeSaleQueries(
-        IReadOnlyList<SaleDetailPaymentDto>? payments = null) : ISaleQueries
+        IReadOnlyList<SaleDetailPaymentDto>? payments = null,
+        IReadOnlyList<SaleDetailLineDto>? lines = null) : ISaleQueries
     {
         public Task<SaleDetailDto?> GetByIdAsync(
             int idTienda,
@@ -292,7 +320,7 @@ public class PosReceiptServiceTests
                     "FACTURADA",
                     200m,
                     200m,
-                    [new SaleDetailLineDto(1, "SKU", "", "Producto", 2m, 100m, 10m, 0m, 0m, "No aplica", null, "N/A")],
+                    lines ?? [new SaleDetailLineDto(1, "SKU", "", "Producto", 2m, 100m, 10m, 0m, 0m, "No aplica", null, "N/A")],
                     payments ?? [new SaleDetailPaymentDto(1, "Efectivo", 1, "N/A", 200m, 250m, null, "EF")],
                     "admin"));
 
@@ -327,6 +355,30 @@ public class PosReceiptServiceTests
             DateTime? to,
             int take,
             CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }
+
+    private sealed class FakeSeparadoRepository : ISeparadoRepository
+    {
+        public Task<SeparadoCreated> CreateAsync(int idTienda, int idCliente, int idVendedor, int idMetodoPago, DateOnly? fechaVencimiento, decimal total, int userId, DateTime now, IReadOnlyList<SuspendedSaleLineInput> lines, IReadOnlyList<SeparadoStockReservation> reservations, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SeparadoListItem>> ListAsync(int idTienda, string? term, string? estado, DateTime? from, DateTime? to, int take, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<SeparadoDto?> GetByIdAsync(int idTienda, int idSeparado, CancellationToken cancellationToken)
+            => Task.FromResult<SeparadoDto?>(null);
+
+        public Task<IReadOnlyList<SeparadoStockReservation>> GetReservationsAsync(int idTienda, int idSeparado, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<int> AddAbonoAsync(int idTienda, int idSeparado, int idMetodoPago, int idBanco, decimal amount, decimal received, decimal change, string? reference, int? sessionId, int userId, DateTime now, bool updateTotals, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task MarkInvoicedAsync(int idTienda, int idSeparado, int idVenta, int userId, DateTime now, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task MarkCancelledAsync(int idTienda, int idSeparado, int userId, DateTime now, CancellationToken cancellationToken)
             => throw new NotSupportedException();
     }
 

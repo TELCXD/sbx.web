@@ -12,7 +12,8 @@ public sealed record PosReceiptLine(
 public sealed record PosReceiptPayment(
     string MethodName,
     decimal Amount,
-    decimal Received = 0m);
+    decimal Received = 0m,
+    DateTime? CreatedAt = null);
 
 public sealed record PosReceiptData(
     string StoreName,
@@ -36,7 +37,12 @@ public sealed record PosReceiptData(
     DateTime? SecondaryDate = null,
     bool ShowPayments = true,
     string? Disclaimer = null,
-    bool OpenCashDrawer = false);
+    bool OpenCashDrawer = false,
+    decimal? PendingBalance = null,
+    string? UserName = null,
+    int? CurrentPaymentNumber = null,
+    bool ShowPaymentNumbers = false,
+    bool ShowPaymentList = true);
 
 public sealed record PosReceiptDocument(
     string Text,

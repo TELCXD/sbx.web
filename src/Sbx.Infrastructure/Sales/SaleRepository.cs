@@ -194,10 +194,10 @@ public sealed class SaleRepository(IDbSession session) : ISaleRepository
         const string paymentSql = """
             INSERT INTO dbo.T_PagosVenta
                 (TenantId, IdTienda, IdVenta, IdMetodoPago, Recibido, Monto, Referencia, IdBanco,
-                 CreationDate, IdUserAction)
+                 CreationDate, IdUserAction, IdSeparadoAbono)
             VALUES
                 (@TenantId, @IdTienda, @IdVenta, @IdMetodoPago, @Recibido, @Monto, @Referencia, @IdBanco,
-                 @CreationDate, @IdUserAction);
+                 @CreationDate, @IdUserAction, @IdSeparadoAbono);
             """;
 
         foreach (var payment in sale.Payments)
@@ -212,6 +212,7 @@ public sealed class SaleRepository(IDbSession session) : ISaleRepository
                     Monto = payment.Amount,
                     Referencia = payment.Reference,
                     payment.IdBanco,
+                    payment.IdSeparadoAbono,
                     CreationDate = sale.CreationDate,
                     IdUserAction = idUserAction
                 }, cancellationToken));
@@ -462,7 +463,8 @@ public sealed class SaleRepository(IDbSession session) : ISaleRepository
                    pv.Monto AS Amount,
                    ISNULL(pv.Recibido, 0) AS Received,
                    pv.Referencia AS Reference,
-                   COALESCE(mp.Codigo, N'') AS MethodCode
+                   COALESCE(mp.Codigo, N'') AS MethodCode,
+                   pv.CreationDate AS CreatedAt
             FROM dbo.T_PagosVenta pv
             LEFT JOIN dbo.T_MetodoPago mp
               ON mp.IdMetodoPago = pv.IdMetodoPago

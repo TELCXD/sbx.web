@@ -1,6 +1,7 @@
 using Sbx.Application.Configuration;
 using Sbx.Application.Printing;
 using Sbx.Application.Quotations;
+using Sbx.Application.Separados;
 using Sbx.Application.Services;
 using Sbx.Printing;
 
@@ -16,7 +17,8 @@ public sealed class PosReceiptService(
     IThermalPrinter printer,
     IPrintingSettings printingSettings,
     IPrintQueueService printQueue,
-    IPrintTerminalService printTerminals) : IPosReceiptService
+    IPrintTerminalService printTerminals,
+    ISeparadoRepository separadoRepository) : IPosReceiptService
 {
     public const string PrinterParameter = "Impresora";
     public const string WidthParameter = "Ancho tirilla";
@@ -82,6 +84,44 @@ public sealed class PosReceiptService(
             fileName,
             "Quotation",
             idCotizacion,
+            terminalId,
+            printerName,
+            parameterError,
+            buildError,
+            cancellationToken);
+    }
+
+    public async Task<PosReceiptResult> GenerateAndPrintSeparadoAsync(
+        int idSeparado,
+        int? idAbono,
+        string? terminalCode,
+        CancellationToken cancellationToken)
+    {
+        var (printerName, parameterError, terminalId) =
+            await PrepareAsync(terminalCode, cancellationToken);
+
+        PosReceiptDocument? document;
+        string? buildError = null;
+        try
+        {
+            document = await BuildSeparadoDocumentAsync(
+                idSeparado,
+                idAbono,
+                printerName,
+                cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            document = null;
+            buildError = exception.Message;
+        }
+
+        var fileName = $"{Sanitize(document?.Number ?? "SEP")}-{idSeparado}.txt";
+        return await PublishAsync(
+            document,
+            fileName,
+            "Separado",
+            idSeparado,
             terminalId,
             printerName,
             parameterError,
@@ -239,25 +279,51 @@ public sealed class PosReceiptService(
             string.IsNullOrWhiteSpace(venta.ClientName) ? null : venta.ClientName,
             string.IsNullOrWhiteSpace(venta.SellerName) ? null : venta.SellerName,
             venta.Lines
-                .Select(line =>
+                .GroupBy(line => new
                 {
-                    var gross = decimal.Round(line.UnitPrice * line.Quantity, 2, MidpointRounding.AwayFromZero);
-                    var subtotal = decimal.Round(gross - line.DiscountAmount, 2, MidpointRounding.AwayFromZero);
-                    var total = decimal.Round(subtotal + line.TaxAmount, 2, MidpointRounding.AwayFromZero);
+                    line.IdProducto,
+                    line.PresentationName,
+                    line.UnitPrice,
+                    line.TaxName,
+                    line.IdPromocion,
+                    line.NombrePromocion
+                })
+                .Select(group =>
+                {
+                    var first = group.First();
+                    var quantity = group.Sum(line => line.Quantity);
+                    var discount = decimal.Round(
+                        group.Sum(line => line.DiscountAmount),
+                        2,
+                        MidpointRounding.AwayFromZero);
+                    var tax = decimal.Round(
+                        group.Sum(line => line.TaxAmount),
+                        2,
+                        MidpointRounding.AwayFromZero);
+                    var gross = decimal.Round(
+                        first.UnitPrice * quantity,
+                        2,
+                        MidpointRounding.AwayFromZero);
+                    var total = decimal.Round(
+                        gross - discount + tax,
+                        2,
+                        MidpointRounding.AwayFromZero);
                     return new PosReceiptLine(
-                        string.IsNullOrWhiteSpace(line.PresentationName)
-                            ? line.ProductName
-                            : $"{line.ProductName} ({line.PresentationName})",
-                        line.Quantity,
-                        line.UnitPrice,
-                        line.DiscountAmount,
-                        line.TaxAmount,
+                        first.ProductName,
+                        quantity,
+                        first.UnitPrice,
+                        discount,
+                        tax,
                         total,
-                        line.NombrePromocion);
+                        first.NombrePromocion);
                 })
                 .ToList(),
             venta.Payments
-                .Select(payment => new PosReceiptPayment(payment.MethodName, payment.Amount, payment.Received))
+                .Select(payment => new PosReceiptPayment(
+                    payment.MethodName,
+                    payment.Amount,
+                    payment.Received,
+                    payment.CreatedAt))
                 .ToList(),
             venta.Total,
             venta.Paid,
@@ -267,7 +333,88 @@ public sealed class PosReceiptService(
             printerName ?? string.Empty,
             OpenCashDrawer: venta.Payments.Any(payment =>
                 string.Equals(payment.MethodCode, "EF", StringComparison.OrdinalIgnoreCase)
-                && payment.Amount > 0m));
+                && payment.Amount > 0m),
+            UserName: string.IsNullOrWhiteSpace(venta.UserActionName) ? null : venta.UserActionName,
+            ShowPaymentList: false);
+
+        return renderer.Render(data);
+    }
+
+    private async Task<PosReceiptDocument> BuildSeparadoDocumentAsync(
+        int idSeparado,
+        int? idAbono,
+        string? printerName,
+        CancellationToken cancellationToken)
+    {
+        var tienda = await tiendaQueries.GetCurrentAsync(cancellationToken)
+                     ?? throw new InvalidOperationException("No hay tienda activa para generar el separado.");
+        var separado = await separadoRepository.GetByIdAsync(tienda.IdTienda, idSeparado, cancellationToken)
+                       ?? throw new InvalidOperationException($"No se encontró el separado {idSeparado}.");
+        var (width, footer, bottomLines) = await ReadFormatAsync(cancellationToken);
+        var abono = idAbono is int abonoId
+            ? separado.Abonos.FirstOrDefault(item => item.IdAbono == abonoId)
+            : null;
+        var currentAbono = abono
+            ?? separado.Abonos.LastOrDefault(item => item.Amount > 0m)
+            ?? separado.Abonos.LastOrDefault();
+        var openCashDrawer = abono is not null
+            && string.Equals(abono.MethodCode, "EF", StringComparison.OrdinalIgnoreCase)
+            && abono.Amount > 0m;
+        int? currentPaymentNumber = null;
+        if (currentAbono is not null)
+        {
+            var currentIndex = separado.Abonos
+                .ToList()
+                .FindIndex(item => item.IdAbono == currentAbono.IdAbono);
+            if (currentIndex >= 0)
+            {
+                currentPaymentNumber = currentIndex + 1;
+            }
+        }
+        var data = new PosReceiptData(
+            tienda.NombreRazonSocial ?? string.Empty,
+            tienda.NumeroDocumento,
+            tienda.Direccion,
+            tienda.Telefono,
+            separado.Numero,
+            currentAbono?.CreatedAt ?? separado.CreatedAt,
+            string.IsNullOrWhiteSpace(separado.ClientName) ? null : separado.ClientName,
+            string.IsNullOrWhiteSpace(separado.SellerName) ? null : separado.SellerName,
+            separado.Lines
+                .Select(line => new PosReceiptLine(
+                    line.ProductName,
+                    line.Quantity,
+                    line.UnitPrice,
+                    line.DiscountAmount,
+                    line.TaxAmount,
+                    decimal.Round(
+                        line.UnitPrice * line.Quantity - line.DiscountAmount + line.TaxAmount,
+                        2,
+                        MidpointRounding.AwayFromZero),
+                    line.NombrePromocion))
+                .ToList(),
+            separado.Abonos
+                .Select(item => new PosReceiptPayment(
+                    item.MethodName,
+                    item.Amount,
+                    item.Received,
+                    item.CreatedAt))
+                .ToList(),
+            separado.Total,
+            separado.Abonado,
+            width,
+            footer,
+            bottomLines,
+            printerName ?? string.Empty,
+            DocumentLabel: "Separado",
+            SecondaryDateLabel: "Vence",
+            SecondaryDate: separado.FechaVencimiento?.ToDateTime(TimeOnly.MinValue),
+            ShowPayments: true,
+            OpenCashDrawer: openCashDrawer,
+            PendingBalance: separado.Saldo,
+            UserName: string.IsNullOrWhiteSpace(separado.UserName) ? null : separado.UserName,
+            CurrentPaymentNumber: currentPaymentNumber,
+            ShowPaymentNumbers: true);
 
         return renderer.Render(data);
     }

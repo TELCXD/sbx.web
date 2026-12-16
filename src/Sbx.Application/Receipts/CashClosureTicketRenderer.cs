@@ -5,6 +5,8 @@ namespace Sbx.Application.Receipts;
 
 public sealed class CashClosureTicketRenderer : ICashClosureTicketRenderer
 {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
     public PosReceiptDocument Render(CashClosureTicketData data)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -112,7 +114,7 @@ public sealed class CashClosureTicketRenderer : ICashClosureTicketRenderer
     }
 
     private static string Format(decimal value)
-        => value.ToString("0.00", CultureInfo.InvariantCulture);
+        => value.ToString("N2", Culture);
 
     private static string CenterText(string value, int width)
     {

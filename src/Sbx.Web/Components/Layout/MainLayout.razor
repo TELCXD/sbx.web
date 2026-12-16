@@ -138,6 +138,11 @@
                     Cotizaciones
                 </MudNavLink>
             </AuthorizeView>
+            <AuthorizeView Policy="@MenuPolicies.SeparadosRead">
+                <MudNavLink Href="/separados" Icon="@Icons.Material.Filled.BookmarkAdded">
+                    Separados
+                </MudNavLink>
+            </AuthorizeView>
             <AuthorizeView Policy="@MenuPolicies.InventarioRead">
                 <MudNavLink Href="/inventario" Icon="@Icons.Material.Filled.Warehouse">
                     Inventario

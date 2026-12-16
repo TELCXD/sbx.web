@@ -1,5 +1,9 @@
 namespace Sbx.Application.Cash;
 
+public sealed record CashMethodBreakdown(
+    decimal Sales,
+    decimal Separated);
+
 public sealed record CashTotals(
     decimal Sales,
     decimal Cash,
@@ -9,7 +13,11 @@ public sealed record CashTotals(
     decimal Transferencia,
     decimal TarjetaCredito,
     decimal TarjetaDebito,
-    decimal CashOut = 0m);
+    decimal CashOut = 0m)
+{
+    public IReadOnlyDictionary<string, CashMethodBreakdown> Breakdown { get; init; } =
+        new Dictionary<string, CashMethodBreakdown>();
+}
 
 public sealed record CashSessionDto(
     int Id,

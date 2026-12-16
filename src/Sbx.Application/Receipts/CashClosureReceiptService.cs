@@ -86,7 +86,7 @@ public sealed class CashClosureReceiptService(
             throw new InvalidOperationException("La caja aún no está cerrada.");
         }
 
-        var (width, footer, bottomLines) = await ReadFormatAsync(cancellationToken);
+        var (width, bottomLines) = await ReadFormatAsync(cancellationToken);
         var expectedCash = session.DeclaredOpeningAmount + session.Totals.Cash - session.Totals.CashOut;
         var data = new CashClosureTicketData(
             tienda.NombreRazonSocial ?? string.Empty,
@@ -103,7 +103,7 @@ public sealed class CashClosureReceiptService(
             expectedCash,
             session.Difference ?? 0m,
             width,
-            footer,
+            string.Empty,
             bottomLines,
             printerName ?? string.Empty);
 
@@ -129,7 +129,7 @@ public sealed class CashClosureReceiptService(
         return (printerName, parameterError);
     }
 
-    private async Task<(int Width, string Footer, int BottomLines)> ReadFormatAsync(
+    private async Task<(int Width, int BottomLines)> ReadFormatAsync(
         CancellationToken cancellationToken)
     {
         var widthValue = await ReadParameterAsync(
@@ -137,14 +137,11 @@ public sealed class CashClosureReceiptService(
             cancellationToken);
         var widthMm = int.TryParse(widthValue, out var parsedWidth) ? parsedWidth : 80;
         var width = widthMm >= 80 ? 48 : 32;
-        var footer = await ReadParameterAsync(
-            PosReceiptService.FooterParameter,
-            cancellationToken) ?? string.Empty;
         var bottomValue = await ReadParameterAsync(
             PosReceiptService.BottomLinesParameter,
             cancellationToken);
         var bottomLines = int.TryParse(bottomValue, out var parsedBottomLines) ? parsedBottomLines : 0;
-        return (width, footer, bottomLines);
+        return (width, bottomLines);
     }
 
     private async Task<string?> ReadParameterAsync(

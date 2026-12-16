@@ -43,6 +43,8 @@ public class CashClosureTicketRendererTests
         Assert.Contains("CIERRE DE CAJA", document.Text);
         Assert.Contains("Efectivo esperado", document.Text);
         Assert.Contains("Diferencia", document.Text);
+        Assert.Contains("1.000,00", document.Text);
+        Assert.Contains("680,00", document.Text);
         Assert.Contains("Gracias por su visita", document.Text);
         Assert.True(document.EscPosBytes.Length > 4);
         Assert.Equal(0x1B, document.EscPosBytes[0]);

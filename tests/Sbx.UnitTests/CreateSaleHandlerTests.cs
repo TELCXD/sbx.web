@@ -749,6 +749,13 @@ public class CreateSaleHandlerTests
             string? terminalCode,
             CancellationToken cancellationToken)
             => Task.FromResult(new PosReceiptResult(true, $"factura/COT1-{idCotizacion}.txt", null, true, null, "Generic"));
+
+        public Task<PosReceiptResult> GenerateAndPrintSeparadoAsync(
+            int idSeparado,
+            int? idAbono,
+            string? terminalCode,
+            CancellationToken cancellationToken)
+            => Task.FromResult(new PosReceiptResult(true, $"factura/SEP-{idSeparado}.txt", null, true, null, "Generic"));
     }
 
     private sealed class FakeNumberingRepository : INumberingRepository

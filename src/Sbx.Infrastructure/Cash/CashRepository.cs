@@ -61,6 +61,25 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
         CancellationToken cancellationToken)
     {
         const string sql = """
+            ;WITH Movements AS
+            (
+                SELECT mp.Codigo, pv.Monto
+                FROM dbo.T_PagosVenta pv
+                INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
+                INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
+                WHERE v.TenantId = @TenantId
+                  AND v.IdTienda = @idTienda
+                  AND v.IdAperturaCierreCaja = @sessionId
+                  AND v.Estado <> N'ANULADA'
+                  AND pv.IdSeparadoAbono IS NULL
+                UNION ALL
+                SELECT mp.Codigo, sa.Monto
+                FROM dbo.T_SeparadoAbonos sa
+                INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = sa.IdMetodoPago
+                WHERE sa.TenantId = @TenantId
+                  AND sa.IdTienda = @idTienda
+                  AND sa.IdAperturaCierreCaja = @sessionId
+            )
             SELECT
                 (SELECT ISNULL(SUM(dv.PrecioUnitario * dv.Cantidad - ISNULL(dv.Descuento, 0) + ISNULL(dv.Impuesto, 0)), 0)
                  FROM dbo.T_DetalleVenta dv
@@ -69,62 +88,13 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                     AND v.IdTienda = @idTienda
                     AND v.IdAperturaCierreCaja = @sessionId
                    AND v.Estado <> N'ANULADA') AS Sales,
-                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'EF' THEN pv.Monto ELSE 0 END), 0)
-                 FROM dbo.T_PagosVenta pv
-                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
-                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
-                  WHERE v.TenantId = @TenantId
-                    AND v.IdTienda = @idTienda
-                    AND v.IdAperturaCierreCaja = @sessionId
-                   AND v.Estado <> N'ANULADA') AS Cash,
-                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'NQ' THEN pv.Monto ELSE 0 END), 0)
-                 FROM dbo.T_PagosVenta pv
-                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
-                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
-                  WHERE v.TenantId = @TenantId
-                    AND v.IdTienda = @idTienda
-                    AND v.IdAperturaCierreCaja = @sessionId
-                   AND v.Estado <> N'ANULADA') AS Nequi,
-                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'DV' THEN pv.Monto ELSE 0 END), 0)
-                 FROM dbo.T_PagosVenta pv
-                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
-                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
-                  WHERE v.TenantId = @TenantId
-                    AND v.IdTienda = @idTienda
-                    AND v.IdAperturaCierreCaja = @sessionId
-                   AND v.Estado <> N'ANULADA') AS DaviPlata,
-                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'BN' THEN pv.Monto ELSE 0 END), 0)
-                 FROM dbo.T_PagosVenta pv
-                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
-                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
-                  WHERE v.TenantId = @TenantId
-                    AND v.IdTienda = @idTienda
-                    AND v.IdAperturaCierreCaja = @sessionId
-                   AND v.Estado <> N'ANULADA') AS BancolombiaQr,
-                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'TR' THEN pv.Monto ELSE 0 END), 0)
-                 FROM dbo.T_PagosVenta pv
-                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
-                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
-                  WHERE v.TenantId = @TenantId
-                    AND v.IdTienda = @idTienda
-                    AND v.IdAperturaCierreCaja = @sessionId
-                   AND v.Estado <> N'ANULADA') AS Transferencia,
-                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'TC' THEN pv.Monto ELSE 0 END), 0)
-                 FROM dbo.T_PagosVenta pv
-                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
-                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
-                  WHERE v.TenantId = @TenantId
-                    AND v.IdTienda = @idTienda
-                    AND v.IdAperturaCierreCaja = @sessionId
-                   AND v.Estado <> N'ANULADA') AS TarjetaCredito,
-                (SELECT ISNULL(SUM(CASE WHEN mp.Codigo = N'TD' THEN pv.Monto ELSE 0 END), 0)
-                 FROM dbo.T_PagosVenta pv
-                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
-                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
-                  WHERE v.TenantId = @TenantId
-                    AND v.IdTienda = @idTienda
-                    AND v.IdAperturaCierreCaja = @sessionId
-                   AND v.Estado <> N'ANULADA') AS TarjetaDebito,
+                ISNULL((SELECT SUM(CASE WHEN Codigo = N'EF' THEN Monto ELSE 0 END) FROM Movements), 0) AS Cash,
+                ISNULL((SELECT SUM(CASE WHEN Codigo = N'NQ' THEN Monto ELSE 0 END) FROM Movements), 0) AS Nequi,
+                ISNULL((SELECT SUM(CASE WHEN Codigo = N'DV' THEN Monto ELSE 0 END) FROM Movements), 0) AS DaviPlata,
+                ISNULL((SELECT SUM(CASE WHEN Codigo = N'BN' THEN Monto ELSE 0 END) FROM Movements), 0) AS BancolombiaQr,
+                ISNULL((SELECT SUM(CASE WHEN Codigo = N'TR' THEN Monto ELSE 0 END) FROM Movements), 0) AS Transferencia,
+                ISNULL((SELECT SUM(CASE WHEN Codigo = N'TC' THEN Monto ELSE 0 END) FROM Movements), 0) AS TarjetaCredito,
+                ISNULL((SELECT SUM(CASE WHEN Codigo = N'TD' THEN Monto ELSE 0 END) FROM Movements), 0) AS TarjetaDebito,
                 (SELECT ISNULL(SUM(CASE WHEN p.Estado = N'REGISTRADO' THEN p.ValorPago ELSE 0 END), 0)
                  FROM dbo.T_Pagos p
                   WHERE p.TenantId = @TenantId
@@ -132,8 +102,57 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                     AND p.IdAperturaCierreCaja = @sessionId) AS CashOut;
             """;
 
-        return await session.Connection.QuerySingleAsync<CashTotals>(
+        var totals = await session.Connection.QuerySingleAsync<CashTotals>(
             session.Command(sql, new { idTienda, sessionId }, cancellationToken));
+        var breakdown = await GetMethodBreakdownsAsync(idTienda, sessionId, cancellationToken);
+        return totals with { Breakdown = breakdown };
+    }
+
+    private async Task<IReadOnlyDictionary<string, CashMethodBreakdown>> GetMethodBreakdownsAsync(
+        int idTienda,
+        int sessionId,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            ;WITH Items AS
+            (
+                SELECT mp.Codigo, pv.Monto, CAST(0 AS BIT) AS IsSeparated
+                FROM dbo.T_PagosVenta pv
+                INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
+                INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
+                WHERE v.TenantId = @TenantId
+                  AND v.IdTienda = @idTienda
+                  AND v.IdAperturaCierreCaja = @sessionId
+                  AND v.Estado <> N'ANULADA'
+                  AND pv.IdSeparadoAbono IS NULL
+                UNION ALL
+                SELECT mp.Codigo, sa.Monto, CAST(1 AS BIT) AS IsSeparated
+                FROM dbo.T_SeparadoAbonos sa
+                INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = sa.IdMetodoPago
+                WHERE sa.TenantId = @TenantId
+                  AND sa.IdTienda = @idTienda
+                  AND sa.IdAperturaCierreCaja = @sessionId
+            )
+            SELECT
+                Codigo AS Code,
+                ISNULL(SUM(CASE WHEN IsSeparated = 0 THEN Monto ELSE 0 END), 0) AS Sales,
+                ISNULL(SUM(CASE WHEN IsSeparated = 1 THEN Monto ELSE 0 END), 0) AS Separated
+            FROM Items
+            GROUP BY Codigo;
+            """;
+        var rows = await session.Connection.QueryAsync<MethodBreakdownRow>(
+            session.Command(sql, new { idTienda, sessionId }, cancellationToken));
+        return rows.ToDictionary(
+            row => row.Code,
+            row => new CashMethodBreakdown(row.Sales, row.Separated),
+            StringComparer.OrdinalIgnoreCase);
+    }
+
+    private sealed class MethodBreakdownRow
+    {
+        public string Code { get; init; } = string.Empty;
+        public decimal Sales { get; init; }
+        public decimal Separated { get; init; }
     }
 
     public async Task<IReadOnlyList<CashSessionListItem>> ListAsync(
@@ -233,6 +252,12 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                 row.TarjetaCredito,
                 row.TarjetaDebito,
                 row.CashOut);
+
+        if (row.State != "ABIERTA")
+        {
+            var breakdown = await GetMethodBreakdownsAsync(idTienda, sessionId, cancellationToken);
+            totals = totals with { Breakdown = breakdown };
+        }
 
         var sales = row.State == "ABIERTA" ? totals.Sales : row.Sales;
         var difference = row.State == "ABIERTA" && row.DeclaredClosingAmount.HasValue

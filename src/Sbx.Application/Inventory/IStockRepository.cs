@@ -22,6 +22,12 @@ public interface IStockRepository
         CancellationToken cancellationToken);
     Task CreateReceiptAsync(StockReceiptHeader header, CancellationToken cancellationToken);
     Task CreateOutputAsync(StockOutputHeader header, CancellationToken cancellationToken);
+
+    Task CreateOutputAsync(
+        StockOutputHeader header,
+        bool allowNegativeStock,
+        CancellationToken cancellationToken)
+        => CreateOutputAsync(header, cancellationToken);
     Task CreateSaleOutputAsync(SaleOutputHeader header, CancellationToken cancellationToken);
     Task<IReadOnlyList<InventoryMovementListItem>> GetMovementsAsync(
         int idTienda,

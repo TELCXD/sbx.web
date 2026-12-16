@@ -7,4 +7,5 @@ public sealed class SalePayment
     public decimal Amount { get; init; }
     public decimal Received { get; init; }
     public string? Reference { get; init; }
+    public int? IdSeparadoAbono { get; init; }
 }

@@ -1,0 +1,25 @@
+<MudTooltip Placement="Placement.Top" Arrow="true">
+    <TooltipContent>
+        <div class="d-flex flex-column">
+            <span><strong>@MethodName</strong></span>
+            <span>Ventas: @Format(Breakdown.Sales)</span>
+            <span>Separados: @Format(Breakdown.Separated)</span>
+            <span>Total: @Format(Breakdown.Sales + Breakdown.Separated)</span>
+        </div>
+    </TooltipContent>
+    <ChildContent>
+        <MudIcon Icon="@Icons.Material.Filled.Info"
+                 Color="Color.Info"
+                 Size="Size.Small"
+                 Style="cursor: pointer; vertical-align: middle; margin-left: 4px;" />
+    </ChildContent>
+</MudTooltip>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [Parameter] public string MethodName { get; set; } = string.Empty;
+    [Parameter] public CashMethodBreakdown Breakdown { get; set; } = default!;
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

@@ -150,6 +150,14 @@
                                            OnClick="SuspendAsync"
                                            Disabled="busy" />
                         </AuthorizeView>
+                        <AuthorizeView Policy="@MenuPolicies.SeparadosCreate">
+                            <SbxIconButton Icon="@Icons.Material.Filled.BookmarkAdded"
+                                           Tooltip="@(IsDefaultClient ? "No disponible para Consumidor final" : "Separar")"
+                                           Variant="Variant.Outlined"
+                                           Color="Color.Default"
+                                           OnClick="OpenSepararDialogAsync"
+                                           Disabled="@(busy || IsDefaultClient)" />
+                        </AuthorizeView>
                     }
                     <MudBadge Content="@suspendedSaleCount"
                               Color="Color.Error"
@@ -662,6 +670,8 @@
     private readonly List<CartItem> cart = [];
     private readonly SemaphoreSlim dbGate = new(1, 1);
     private bool barcodeSearchMode;
+    private bool IsDefaultClient => selectedClient is not null
+        && string.Equals(selectedClient.Name.Trim(), "Consumidor final", StringComparison.OrdinalIgnoreCase);
 
     private string ProductSearchToggleIcon => barcodeSearchMode
         ? Icons.Material.Filled.Search
@@ -1150,6 +1160,106 @@
             Snackbar.AddSuccess($"Venta suspendida #{id}.");
             await ResetSaleAsync();
             await LoadSuspendedCountAsync();
+        }
+        catch (Exception exception)
+        {
+            saleError = exception.Message;
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task OpenSepararDialogAsync()
+    {
+        if (cart.Count == 0)
+        {
+            return;
+        }
+
+        if (selectedClient is null)
+        {
+            saleError = "Seleccione un cliente antes de separar.";
+            return;
+        }
+
+        if (IsDefaultClient)
+        {
+            saleError = "No se puede generar un separado para el cliente Consumidor final. Seleccione un cliente específico.";
+            Snackbar.Add(saleError, Severity.Warning);
+            return;
+        }
+
+        if (idVendedor is null)
+        {
+            saleError = "Seleccione un vendedor antes de separar.";
+            return;
+        }
+
+        if (!CashOpen)
+        {
+            saleError = NoCashMessage;
+            Snackbar.Add(NoCashMessage, Severity.Warning);
+            return;
+        }
+
+        busy = true;
+        saleError = null;
+        try
+        {
+            var lines = cart.Select(item => new SuspendedSaleLineInput(
+                item.Product.Id,
+                item.Product.Sku,
+                item.ResolvedBarcode,
+                item.Product.Name,
+                item.Quantity,
+                item.SelectedPresentation.Nombre,
+                item.UnitPrice,
+                item.Product.BaseCost,
+                item.DiscountAmount,
+                item.TaxAmount,
+                item.Product.TaxRate > 0 ? "IVA" : "No aplica",
+                item.SelectedPresentation.Id,
+                item.FactorBase,
+                item.BaseQuantity,
+                item.SelectedLot.Lot?.Lot,
+                item.SelectedLot.Lot?.Expiration,
+                item.IdPromocion,
+                item.PromotionName,
+                item.PromotionType,
+                item.PromotionValue,
+                item.PromotionEndDate)).ToList();
+
+            var parameters = new DialogParameters
+            {
+                ["IdTienda"] = IdTienda,
+                ["IdCliente"] = selectedClient.IdCliente,
+                ["ClientName"] = selectedClient.Name,
+                ["IdVendedor"] = idVendedor.Value,
+                ["Lines"] = lines,
+                ["Total"] = Total
+            };
+            var options = new DialogOptions
+            {
+                CloseButton = true,
+                MaxWidth = MaxWidth.Small,
+                FullWidth = true
+            };
+            var dialog = await DialogService.ShowAsync<SeparadoCreateDialog>(
+                "Nuevo separado",
+                parameters,
+                options);
+            var result = await dialog.Result;
+            if (result is { Canceled: false, Data: SeparadoOperationResult operation })
+            {
+                Snackbar.AddSuccess(operation.Facturado
+                    ? $"Separado {operation.Numero} facturado como {operation.SaleNumber}."
+                    : $"Separado {operation.Numero} registrado. Saldo: {Format(operation.Saldo)}.");
+                await ResetSaleAsync();
+                quickProducts = await LoadQuickProductsAsync(CancellationToken.None);
+            }
         }
         catch (Exception exception)
         {

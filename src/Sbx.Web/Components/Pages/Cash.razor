@@ -105,13 +105,13 @@ else
                             </thead>
                             <tbody>
                                 <tr><th>Ventas</th><td style="text-align: right;">@Format(totals.Sales)</td></tr>
-                                <tr><th>Efectivo</th><td style="text-align: right;">@Format(totals.Cash)</td></tr>
-                                <tr><th>Nequi</th><td style="text-align: right;">@Format(totals.Nequi)</td></tr>
-                                <tr><th>DaviPlata</th><td style="text-align: right;">@Format(totals.DaviPlata)</td></tr>
-                                <tr><th>Bancolombia QR</th><td style="text-align: right;">@Format(totals.BancolombiaQr)</td></tr>
-                                <tr><th>Transferencia</th><td style="text-align: right;">@Format(totals.Transferencia)</td></tr>
-                                <tr><th>Tarjeta crédito</th><td style="text-align: right;">@Format(totals.TarjetaCredito)</td></tr>
-                                <tr><th>Tarjeta débito</th><td style="text-align: right;">@Format(totals.TarjetaDebito)</td></tr>
+                                <tr><th>Efectivo @BreakdownInfo(totals, "EF", "Efectivo")</th><td style="text-align: right;">@Format(totals.Cash)</td></tr>
+                                <tr><th>Nequi @BreakdownInfo(totals, "NQ", "Nequi")</th><td style="text-align: right;">@Format(totals.Nequi)</td></tr>
+                                <tr><th>DaviPlata @BreakdownInfo(totals, "DV", "DaviPlata")</th><td style="text-align: right;">@Format(totals.DaviPlata)</td></tr>
+                                <tr><th>Bancolombia QR @BreakdownInfo(totals, "BN", "Bancolombia QR")</th><td style="text-align: right;">@Format(totals.BancolombiaQr)</td></tr>
+                                <tr><th>Transferencia @BreakdownInfo(totals, "TR", "Transferencia")</th><td style="text-align: right;">@Format(totals.Transferencia)</td></tr>
+                                <tr><th>Tarjeta crédito @BreakdownInfo(totals, "TC", "Tarjeta crédito")</th><td style="text-align: right;">@Format(totals.TarjetaCredito)</td></tr>
+                                <tr><th>Tarjeta débito @BreakdownInfo(totals, "TD", "Tarjeta débito")</th><td style="text-align: right;">@Format(totals.TarjetaDebito)</td></tr>
                                 <tr><th>Salidas de efectivo</th><td style="text-align: right;">@Format(totals.CashOut)</td></tr>
                                 <tr><th>Efectivo esperado</th><td style="text-align: right;">@Format(ExpectedCash)</td></tr>
                             </tbody>
@@ -457,6 +457,23 @@ else
         => session is null || totals is null
             ? 0m
             : session.DeclaredOpeningAmount + totals.Cash - totals.CashOut;
+
+    private static RenderFragment BreakdownInfo(
+        CashTotals totals,
+        string methodCode,
+        string methodName)
+        => builder =>
+    {
+        if (!totals.Breakdown.TryGetValue(methodCode, out var breakdown))
+        {
+            return;
+        }
+
+        builder.OpenComponent<CashMethodBreakdownTooltip>(0);
+        builder.AddAttribute(1, nameof(CashMethodBreakdownTooltip.MethodName), methodName);
+        builder.AddAttribute(2, nameof(CashMethodBreakdownTooltip.Breakdown), breakdown);
+        builder.CloseComponent();
+    };
 
     private async Task OpenPaymentDialogAsync()
     {

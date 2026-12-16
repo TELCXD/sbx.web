@@ -1,0 +1,295 @@
+@page "/separados"
+@inherits SbxPageBase
+@attribute [Authorize(Policy = MenuPolicies.SeparadosRead)]
+@attribute [Authorize(Policy = "Tenant.Active")]
+@inject ISeparadoService SeparadoService
+@inject IPosReceiptService Receipts
+@inject CajaSelection CajaSelection
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Separados</PageTitle>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+}
+
+<MudTable Items="items"
+          T="SeparadoListItem"
+          Dense="true"
+          Hover="true"
+          Striped="true"
+          Bordered="true"
+          FixedHeader="true"
+          Loading="loading"
+          Class="sbx-inventory-table"
+          RowsPerPage="10"
+          Height="520px">
+    <ToolBarContent>
+        <div class="sbx-inventory-toolbar">
+            <MudTextField ShrinkLabel="true" T="string"
+                          @bind-Value="filterTerm"
+                          Placeholder="Buscar número o cliente..."
+                          Variant="Variant.Outlined"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Margin="Margin.Dense"
+                          Immediate="true"
+                          OnKeyDown="OnFilterKeyDownAsync"
+                          Style="max-width: 360px;" />
+            <MudSelect T="string"
+                       @bind-Value="filterEstado"
+                       Label="Estado"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Style="max-width: 180px;">
+                <MudSelectItem T="string" Value="@("TODOS")">Todos</MudSelectItem>
+                <MudSelectItem T="string" Value="@("ABIERTO")">Abierto</MudSelectItem>
+                <MudSelectItem T="string" Value="@("FACTURADO")">Facturado</MudSelectItem>
+                <MudSelectItem T="string" Value="@("CANCELADO")">Cancelado</MudSelectItem>
+            </MudSelect>
+            <SbxIconButton Icon="@Icons.Material.Filled.Refresh"
+                           Tooltip="Actualizar"
+                           Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           OnClick="LoadAsync"
+                           Disabled="loading" />
+        </div>
+    </ToolBarContent>
+    <HeaderContent>
+        <MudTh Style="min-width: 212px; width: 212px;">Número</MudTh>
+        <MudTh Style="min-width: 136px; width: 136px;">Fecha</MudTh>
+        <MudTh>Cliente</MudTh>
+        <MudTh>Vendedor</MudTh>
+        <MudTh Style="text-align: right;">Total</MudTh>
+        <MudTh Style="text-align: right;">Abonado</MudTh>
+        <MudTh Style="text-align: right;">Saldo</MudTh>
+        <MudTh>Vence</MudTh>
+        <MudTh Style="min-width: 99px; width: 99px;">Estado</MudTh>
+        <MudTh>Acciones</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Número">
+            <div class="d-flex align-center gap-1" style="white-space: nowrap;">
+                <span>@row.Numero</span>
+                @if (row.IdVenta is not null && !string.IsNullOrWhiteSpace(row.SaleNumber))
+                {
+                    <span>-</span>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">
+                        Factura @row.SaleNumber
+                    </MudChip>
+                }
+            </div>
+        </MudTd>
+        <MudTd DataLabel="Fecha">@row.CreatedAt.ToString("g", Culture)</MudTd>
+        <MudTd DataLabel="Cliente">@row.ClientName</MudTd>
+        <MudTd DataLabel="Vendedor">@row.SellerName</MudTd>
+        <MudTd DataLabel="Total" Style="text-align: right;">@Format(row.Total)</MudTd>
+        <MudTd DataLabel="Abonado" Style="text-align: right;">@Format(row.Abonado)</MudTd>
+        <MudTd DataLabel="Saldo" Style="text-align: right;">@Format(row.Saldo)</MudTd>
+        <MudTd DataLabel="Vence">@(row.FechaVencimiento?.ToString("d", Culture) ?? "-")</MudTd>
+        <MudTd DataLabel="Estado">
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@StateColor(row.Estado)">
+                @row.Estado
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Acciones">
+            <div class="d-flex">
+                <SbxIconButton Icon="@Icons.Material.Filled.Visibility"
+                               Tooltip="Ver detalle"
+                               Color="Color.Default"
+                               Size="Size.Small"
+                               OnClick="@(() => OpenDetailAsync(row))" />
+                <SbxIconButton Icon="@Icons.Material.Filled.Print"
+                               Tooltip="Imprimir separado"
+                               Color="Color.Default"
+                               Size="Size.Small"
+                               OnClick="@(() => PrintAsync(row))" />
+                @if (row.Estado == "ABIERTO")
+                {
+                    <AuthorizeView Policy="@MenuPolicies.SeparadosUpdate" Context="abonar">
+                        <SbxIconButton Icon="@Icons.Material.Filled.Payments"
+                                       Tooltip="Registrar abono"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => OpenAbonoAsync(row))" />
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@MenuPolicies.SeparadosDelete" Context="cancelar">
+                        <SbxIconButton Icon="@Icons.Material.Filled.Cancel"
+                                       Tooltip="Cancelar separado"
+                                       Color="Color.Default"
+                                       Size="Size.Small"
+                                       OnClick="@(() => CancelAsync(row))" />
+                    </AuthorizeView>
+                }
+            </div>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No se encontraron separados.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    private IReadOnlyList<SeparadoListItem> items = [];
+    private string? filterTerm;
+    private string filterEstado = "TODOS";
+    private bool loading;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            var estado = string.Equals(filterEstado, "TODOS", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : filterEstado;
+            items = await SeparadoService.ListAsync(
+                IdTienda,
+                filterTerm,
+                estado,
+                null,
+                null,
+                200,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            items = [];
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnFilterKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" || args.Key == "NumpadEnter")
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task OpenDetailAsync(SeparadoListItem row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["IdTienda"] = IdTienda,
+            ["IdSeparado"] = row.Id
+        };
+        var dialog = await DialogService.ShowAsync<SeparadoDetailDialog>(
+            "Detalle del separado",
+            parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true });
+        await dialog.Result;
+    }
+
+    private async Task OpenAbonoAsync(SeparadoListItem row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["IdTienda"] = IdTienda,
+            ["IdSeparado"] = row.Id,
+            ["Numero"] = row.Numero,
+            ["Saldo"] = row.Saldo
+        };
+        var dialog = await DialogService.ShowAsync<SeparadoAbonoDialog>(
+            "Registrar abono",
+            parameters,
+            new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: SeparadoOperationResult operation })
+        {
+            Snackbar.AddSuccess(operation.Facturado
+                ? $"Separado {operation.Numero} facturado como {operation.SaleNumber}."
+                : $"Abono registrado. Saldo: {Format(operation.Saldo)}.");
+            await LoadAsync();
+        }
+    }
+
+    private async Task CancelAsync(SeparadoListItem row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["Title"] = "Cancelar separado",
+            ["Message"] = $"¿Cancelar el separado {row.Numero}? Se devolverá el stock reservado y los abonos registrados.",
+            ["ConfirmText"] = "Cancelar separado",
+            ["ConfirmIcon"] = Icons.Material.Filled.Cancel
+        };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>(
+            "Cancelar separado",
+            parameters,
+            new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.ExtraSmall,
+                FullWidth = true
+            });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+        {
+            return;
+        }
+
+        try
+        {
+            await SeparadoService.CancelAsync(
+                new SeparadoCancelRequest(IdTienda, row.Id),
+                CancellationToken.None);
+            Snackbar.AddSuccess($"Separado {row.Numero} cancelado.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private async Task PrintAsync(SeparadoListItem row)
+    {
+        try
+        {
+            var result = await Receipts.GenerateAndPrintSeparadoAsync(
+                row.Id,
+                null,
+                CajaSelection.Code,
+                CancellationToken.None);
+            if (!string.IsNullOrWhiteSpace(result.PrintError))
+            {
+                Snackbar.Add(
+                    $"No se pudo imprimir: {result.PrintError}",
+                    Severity.Warning);
+            }
+            else
+            {
+                Snackbar.AddSuccess($"Separado {row.Numero} enviado a imprimir.");
+            }
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+    }
+
+    private static Color StateColor(string state)
+        => state switch
+        {
+            "FACTURADO" => Color.Success,
+            "CANCELADO" => Color.Error,
+            _ => Color.Info
+        };
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

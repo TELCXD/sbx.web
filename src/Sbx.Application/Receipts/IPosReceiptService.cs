@@ -11,4 +11,10 @@ public interface IPosReceiptService
         int idCotizacion,
         string? terminalCode,
         CancellationToken cancellationToken);
+
+    Task<PosReceiptResult> GenerateAndPrintSeparadoAsync(
+        int idSeparado,
+        int? idAbono,
+        string? terminalCode,
+        CancellationToken cancellationToken);
 }

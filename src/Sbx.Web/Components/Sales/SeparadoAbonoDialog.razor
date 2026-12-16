@@ -1,0 +1,193 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Abonar a separado @Numero</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@error</MudAlert>
+        }
+
+        <MudText Typo="Typo.body2" Class="mb-4">Saldo pendiente: <strong>@Format(Saldo)</strong></MudText>
+
+        <div class="d-flex gap-2 flex-wrap">
+            <MudNumericField T="decimal"
+                             @bind-Value="abono"
+                             Label="Valor del abono"
+                             Variant="Variant.Outlined"
+                             Margin="Margin.Dense"
+                             Min="0m"
+                             Max="@Saldo"
+                             Format="N2"
+                             Culture="@Culture" />
+            <MudSelect T="int"
+                       @bind-Value="selectedMethodId"
+                       Label="Método de pago"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense">
+                @foreach (var method in paymentMethods)
+                {
+                    <MudSelectItem T="int" Value="@method.IdMetodoPago">@method.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+
+        @if (RequiresBank)
+        {
+            <MudSelect T="int"
+                       @bind-Value="selectedBankId"
+                       Label="Banco"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Class="mt-3">
+                @foreach (var bank in banks)
+                {
+                    <MudSelectItem T="int" Value="@bank.IdBanco">@bank.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
+
+        @if (!IsCash)
+        {
+            <MudTextField T="string"
+                          @bind-Value="reference"
+                          Label="Referencia"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Class="mt-3" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" Disabled="busy">Cancelar</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ConfirmAsync" Disabled="busy">
+            Registrar abono
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public int IdTienda { get; set; }
+    [Parameter] public int IdSeparado { get; set; }
+    [Parameter] public string Numero { get; set; } = string.Empty;
+    [Parameter] public decimal Saldo { get; set; }
+
+    [Inject] private ISaleQueries SaleData { get; set; } = default!;
+    [Inject] private ISeparadoService SeparadoService { get; set; } = default!;
+    [Inject] private IPosReceiptService Receipts { get; set; } = default!;
+    [Inject] private CajaSelection CajaSelection { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private IReadOnlyList<PaymentMethodListItem> paymentMethods = [];
+    private IReadOnlyList<BankListItem> banks = [];
+    private decimal abono;
+    private int selectedMethodId;
+    private int selectedBankId = 1;
+    private string? reference;
+    private string? error;
+    private bool busy;
+
+    private PaymentMethodListItem? SelectedMethod
+        => paymentMethods.FirstOrDefault(method => method.IdMetodoPago == selectedMethodId);
+
+    private bool IsCash => string.Equals(SelectedMethod?.Code, "EF", StringComparison.OrdinalIgnoreCase);
+    private bool RequiresBank => SelectedMethod?.Code is "TR" or "TC" or "TD";
+
+    protected override async Task OnInitializedAsync()
+    {
+        abono = 0m;
+        try
+        {
+            paymentMethods = await SaleData.GetPaymentMethodsAsync(CancellationToken.None);
+            banks = await SaleData.GetBanksAsync(CancellationToken.None);
+            var defaultMethod = paymentMethods.FirstOrDefault(method =>
+                    string.Equals(method.Code, "EF", StringComparison.OrdinalIgnoreCase))
+                ?? paymentMethods.FirstOrDefault();
+            selectedMethodId = defaultMethod?.IdMetodoPago ?? 0;
+            selectedBankId = banks.FirstOrDefault()?.IdBanco ?? 1;
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        if (abono <= 0m || abono > Saldo)
+        {
+            error = $"El abono debe ser mayor que cero y no mayor al saldo ({Format(Saldo)}).";
+            return;
+        }
+
+        if (selectedMethodId <= 0)
+        {
+            error = "Seleccione un método de pago.";
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await SeparadoService.RegisterAbonoAsync(
+                new SeparadoAbonoRequest(
+                    IdTienda,
+                    IdSeparado,
+                    selectedMethodId,
+                    selectedBankId,
+                    abono,
+                    abono,
+                    reference?.Trim()),
+                CancellationToken.None);
+            var receipt = await Receipts.GenerateAndPrintSeparadoAsync(
+                IdSeparado,
+                result.IdAbono,
+                CajaSelection.Code,
+                CancellationToken.None);
+            if (!string.IsNullOrWhiteSpace(receipt.PrintError))
+            {
+                Snackbar.Add(
+                    $"El abono se registró, pero no se pudo imprimir el ticket: {receipt.PrintError}",
+                    Severity.Warning);
+            }
+
+            if (result.Facturado && result.IdVenta is int idVenta)
+            {
+                var invoiceReceipt = await Receipts.GenerateAndPrintAsync(
+                    idVenta,
+                    CajaSelection.Code,
+                    CancellationToken.None);
+                if (!string.IsNullOrWhiteSpace(invoiceReceipt.PrintError))
+                {
+                    Snackbar.Add(
+                        $"La factura {result.SaleNumber} se generó, pero no se pudo imprimir: {invoiceReceipt.PrintError}",
+                        Severity.Warning);
+                }
+            }
+
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Close() => MudDialog.Cancel();
+
+    private static string Format(decimal value) => value.ToString("N2", Culture);
+}

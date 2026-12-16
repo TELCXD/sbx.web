@@ -13,6 +13,10 @@ public static class MenuPolicies
     public const string CotizacionesCreate = "Menu.Cotizaciones.Create";
     public const string CotizacionesUpdate = "Menu.Cotizaciones.Update";
     public const string CotizacionesDelete = "Menu.Cotizaciones.Delete";
+    public const string SeparadosRead = "Menu.Separados.Read";
+    public const string SeparadosCreate = "Menu.Separados.Create";
+    public const string SeparadosUpdate = "Menu.Separados.Update";
+    public const string SeparadosDelete = "Menu.Separados.Delete";
     public const string CajaRead = "Menu.Caja.Read";
     public const string CajaCreate = "Menu.Caja.Create";
     public const string ProductosRead = "Menu.Productos.Read";
@@ -69,6 +73,10 @@ public static class MenuPolicies
         Add(options, CotizacionesCreate, "cotizacion", "create");
         Add(options, CotizacionesUpdate, "cotizacion", "update");
         Add(options, CotizacionesDelete, "cotizacion", "delete");
+        Add(options, SeparadosRead, "separados", "read");
+        Add(options, SeparadosCreate, "separados", "create");
+        Add(options, SeparadosUpdate, "separados", "update");
+        Add(options, SeparadosDelete, "separados", "delete");
         Add(options, CajaRead, "caja", "read");
         Add(options, CajaCreate, "caja", "create");
         Add(options, ProductosRead, "productos", "read");

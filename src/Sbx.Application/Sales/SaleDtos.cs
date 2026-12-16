@@ -94,7 +94,8 @@ public sealed record SaleDetailPaymentDto(
     decimal Amount,
     decimal Received,
     string? Reference,
-    string MethodCode = "");
+    string MethodCode = "",
+    DateTime CreatedAt = default);
 
 public sealed record SaleDetailDto(
     int IdVenta,

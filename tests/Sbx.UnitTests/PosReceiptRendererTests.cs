@@ -15,7 +15,7 @@ public class PosReceiptRendererTests
         Assert.Contains("FV1", document.Text);
         Assert.Contains("Producto", document.Text);
         Assert.Contains("TOTAL", document.Text);
-        Assert.Contains("200.00", document.Text);
+        Assert.Contains("200,00", document.Text);
         Assert.Contains("Gracias", document.Text);
         Assert.Equal("FV1", document.Number);
         Assert.Equal(0x1B, document.EscPosBytes[0]);
@@ -54,10 +54,67 @@ public class PosReceiptRendererTests
         var document = new PosReceiptRenderer().Render(data);
 
         Assert.Contains("RECIBIDO", document.Text);
-        Assert.Contains("20000.00", document.Text);
+        Assert.Contains("20.000,00", document.Text);
         Assert.Contains("CAMBIO", document.Text);
-        Assert.Contains("4000.00", document.Text);
+        Assert.Contains("4.000,00", document.Text);
         Assert.DoesNotContain("PAGADO", document.Text);
+    }
+
+    [Fact]
+    public void Render_PrintsCurrentPaymentNumberAndPaymentDates()
+    {
+        var data = CreateData(width: 48, footer: "Gracias") with
+        {
+            CurrentPaymentNumber = 2,
+            ShowPaymentNumbers = true,
+            Payments =
+            [
+                new PosReceiptPayment("Efectivo", 100m, 100m, new DateTime(2026, 12, 15, 10, 30, 0)),
+                new PosReceiptPayment("Transferencia", 100m, 100m, new DateTime(2026, 12, 15, 11, 15, 0))
+            ]
+        };
+
+        var document = new PosReceiptRenderer().Render(data);
+        var lines = document.Text.Split(Environment.NewLine);
+
+        Assert.Contains(lines, line => line == "Pago #2");
+        Assert.Contains(lines, line => line.Trim() == "Pago #1  15/12/2026 10:30");
+        Assert.Contains(lines, line => line.Trim() == "Pago #2  15/12/2026 11:15");
+    }
+
+    [Fact]
+    public void Render_SaleInvoice_DoesNotShowPaymentNumbers()
+    {
+        var data = CreateData(width: 48, footer: "Gracias") with
+        {
+            ShowPaymentList = false,
+            Payments =
+            [
+                new PosReceiptPayment("Efectivo", 100m, 100m, new DateTime(2026, 12, 15, 10, 30, 0)),
+                new PosReceiptPayment("Transferencia", 100m, 100m, new DateTime(2026, 12, 15, 11, 15, 0))
+            ]
+        };
+
+        var document = new PosReceiptRenderer().Render(data);
+
+        Assert.DoesNotContain("PAGOS", document.Text);
+        Assert.DoesNotContain("Pago #", document.Text);
+        Assert.DoesNotContain("15/12/2026 10:30", document.Text);
+        Assert.DoesNotContain("Efectivo", document.Text);
+        Assert.DoesNotContain("Transferencia", document.Text);
+    }
+
+    [Fact]
+    public void Render_PrintsUserNameBelowSeller()
+    {
+        var document = new PosReceiptRenderer().Render(
+            CreateData(width: 48, footer: "Gracias") with { UserName = "Admin" });
+
+        var sellerIndex = document.Text.IndexOf("Vendedor", StringComparison.Ordinal);
+        var userIndex = document.Text.IndexOf("Usuario", StringComparison.Ordinal);
+        Assert.True(sellerIndex >= 0);
+        Assert.True(userIndex > sellerIndex);
+        Assert.Contains("Admin", document.Text);
     }
 
     [Fact]

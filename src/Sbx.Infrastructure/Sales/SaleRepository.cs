@@ -86,7 +86,11 @@ public sealed class SaleRepository(IDbSession session) : ISaleRepository
                    mp.Nombre AS Name,
                    CAST(ISNULL(mp.PermiteVuelto, 0) AS BIT) AS AllowsChange
             FROM dbo.T_MetodoPago mp
+            LEFT JOIN dbo.T_MetodoPagoConfig config
+                ON config.TenantId = @TenantId
+               AND config.IdMetodoPago = mp.IdMetodoPago
             WHERE ISNULL(mp.Activo, 1) = 1
+              AND ISNULL(config.Activo, 1) = 1
             ORDER BY mp.IdMetodoPago;
             """;
 

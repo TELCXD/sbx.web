@@ -43,6 +43,18 @@ public class CashSessionServiceTests
     }
 
     [Fact]
+    public async Task CloseAsync_WithSistecreditoSale_DoesNotIncludeItInExpectedCash()
+    {
+        var totals = new CashTotals(5_000m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 5_000m);
+        var repository = new FakeCashRepository(OpenSession(10_000m), totals);
+        var service = CreateService(repository);
+
+        await service.CloseAsync(new CloseCashCommand(1, 1, 10_000m), CancellationToken.None);
+
+        Assert.Equal(0m, repository.LastDifference);
+    }
+
+    [Fact]
     public async Task CloseAsync_WithShortFinalAmount_SetsNegativeDifference()
     {
         var repository = new FakeCashRepository(OpenSession(10_000m), Totals(cash: 5_000m));

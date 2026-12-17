@@ -5,7 +5,7 @@
               @bind-Value="code"
               @ref="input"
               Label="@Label"
-              Placeholder="Escanee o escriba el código y presione Enter"
+              Placeholder="@EffectivePlaceholder"
               Variant="Variant.Outlined"
               Margin="Margin.Dense"
               Adornment="Adornment.Start"
@@ -24,6 +24,12 @@
     public string Label { get; set; } = "Escanear código de barras";
 
     [Parameter]
+    public string? Placeholder { get; set; }
+
+    [Parameter]
+    public ProductScanField ScanFields { get; set; } = ProductScanField.Barcode;
+
+    [Parameter]
     public bool Disabled { get; set; }
 
     [Parameter]
@@ -39,6 +45,22 @@
     public bool AutoFocus { get; set; } = true;
 
     private MudTextField<string> input = default!;
+
+    private string EffectivePlaceholder => Placeholder ?? ScanFields switch
+    {
+        ProductScanField.Sku => "Escriba el SKU exacto y presione Enter",
+        ProductScanField.Id => "Escriba el ID exacto y presione Enter",
+        ProductScanField.All => "Escanee código de barras, o escriba SKU o ID y presione Enter",
+        _ => "Escanee o escriba el código de barras y presione Enter"
+    };
+
+    private string MissingMessage(string scanned) => ScanFields switch
+    {
+        ProductScanField.Sku => $"No se encontró un producto con el SKU {scanned}.",
+        ProductScanField.Id => $"No se encontró un producto con el ID {scanned}.",
+        ProductScanField.All => $"No se encontró un producto con código de barras, SKU o ID {scanned}.",
+        _ => $"No se encontró un producto con el código de barras {scanned}."
+    };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -58,10 +80,13 @@
         var scanned = code.Trim();
         try
         {
-            var match = await ProductQueries.FindByBarcodeAsync(scanned, CancellationToken.None);
+            var match = await ProductQueries.FindByScanAsync(
+                scanned,
+                ScanFields,
+                CancellationToken.None);
             if (match is null)
             {
-                Snackbar.Add($"No se encontró un producto con el código de barras {scanned}.", Severity.Warning);
+                Snackbar.Add(MissingMessage(scanned), Severity.Warning);
                 return;
             }
 

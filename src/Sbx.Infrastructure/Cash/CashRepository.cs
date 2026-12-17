@@ -99,7 +99,8 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                  FROM dbo.T_Pagos p
                   WHERE p.TenantId = @TenantId
                     AND p.IdTienda = @idTienda
-                    AND p.IdAperturaCierreCaja = @sessionId) AS CashOut;
+                    AND p.IdAperturaCierreCaja = @sessionId) AS CashOut,
+                ISNULL((SELECT SUM(CASE WHEN Codigo = N'SC' THEN Monto ELSE 0 END) FROM Movements), 0) AS Sistecredito;
             """;
 
         var totals = await session.Connection.QuerySingleAsync<CashTotals>(
@@ -222,7 +223,8 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                 ISNULL(c.PagosEnTransferencia, 0) AS Transferencia,
                 ISNULL(c.PagosEnTarjetaCredito, 0) AS TarjetaCredito,
                 ISNULL(c.PagosEnTarjetaDebito, 0) AS TarjetaDebito,
-                ISNULL(c.SalidasEfectivo, 0) AS CashOut
+                ISNULL(c.SalidasEfectivo, 0) AS CashOut,
+                ISNULL(c.PagosEnSistecredito, 0) AS Sistecredito
             FROM dbo.T_AperturaCierreCaja c
             LEFT JOIN dbo.T_User u
               ON u.IdUser = c.IdUserAction
@@ -251,7 +253,8 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                 row.Transferencia,
                 row.TarjetaCredito,
                 row.TarjetaDebito,
-                row.CashOut);
+                row.CashOut,
+                row.Sistecredito);
 
         if (row.State != "ABIERTA")
         {
@@ -298,7 +301,8 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
         decimal Transferencia,
         decimal TarjetaCredito,
         decimal TarjetaDebito,
-        decimal CashOut);
+        decimal CashOut,
+        decimal Sistecredito);
 
     public async Task CloseAsync(
         CloseCashCommand command,
@@ -321,7 +325,8 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                 PagosEnTransferencia = @Transferencia,
                 PagosEnTarjetaCredito = @TarjetaCredito,
                 PagosEnTarjetaDebito = @TarjetaDebito,
-                SalidasEfectivo = @CashOut
+                SalidasEfectivo = @CashOut,
+                PagosEnSistecredito = @Sistecredito
             WHERE TenantId = @TenantId
               AND IdApertura_Cierre_caja = @sessionId
               AND IdTienda = @IdTienda
@@ -344,6 +349,7 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                 totals.TarjetaCredito,
                 totals.TarjetaDebito,
                 totals.CashOut,
+                totals.Sistecredito,
                 sessionId,
                 command.IdTienda
             }, cancellationToken));

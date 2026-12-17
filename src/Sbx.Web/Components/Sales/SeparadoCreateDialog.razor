@@ -19,15 +19,11 @@
                        Class="mb-3" />
 
         <div class="d-flex gap-2 flex-wrap">
-            <MudNumericField T="decimal"
-                             @bind-Value="abono"
-                             Label="Abono inicial"
-                             Variant="Variant.Outlined"
-                             Margin="Margin.Dense"
-                             Min="0m"
-                             Max="@Total"
-                             Format="N2"
-                             Culture="@Culture" />
+            <CurrencyTextField Value="abono"
+                               ValueChanged="@(value => abono = value)"
+                               Label="Abono inicial"
+                               Max="Total"
+                               FullWidth="false" />
             <MudSelect T="int"
                        @bind-Value="selectedMethodId"
                        Label="Método de pago"

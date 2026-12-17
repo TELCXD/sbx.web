@@ -10,6 +10,7 @@ public sealed class ConfigurationCommands(
     IPermisosRepository permisos,
     IRoleManagementRepository roles,
     IRolePermissionsRepository rolePermissions,
+    IPaymentMethodConfigRepository paymentMethodConfig,
     IPasswordHasher passwordHasher,
     IDbSession session,
     IClock clock,
@@ -119,6 +120,42 @@ public sealed class ConfigurationCommands(
         if (!deleted)
         {
             throw new InvalidOperationException("El parámetro no existe.");
+        }
+    }
+
+    public async Task SetPaymentMethodActiveAsync(
+        int idMetodoPago,
+        bool active,
+        CancellationToken cancellationToken)
+    {
+        ValidateId(idMetodoPago, "método de pago");
+        PermissionGuard.Ensure(currentUser, "configuracion", "update");
+        _ = TenantScope.GetTenantId(currentUser);
+
+        var methods = await paymentMethodConfig.ListAsync(cancellationToken);
+        var target = methods.FirstOrDefault(method => method.IdMetodoPago == idMetodoPago)
+            ?? throw new InvalidOperationException("El método de pago no existe o no está disponible.");
+
+        if (!active && target.Active && methods.Count(method => method.Active) <= 1)
+        {
+            throw new InvalidOperationException(
+                "Debe quedar al menos un método de pago activo.");
+        }
+
+        if (target.Active == active)
+        {
+            return;
+        }
+
+        var updated = await paymentMethodConfig.SetActiveAsync(
+            idMetodoPago,
+            active,
+            GetUserId(),
+            await clock.NowAsync(cancellationToken),
+            cancellationToken);
+        if (!updated)
+        {
+            throw new InvalidOperationException("No se pudo actualizar el método de pago.");
         }
     }
 

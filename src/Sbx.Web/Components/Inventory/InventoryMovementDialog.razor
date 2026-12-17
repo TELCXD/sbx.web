@@ -161,14 +161,9 @@
                         </MudItem>
                     }
                     <MudItem xs="12" md="6">
-                        <MudNumericField ShrinkLabel="true" T="decimal"
-                                         @bind-Value="model.Cost"
-                                         Label="Costo por presentación"
-                                         Min="0m"
-                                         Step="0.01m"
-                                         Format="0.00"
-                                         Variant="Variant.Outlined"
-                                         Margin="Margin.Dense" />
+                        <CurrencyTextField Value="model.Cost"
+                                           ValueChanged="@(value => model.Cost = value)"
+                                           Label="Costo por presentación" />
                     </MudItem>
                     <MudItem xs="12" md="6">
                         <MudTextField ShrinkLabel="true" T="string"

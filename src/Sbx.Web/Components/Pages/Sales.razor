@@ -29,7 +29,54 @@
                         <ProductBarcodeScanner OnScanned="OnBarcodeScannedAsync"
                                                Disabled="busy || !CashOpen"
                                                Label="Escanear código de barras"
+                                               ScanFields="scanFields"
                                                Class="sbx-product-search-input" />
+                        <MudMenu AnchorOrigin="Origin.BottomRight"
+                                 TransformOrigin="Origin.TopRight"
+                                 Dense="true">
+                            <ActivatorContent Context="menuContext">
+                                <MudTooltip Text="@ScannerConfigTooltip">
+                                    <span class="d-inline-flex">
+                                        <MudIconButton Icon="@Icons.Material.Filled.MoreVert"
+                                                       Color="Color.Default"
+                                                       Variant="Variant.Outlined"
+                                                       OnClick="@(() => menuContext.ToggleAsync())"
+                                                       aria-label="@ScannerConfigTooltip" />
+                                    </span>
+                                </MudTooltip>
+                            </ActivatorContent>
+                            <ChildContent>
+                                <MudMenuItem OnClick="@(() => SelectScanFields(ProductScanField.Barcode))">
+                                    <div class="d-flex align-center gap-2">
+                                        <MudIcon Icon="@(scanFields == ProductScanField.Barcode ? Icons.Material.Filled.Check : Icons.Material.Filled.Search)"
+                                                 Size="Size.Small" />
+                                        <span>Solo código de barras</span>
+                                    </div>
+                                </MudMenuItem>
+                                <MudMenuItem OnClick="@(() => SelectScanFields(ProductScanField.Sku))">
+                                    <div class="d-flex align-center gap-2">
+                                        <MudIcon Icon="@(scanFields == ProductScanField.Sku ? Icons.Material.Filled.Check : Icons.Material.Filled.Search)"
+                                                 Size="Size.Small" />
+                                        <span>Solo SKU</span>
+                                    </div>
+                                </MudMenuItem>
+                                <MudMenuItem OnClick="@(() => SelectScanFields(ProductScanField.Id))">
+                                    <div class="d-flex align-center gap-2">
+                                        <MudIcon Icon="@(scanFields == ProductScanField.Id ? Icons.Material.Filled.Check : Icons.Material.Filled.Search)"
+                                                 Size="Size.Small" />
+                                        <span>Solo ID</span>
+                                    </div>
+                                </MudMenuItem>
+                                <MudDivider />
+                                <MudMenuItem OnClick="@(() => SelectScanFields(ProductScanField.All))">
+                                    <div class="d-flex align-center gap-2">
+                                        <MudIcon Icon="@(scanFields == ProductScanField.All ? Icons.Material.Filled.Check : Icons.Material.Filled.Search)"
+                                                 Size="Size.Small" />
+                                        <span>Código de barras, SKU e ID</span>
+                                    </div>
+                                </MudMenuItem>
+                            </ChildContent>
+                        </MudMenu>
                     }
                     else
                     {
@@ -227,7 +274,7 @@
                         <MudPaper Outlined="true" Class="pa-3 mb-2" @key="item">
                             <div class="d-flex justify-space-between align-start gap-2 mb-2">
                                 <div class="d-flex align-center gap-1">
-                                    <MudText Typo="Typo.subtitle2">@item.Product.Name</MudText>
+                                    <MudText Typo="Typo.subtitle2">@item.DisplayProductName</MudText>
                                     <MudTooltip Placement="Placement.Top"
                                                 Arrow="true"
                                                 ShowOnHover="true"
@@ -307,19 +354,10 @@
                                              Margin="Margin.Dense"
                                              FullWidth="true"
                                              Class="mb-2" />
-                            <MudNumericField ShrinkLabel="true" T="decimal"
-                                             Value="item.UnitPrice"
-                                             ValueChanged="@(value => OnUnitPriceChanged(item, value))"
-                                             Label="Precio"
-                                             Min="0m"
-                                             Step="0.01m"
-                                             Format="N2"
-                                             Immediate="true"
-                                             HideSpinButtons="true"
-                                             Variant="Variant.Outlined"
-                                             Margin="Margin.Dense"
-                                             FullWidth="true"
-                                             Class="mb-2" />
+                            <CurrencyTextField Value="item.UnitPrice"
+                                               ValueChanged="@(value => OnUnitPriceChanged(item, value))"
+                                               Label="Precio"
+                                               Class="mb-2" />
                             <div class="d-flex gap-2 mb-2">
                                 <MudSelect ShrinkLabel="true" T="string"
                                            Value="item.DiscountType"
@@ -331,15 +369,24 @@
                                     <MudSelectItem T="string" Value="@("%")">%</MudSelectItem>
                                     <MudSelectItem T="string" Value="@("$")">$</MudSelectItem>
                                 </MudSelect>
-                                <MudNumericField ShrinkLabel="true" T="decimal"
-                                                 @bind-Value="item.DiscountInput"
-                                                 Label="Descuento"
-                                                 Min="0m"
-                                                 Immediate="true"
-                                                 HideSpinButtons="true"
-                                                 Variant="Variant.Outlined"
-                                                 Margin="Margin.Dense"
-                                                 FullWidth="true" />
+                                @if (string.Equals(item.DiscountType, "$", StringComparison.Ordinal))
+                                {
+                                    <CurrencyTextField Value="item.DiscountInput"
+                                                       ValueChanged="@(value => OnDiscountInputChanged(item, value))"
+                                                       Label="Descuento" />
+                                }
+                                else
+                                {
+                                    <MudNumericField ShrinkLabel="true" T="decimal"
+                                                     @bind-Value="item.DiscountInput"
+                                                     Label="Descuento"
+                                                     Min="0m"
+                                                     Immediate="true"
+                                                     HideSpinButtons="true"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     FullWidth="true" />
+                                }
                             </div>
                             <div class="d-flex justify-space-between align-center">
                                 <MudText Typo="Typo.body2" Color="Color.Secondary">Total</MudText>
@@ -378,7 +425,7 @@
                                 <tr @key="item">
                                     <td>
                                         <div class="d-flex align-center gap-1">
-                                            <span>@item.Product.Name</span>
+                                            <span>@item.DisplayProductName</span>
                                             <MudTooltip Placement="Placement.Right"
                                                         Arrow="true"
                                                         ShowOnHover="true"
@@ -433,17 +480,10 @@
                                                 @Format(item.PromotionBasePrice)
                                             </div>
                                         }
-                                        <MudNumericField ShrinkLabel="true" T="decimal"
-                                                         Value="item.UnitPrice"
-                                                         ValueChanged="@(value => OnUnitPriceChanged(item, value))"
-                                                         Min="0m"
-                                                         Step="0.01m"
-                                                         Format="N2"
-                                                         Immediate="true"
-                                                         HideSpinButtons="true"
-                                                         Variant="Variant.Outlined"
-                                                         Margin="Margin.Dense"
-                                                         Style="width: 120px;" />
+                                        <CurrencyTextField Value="item.UnitPrice"
+                                                           ValueChanged="@(value => OnUnitPriceChanged(item, value))"
+                                                           FullWidth="false"
+                                                           Style="width: 130px;" />
                                     </td>
                                     <td>
                                         <MudNumericField ShrinkLabel="true" T="decimal"
@@ -467,14 +507,24 @@
                                                 <MudSelectItem T="string" Value="@("%")">%</MudSelectItem>
                                                 <MudSelectItem T="string" Value="@("$")">$</MudSelectItem>
                                             </MudSelect>
-                                            <MudNumericField ShrinkLabel="true" T="decimal"
-                                                             @bind-Value="item.DiscountInput"
-                                                             Min="0m"
-                                                             Immediate="true"
-                                                             HideSpinButtons="true"
-                                                             Variant="Variant.Outlined"
-                                                             Margin="Margin.Dense" 
-                                                             Style="min-width: 120px;"/>
+                                            @if (string.Equals(item.DiscountType, "$", StringComparison.Ordinal))
+                                            {
+                                                <CurrencyTextField Value="item.DiscountInput"
+                                                                   ValueChanged="@(value => OnDiscountInputChanged(item, value))"
+                                                                   FullWidth="false"
+                                                                   Style="min-width: 120px;" />
+                                            }
+                                            else
+                                            {
+                                                <MudNumericField ShrinkLabel="true" T="decimal"
+                                                                 @bind-Value="item.DiscountInput"
+                                                                 Min="0m"
+                                                                 Immediate="true"
+                                                                 HideSpinButtons="true"
+                                                                 Variant="Variant.Outlined"
+                                                                 Margin="Margin.Dense"
+                                                                 Style="min-width: 120px;" />
+                                            }
                                         </div>
                                     </td>
                                     <td style="text-align: right;">@Format(item.Total)</td>
@@ -547,18 +597,11 @@
                             {
                                 <div style="height: 12px;"></div>
 
-                                <MudNumericField ShrinkLabel="true" T="decimal"
-                                                 @bind-Value="cashReceived"
-                                                 Label="Valor recibido"
-                                                 Min="0m"
-                                                 Immediate="true"
-                                                 Format="N2"
-                                                 HideSpinButtons="true"
-                                                 Variant="Variant.Outlined"
-                                                 Margin="Margin.Dense"
-                                                 FullWidth="true"
-                                                 Class="sbx-cash-received"
-                                                 OnKeyDown="OnCashReceivedKeyDownAsync" />
+                                <CurrencyTextField Value="cashReceived"
+                                                   ValueChanged="OnCashReceivedChanged"
+                                                   Label="Valor recibido"
+                                                   Class="sbx-cash-received"
+                                                   OnKeyDown="OnCashReceivedKeyDownAsync" />
                             }
 
                             @if (IsMixedPayment)
@@ -670,6 +713,7 @@
     private readonly List<CartItem> cart = [];
     private readonly SemaphoreSlim dbGate = new(1, 1);
     private bool barcodeSearchMode;
+    private ProductScanField scanFields = ProductScanField.All;
     private bool IsDefaultClient => selectedClient is not null
         && string.Equals(selectedClient.Name.Trim(), "Consumidor final", StringComparison.OrdinalIgnoreCase);
 
@@ -680,6 +724,17 @@
     private string ProductSearchToggleTooltip => barcodeSearchMode
         ? "Buscar por Id, SKU o nombre"
         : "Buscar por código de barras";
+
+    private string ScannerConfigTooltip => scanFields switch
+    {
+        ProductScanField.Barcode => "Búsqueda del escáner: solo código de barras",
+        ProductScanField.Sku => "Búsqueda del escáner: solo SKU",
+        ProductScanField.Id => "Búsqueda del escáner: solo ID",
+        _ => "Búsqueda del escáner: código de barras, SKU e ID"
+    };
+
+    private void SelectScanFields(ProductScanField fields)
+        => scanFields = fields;
 
     [SupplyParameterFromQuery(Name = "cotizacion")]
     public int? CotizacionId { get; set; }
@@ -961,10 +1016,7 @@
     private static string FormatProduct(ProductListItem product)
         => product is null
             ? string.Empty
-            : $"{product.Id} - {product.Name}"
-              + (string.IsNullOrWhiteSpace(product.Sku) ? string.Empty : $" · SKU {product.Sku}")
-              + (string.IsNullOrWhiteSpace(product.Barcode) ? string.Empty : $" [{product.Barcode}]")
-              + $" - Stock {FormatProductStock(product)}";
+            : $"{product.Name} - {Format(product.DisplayPrice)} - Stock {FormatProductStock(product)}";
 
     private static string FormatProductStock(ProductListItem product)
     {
@@ -1061,7 +1113,7 @@
         loadedQuotationNumber = null;
         lastSale = null;
         saleError = null;
-        cashReceived = 0m;
+        SetCashReceived(0m);
         paymentReference = null;
 
         try
@@ -1094,7 +1146,7 @@
         suspendedSaleId = null;
         loadedQuotationId = null;
         loadedQuotationNumber = null;
-        cashReceived = 0m;
+        SetCashReceived(0m);
         paymentReference = null;
     }
 
@@ -1411,7 +1463,7 @@
                 ? idMethod
                 : defaultMethod?.IdMetodoPago;
             idBanco = GetDefaultBankId();
-            cashReceived = 0m;
+            SetCashReceived(0m);
             paymentReference = null;
             loadedQuotationId = null;
             loadedQuotationNumber = null;
@@ -1482,7 +1534,7 @@
         if (IsMixedPayment)
         {
             idBanco = defaultBankId;
-            cashReceived = 0m;
+            SetCashReceived(0m);
             paymentReference = null;
             return;
         }
@@ -1490,12 +1542,12 @@
         if (IsCashPayment)
         {
             idBanco = defaultBankId;
-            cashReceived = Total;
+            SetCashReceived(Total);
             paymentReference = null;
             return;
         }
 
-        cashReceived = 0m;
+        SetCashReceived(0m);
         idBanco = AllowsBankSelection
             ? (idBanco ?? defaultBankId)
             : defaultBankId;
@@ -1532,7 +1584,10 @@
             return;
         }
 
-        await AddAsync(match.Product, match.Presentation.Id, match.Barcode);
+        var scannedBarcode = match.Source == ProductScanSource.Barcode
+            ? match.Barcode
+            : null;
+        await AddAsync(match.Product, match.Presentation.Id, scannedBarcode);
     }
 
     private async Task SelectProductSearchAsync()
@@ -1901,7 +1956,7 @@
             loadedQuotationId = null;
             loadedQuotationNumber = null;
             cart.Clear();
-            cashReceived = 0m;
+            SetCashReceived(0m);
             paymentReference = null;
             NormalizePaymentState();
             var refreshedQuickProducts = await LoadQuickProductsAsync(CancellationToken.None);
@@ -1977,6 +2032,23 @@
         await ConfirmAsync();
     }
 
+    private void OnCashReceivedChanged(decimal value)
+        => SetCashReceived(value);
+
+    private void SetCashReceived(decimal value)
+    {
+        cashReceived = decimal.Round(
+            Math.Max(value, 0m),
+            2,
+            MidpointRounding.AwayFromZero);
+    }
+
+    private static void OnDiscountInputChanged(CartItem item, decimal value)
+        => item.DiscountInput = decimal.Round(
+            Math.Max(value, 0m),
+            2,
+            MidpointRounding.AwayFromZero);
+
     private static string Format(decimal value) => value.ToString("N2", Culture);
 
     private static IReadOnlyList<LotSelection> BuildLotOptions(
@@ -2017,6 +2089,10 @@
         LotSelection selectedLot)
     {
         public ProductListItem Product { get; } = product;
+        public string ProductCode => string.IsNullOrWhiteSpace(Product.Sku)
+            ? Product.Id.ToString(CultureInfo.InvariantCulture)
+            : Product.Sku.Trim();
+        public string DisplayProductName => $"{ProductCode} - {Product.Name}";
         public IReadOnlyList<ProductPresentationDto> Presentations { get; } = presentations;
         public ProductPresentationDto SelectedPresentation { get; set; } = selectedPresentation;
         public string? ScannedBarcode { get; set; }

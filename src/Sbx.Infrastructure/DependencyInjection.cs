@@ -100,6 +100,7 @@ public static class DependencyInjection
         services.AddScoped<IRoleManagementRepository, RoleManagementRepository>();
         services.AddScoped<IRolePermissionsRepository, RolePermissionsRepository>();
         services.AddScoped<IConfigurationLookupRepository, ConfigurationLookupRepository>();
+        services.AddScoped<IPaymentMethodConfigRepository, PaymentMethodConfigRepository>();
         services.AddScoped<IPrintTerminalRepository, PrintTerminalRepository>();
         services.AddScoped<IPrintQueueRepository, PrintQueueRepository>();
 

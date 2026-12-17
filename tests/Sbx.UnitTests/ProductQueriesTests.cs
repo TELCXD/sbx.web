@@ -216,6 +216,277 @@ public class ProductQueriesTests
         Assert.Equal(1, match.Product.Id);
     }
 
+    [Fact]
+    public async Task FindByScanAsync_PrefersBarcodeOverSkuAndId()
+    {
+        var barcodeProduct = new Product
+        {
+            Id = 1,
+            Name = "Por código",
+            Barcode = "1934",
+            BasePrice = 100m
+        };
+        var skuProduct = new Product
+        {
+            Id = 2,
+            Name = "Por SKU",
+            Sku = "1934",
+            BasePrice = 200m
+        };
+        var idProduct = new Product
+        {
+            Id = 1934,
+            Name = "Por ID",
+            Sku = "OTRO",
+            BasePrice = 300m
+        };
+        var presentation = Presentation(11, 1, "Unidad", "BC-1", isPrincipal: true);
+        var queries = new ProductQueries(
+            new FakeProductRepository([barcodeProduct, skuProduct, idProduct]),
+            new FakeProductPresentationRepository(presentations: [presentation]),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal> { [1] = 5m }),
+            new FakeCurrentUser());
+
+        var match = await queries.FindByScanAsync("1934", ProductScanField.All, CancellationToken.None);
+
+        Assert.NotNull(match);
+        Assert.Equal(1, match.Product.Id);
+        Assert.Equal(ProductScanSource.Barcode, match.Source);
+        Assert.Equal("1934", match.Barcode);
+        Assert.Equal(11, match.Presentation?.Id);
+    }
+
+    [Fact]
+    public async Task FindByScanAsync_FallsBackToExactSkuWhenBarcodeNotFound()
+    {
+        var product = new Product
+        {
+            Id = 2,
+            Name = "Producto SKU",
+            Sku = "SKU-22",
+            BasePrice = 200m
+        };
+        var presentation = Presentation(22, 2, "Unidad", "BC-22", isPrincipal: true);
+        var queries = new ProductQueries(
+            new FakeProductRepository([product]),
+            new FakeProductPresentationRepository(presentations: [presentation]),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal> { [2] = 3m }),
+            new FakeCurrentUser());
+
+        var match = await queries.FindByScanAsync(" sku-22 ", ProductScanField.All, CancellationToken.None);
+
+        Assert.NotNull(match);
+        Assert.Equal(2, match.Product.Id);
+        Assert.Equal(ProductScanSource.Sku, match.Source);
+        Assert.Equal(22, match.Presentation?.Id);
+        Assert.Equal("BC-22", match.Barcode);
+    }
+
+    [Fact]
+    public async Task FindByScanAsync_PrefersSkuOverId()
+    {
+        var skuProduct = new Product
+        {
+            Id = 5,
+            Name = "Por SKU",
+            Sku = "1934",
+            BasePrice = 100m
+        };
+        var idProduct = new Product
+        {
+            Id = 1934,
+            Name = "Por ID",
+            Sku = "OTRO",
+            BasePrice = 200m
+        };
+        var queries = new ProductQueries(
+            new FakeProductRepository([skuProduct, idProduct]),
+            new FakeProductPresentationRepository(),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal>()),
+            new FakeCurrentUser());
+
+        var match = await queries.FindByScanAsync("1934", ProductScanField.All, CancellationToken.None);
+
+        Assert.NotNull(match);
+        Assert.Equal(5, match.Product.Id);
+        Assert.Equal(ProductScanSource.Sku, match.Source);
+    }
+
+    [Fact]
+    public async Task FindByScanAsync_FallsBackToExactIdWhenSkuNotFound()
+    {
+        var product = new Product
+        {
+            Id = 1934,
+            Name = "Por ID",
+            Sku = "OTRO",
+            BasePrice = 200m
+        };
+        var queries = new ProductQueries(
+            new FakeProductRepository([product]),
+            new FakeProductPresentationRepository(),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal>()),
+            new FakeCurrentUser());
+
+        var match = await queries.FindByScanAsync("1934", ProductScanField.All, CancellationToken.None);
+
+        Assert.NotNull(match);
+        Assert.Equal(1934, match.Product.Id);
+        Assert.Equal(ProductScanSource.Id, match.Source);
+    }
+
+    [Fact]
+    public async Task FindByScanAsync_DoesNotMatchPartialSku()
+    {
+        var product = new Product
+        {
+            Id = 5,
+            Name = "Producto",
+            Sku = "19345",
+            BasePrice = 100m
+        };
+        var queries = new ProductQueries(
+            new FakeProductRepository([product]),
+            new FakeProductPresentationRepository(),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal>()),
+            new FakeCurrentUser());
+
+        var match = await queries.FindByScanAsync("1934", ProductScanField.All, CancellationToken.None);
+
+        Assert.Null(match);
+    }
+
+    [Fact]
+    public async Task FindByScanAsync_IgnoresInactiveProducts()
+    {
+        var product = new Product
+        {
+            Id = 1934,
+            Name = "Eliminado",
+            Sku = "1934",
+            BasePrice = 100m,
+            Activo = false
+        };
+        var queries = new ProductQueries(
+            new FakeProductRepository([product]),
+            new FakeProductPresentationRepository(),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal>()),
+            new FakeCurrentUser());
+
+        var match = await queries.FindByScanAsync("1934", ProductScanField.All, CancellationToken.None);
+
+        Assert.Null(match);
+    }
+
+    [Fact]
+    public async Task FindByScanAsync_BarcodeOnlyDoesNotFallBackToSkuOrId()
+    {
+        var product = new Product
+        {
+            Id = 1934,
+            Name = "Producto",
+            Sku = "1934",
+            BasePrice = 100m
+        };
+        var queries = new ProductQueries(
+            new FakeProductRepository([product]),
+            new FakeProductPresentationRepository(),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal>()),
+            new FakeCurrentUser());
+
+        var match = await queries.FindByScanAsync(
+            "1934",
+            ProductScanField.Barcode,
+            CancellationToken.None);
+
+        Assert.Null(match);
+    }
+
+    [Fact]
+    public async Task FindByScanAsync_SkuOnlyIgnoresBarcodeAndId()
+    {
+        var barcodeProduct = new Product
+        {
+            Id = 1,
+            Name = "Por código",
+            Barcode = "1934",
+            BasePrice = 100m
+        };
+        var skuProduct = new Product
+        {
+            Id = 2,
+            Name = "Por SKU",
+            Sku = "SKU-2",
+            BasePrice = 200m
+        };
+        var queries = new ProductQueries(
+            new FakeProductRepository([barcodeProduct, skuProduct]),
+            new FakeProductPresentationRepository(),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal>()),
+            new FakeCurrentUser());
+
+        var byBarcodeText = await queries.FindByScanAsync(
+            "1934",
+            ProductScanField.Sku,
+            CancellationToken.None);
+        var bySku = await queries.FindByScanAsync(
+            "SKU-2",
+            ProductScanField.Sku,
+            CancellationToken.None);
+
+        Assert.Null(byBarcodeText);
+        Assert.NotNull(bySku);
+        Assert.Equal(2, bySku.Product.Id);
+        Assert.Equal(ProductScanSource.Sku, bySku.Source);
+    }
+
+    [Fact]
+    public async Task FindByScanAsync_IdOnlyIgnoresBarcodeAndSku()
+    {
+        var skuProduct = new Product
+        {
+            Id = 2,
+            Name = "Por SKU",
+            Sku = "1934",
+            BasePrice = 100m
+        };
+        var idProduct = new Product
+        {
+            Id = 1934,
+            Name = "Por ID",
+            Sku = "OTRO",
+            BasePrice = 200m
+        };
+        var queries = new ProductQueries(
+            new FakeProductRepository([skuProduct, idProduct]),
+            new FakeProductPresentationRepository(),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal>()),
+            new FakeCurrentUser());
+
+        var bySkuText = await queries.FindByScanAsync(
+            "1934",
+            ProductScanField.Id,
+            CancellationToken.None);
+        var byNonNumeric = await queries.FindByScanAsync(
+            "OTRO",
+            ProductScanField.Id,
+            CancellationToken.None);
+
+        Assert.NotNull(bySkuText);
+        Assert.Equal(1934, bySkuText.Product.Id);
+        Assert.Equal(ProductScanSource.Id, bySkuText.Source);
+        Assert.Null(byNonNumeric);
+    }
+
     private static ProductPresentationDto Presentation(
         int id,
         int idProducto,
@@ -267,7 +538,13 @@ public class ProductQueriesTests
 
         public Task<Product?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken)
             => Task.FromResult(products.FirstOrDefault(product =>
-                string.Equals(product.Barcode, barcode, StringComparison.OrdinalIgnoreCase)));
+                product.Activo
+                && string.Equals(product.Barcode, barcode, StringComparison.OrdinalIgnoreCase)));
+
+        public Task<Product?> GetBySkuAsync(string sku, CancellationToken cancellationToken)
+            => Task.FromResult(products.FirstOrDefault(product =>
+                product.Activo
+                && string.Equals(product.Sku, sku, StringComparison.OrdinalIgnoreCase)));
 
         public Task<IReadOnlyList<Product>> SearchAsync(
             string? term,
@@ -289,7 +566,7 @@ public class ProductQueriesTests
             IReadOnlyList<int> ids,
             CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<Product>>(
-                products.Where(product => ids.Contains(product.Id)).ToList());
+                products.Where(product => product.Activo && ids.Contains(product.Id)).ToList());
 
         public Task<int> CreateAsync(
             ProductWriteRequest request,

@@ -7,7 +7,8 @@ public sealed record PosReceiptLine(
     decimal DiscountAmount,
     decimal TaxAmount,
     decimal Total,
-    string? PromotionName = null);
+    string? PromotionName = null,
+    string? ProductCode = null);
 
 public sealed record PosReceiptPayment(
     string MethodName,
@@ -42,7 +43,8 @@ public sealed record PosReceiptData(
     string? UserName = null,
     int? CurrentPaymentNumber = null,
     bool ShowPaymentNumbers = false,
-    bool ShowPaymentList = true);
+    bool ShowPaymentList = true,
+    bool ShowPaymentMethodOnReceived = false);
 
 public sealed record PosReceiptDocument(
     string Text,

@@ -285,6 +285,28 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
             session.Command(sql, new { barcode = barcode.Trim() }, cancellationToken));
     }
 
+    public async Task<Product?> GetBySkuAsync(
+        string sku,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sku))
+        {
+            return null;
+        }
+
+        var sql = $"""
+            SELECT TOP (1)
+            {ProductProjection}
+            FROM dbo.T_Productos p
+            WHERE p.TenantId = @TenantId
+              AND p.Activo = 1
+              AND p.Sku = @sku
+            """;
+
+        return await session.Connection.QuerySingleOrDefaultAsync<Product>(
+            session.Command(sql, new { sku = sku.Trim() }, cancellationToken));
+    }
+
     public async Task<IReadOnlyList<Product>> GetByIdsAsync(
         IReadOnlyList<int> ids,
         CancellationToken cancellationToken)

@@ -56,6 +56,7 @@ public sealed class CashClosureTicketRenderer : ICashClosureTicketRenderer
         Pair("Ventas", Format(data.Totals.Sales));
         Pair("Efectivo", Format(data.Totals.Cash));
         Pair("Nequi", Format(data.Totals.Nequi));
+        Pair("Sistecredito", Format(data.Totals.Sistecredito));
         Pair("DaviPlata", Format(data.Totals.DaviPlata));
         Pair("Bancolombia QR", Format(data.Totals.BancolombiaQr));
         Pair("Transferencia", Format(data.Totals.Transferencia));

@@ -45,6 +45,14 @@ public sealed record RangoNumeracionWriteRequest(
     bool EnUso,
     bool DocElectronico);
 
+public sealed record PaymentMethodSettingItem(
+    int IdMetodoPago,
+    string Code,
+    string Name,
+    bool AllowsChange,
+    bool RequiresReference,
+    bool Active);
+
 public sealed record ParametroItem(int Id, string Nombre, string Value);
 
 public sealed record ParametroWriteRequest(string Nombre, string Value);

@@ -279,6 +279,12 @@ public class ProductStockImportServiceTests
             CancellationToken cancellationToken)
             => throw new NotSupportedException();
 
+        public Task<ProductBarcodeMatchDto?> FindByScanAsync(
+            string code,
+            ProductScanField fields,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
         public Task<IReadOnlyList<ProductListItem>> GetFavoriteProductsAsync(
             int take,
             CancellationToken cancellationToken)

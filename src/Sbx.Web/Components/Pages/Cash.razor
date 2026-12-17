@@ -27,12 +27,9 @@
         <MudCard Style="max-width: 480px;">
             <MudCardContent>
                 <MudText Typo="Typo.h5" Class="mb-4">Abrir caja</MudText>
-                <MudNumericField ShrinkLabel="true" T="decimal"
-                                 @bind-Value="initialAmount"
-                                 Label="Monto inicial"
-                                 Min="0m"
-                                 Step="0.01m"
-                                 Variant="Variant.Outlined" />
+                <CurrencyTextField Value="initialAmount"
+                                   ValueChanged="@(value => initialAmount = value)"
+                                   Label="Monto inicial" />
                 <SbxIconButton Icon="@Icons.Material.Filled.LockOpen"
                                Tooltip="Abrir caja"
                                Variant="Variant.Filled"
@@ -73,12 +70,9 @@ else
                 <MudCard>
                     <MudCardContent>
                         <MudText Typo="Typo.h5" Class="mb-4">Cerrar caja</MudText>
-                        <MudNumericField ShrinkLabel="true" T="decimal"
-                                         @bind-Value="finalAmount"
-                                         Label="Monto final declarado"
-                                         Min="0m"
-                                         Step="0.01m"
-                                         Variant="Variant.Outlined" />
+                        <CurrencyTextField Value="finalAmount"
+                                           ValueChanged="@(value => finalAmount = value)"
+                                           Label="Monto final declarado" />
                         <SbxIconButton Icon="@Icons.Material.Filled.Lock"
                                        Tooltip="Cerrar caja"
                                        Variant="Variant.Filled"
@@ -107,6 +101,7 @@ else
                                 <tr><th>Ventas</th><td style="text-align: right;">@Format(totals.Sales)</td></tr>
                                 <tr><th>Efectivo @BreakdownInfo(totals, "EF", "Efectivo")</th><td style="text-align: right;">@Format(totals.Cash)</td></tr>
                                 <tr><th>Nequi @BreakdownInfo(totals, "NQ", "Nequi")</th><td style="text-align: right;">@Format(totals.Nequi)</td></tr>
+                                <tr><th>Sistecredito @BreakdownInfo(totals, "SC", "Sistecredito")</th><td style="text-align: right;">@Format(totals.Sistecredito)</td></tr>
                                 <tr><th>DaviPlata @BreakdownInfo(totals, "DV", "DaviPlata")</th><td style="text-align: right;">@Format(totals.DaviPlata)</td></tr>
                                 <tr><th>Bancolombia QR @BreakdownInfo(totals, "BN", "Bancolombia QR")</th><td style="text-align: right;">@Format(totals.BancolombiaQr)</td></tr>
                                 <tr><th>Transferencia @BreakdownInfo(totals, "TR", "Transferencia")</th><td style="text-align: right;">@Format(totals.Transferencia)</td></tr>

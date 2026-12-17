@@ -9,6 +9,10 @@ public interface IConfigurationCommands
     Task<int> CreateParametroAsync(ParametroWriteRequest request, CancellationToken cancellationToken);
     Task UpdateParametroAsync(int id, ParametroWriteRequest request, CancellationToken cancellationToken);
     Task DeleteParametroAsync(int id, CancellationToken cancellationToken);
+    Task SetPaymentMethodActiveAsync(
+        int idMetodoPago,
+        bool active,
+        CancellationToken cancellationToken);
 
     Task<int> CreateUsuarioAsync(UsuarioWriteRequest request, CancellationToken cancellationToken);
     Task UpdateUsuarioAsync(int id, UsuarioWriteRequest request, CancellationToken cancellationToken);

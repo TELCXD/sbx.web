@@ -1,0 +1,108 @@
+@inject IConfigurationQueries ConfigurationQueries
+@inject IConfigurationCommands ConfigurationCommands
+@inject ICurrentUser CurrentUser
+@inject ISnackbar Snackbar
+
+<MudTable Items="@Items"
+          T="PaymentMethodSettingItem"
+          Dense="true"
+          Hover="true"
+          Bordered="true"
+          Loading="loading"
+          Class="mt-3 sbx-inventory-table">
+    <HeaderContent>
+        <MudTh>Código</MudTh>
+        <MudTh>Nombre</MudTh>
+        <MudTh>Permite vuelto</MudTh>
+        <MudTh>Requiere referencia</MudTh>
+        <MudTh>Activo</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="row">
+        <MudTd DataLabel="Código">@row.Code</MudTd>
+        <MudTd DataLabel="Nombre">@row.Name</MudTd>
+        <MudTd DataLabel="Permite vuelto">@(row.AllowsChange ? "Sí" : "No")</MudTd>
+        <MudTd DataLabel="Requiere referencia">@(row.RequiresReference ? "Sí" : "No")</MudTd>
+        <MudTd DataLabel="Activo">
+            @if (CanUpdate)
+            {
+                <MudSwitch T="bool"
+                           Value="@row.Active"
+                           ValueChanged="@(value => SetActiveAsync(row, value))"
+                           Color="Color.Success"
+                           Disabled="@(busy || loading)"
+                           aria-label="@($"Activar o desactivar {row.Name}")" />
+            }
+            else
+            {
+                <MudChip T="string"
+                         Size="Size.Small"
+                         Color="@(row.Active ? Color.Success : Color.Default)">
+                    @(row.Active ? "Activo" : "Inactivo")
+                </MudChip>
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Class="pa-4">No hay métodos de pago configurados.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    private IReadOnlyList<PaymentMethodSettingItem>? items;
+    private bool loading = true;
+    private bool busy;
+
+    private IReadOnlyList<PaymentMethodSettingItem> Items => items ?? [];
+
+    private bool CanUpdate => CurrentUser.HasPermission("configuracion", "update");
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        try
+        {
+            items = await ConfigurationQueries.GetPaymentMethodsAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task SetActiveAsync(PaymentMethodSettingItem row, bool active)
+    {
+        if (busy || loading || row.Active == active)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            await ConfigurationCommands.SetPaymentMethodActiveAsync(
+                row.IdMetodoPago,
+                active,
+                CancellationToken.None);
+            Snackbar.AddSuccess(
+                active
+                    ? $"Método de pago {row.Name} activado."
+                    : $"Método de pago {row.Name} desactivado.");
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            Snackbar.Add(exception.Message, Severity.Error);
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

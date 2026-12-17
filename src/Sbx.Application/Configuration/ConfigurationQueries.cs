@@ -11,6 +11,7 @@ public sealed class ConfigurationQueries(
     IRoleManagementRepository roles,
     IRolePermissionsRepository rolePermissions,
     IConfigurationLookupRepository lookups,
+    IPaymentMethodConfigRepository paymentMethodConfig,
     ICurrentUser currentUser) : IConfigurationQueries
 {
     public async Task<IReadOnlyList<RangoNumeracionItem>> GetRangosAsync(CancellationToken cancellationToken)
@@ -49,6 +50,13 @@ public sealed class ConfigurationQueries(
         _ = TenantScope.GetTenantId(currentUser);
         var items = await parametros.ListAsync(cancellationToken);
         return items.Select(item => new ParametroItem(item.Id, item.Nombre, item.Value)).ToList();
+    }
+
+    public async Task<IReadOnlyList<PaymentMethodSettingItem>> GetPaymentMethodsAsync(
+        CancellationToken cancellationToken)
+    {
+        _ = TenantScope.GetTenantId(currentUser);
+        return await paymentMethodConfig.ListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<UsuarioItem>> GetUsuariosAsync(CancellationToken cancellationToken)

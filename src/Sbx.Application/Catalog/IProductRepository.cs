@@ -35,6 +35,8 @@ public interface IProductRepository
     Task<Product?> GetByIdIncludingInactiveAsync(int id, CancellationToken cancellationToken)
         => throw new NotSupportedException();
     Task<Product?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken);
+    Task<Product?> GetBySkuAsync(string sku, CancellationToken cancellationToken)
+        => Task.FromResult<Product?>(null);
     Task<int> CreateAsync(
         ProductWriteRequest request,
         int idUserAction,

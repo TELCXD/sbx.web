@@ -69,6 +69,8 @@
                         <MudNumericField ShrinkLabel="true" T="decimal"
                                          Value="PackageEstimatedCost"
                                          Label="Costo estimado del paquete"
+                                         Format="C2"
+                                         Culture="@Culture"
                                          ReadOnly="true"
                                          Min="0"
                                          Max="@(99999999.99m)"
@@ -76,13 +78,11 @@
                                          Margin="MudBlazor.Margin.Dense" />
                     </MudItem>
                     <MudItem xs="12" sm="6" lg="4">
-                        <MudNumericField ShrinkLabel="true" T="decimal"
-                                         @bind-Value="model.BasePrice"
-                                         Label="Precio de venta del paquete"
-                                         Min="0"
-                                         Max="@(99999999.99m)"
-                                         Variant="Variant.Outlined"
-                                         Margin="MudBlazor.Margin.Dense" />
+                        <CurrencyTextField Value="model.BasePrice"
+                                           ValueChanged="@(value => model.BasePrice = value)"
+                                           Label="Precio de venta del paquete"
+                                           ShowCurrencySymbol="true"
+                                           Max="@(99999999.99m)" />
                     </MudItem>
                     <MudItem xs="12" sm="6" lg="4">
                         <MudTextField ShrinkLabel="true" T="string"
@@ -108,20 +108,18 @@
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" sm="6" lg="4">
-                        <MudNumericField ShrinkLabel="true" T="decimal"
-                                         Value="rootCost"
-                                         ValueChanged="OnRootCostChanged"
-                                         Label="Costo presentación principal"
-                                         Format="0.00"
-                                         Min="0"
-                                         Max="@(99999999.99m)"
-                                         Variant="Variant.Outlined"
-                                         Margin="MudBlazor.Margin.Dense" />
+                        <CurrencyTextField Value="rootCost"
+                                           ValueChanged="OnRootCostChanged"
+                                           Label="Costo presentación principal"
+                                           ShowCurrencySymbol="true"
+                                           Max="@(99999999.99m)" />
                     </MudItem>
                     <MudItem xs="12" sm="6" lg="4">
                         <MudNumericField ShrinkLabel="true" T="decimal"
                                          Value="model.BaseCost"
                                          Label="Costo unidad base (calculado)"
+                                         Format="C2"
+                                         Culture="@Culture"
                                          ReadOnly="true"
                                          Min="0"
                                          Max="@(99999999.99m)"
@@ -132,6 +130,8 @@
                         <MudNumericField ShrinkLabel="true" T="decimal"
                                          Value="model.BasePrice"
                                          Label="Precio unidad base"
+                                         Format="C2"
+                                         Culture="@Culture"
                                          ReadOnly="true"
                                          Min="0"
                                          Max="@(99999999.99m)"
@@ -247,7 +247,7 @@
                                                                      Variant="Variant.Outlined"
                                                                      Margin="MudBlazor.Margin.Dense" />
                                                 </td>
-                                                <td style="text-align:right;">@Format(row.TotalCost)</td>
+                                                <td style="text-align:right;">@FormatCurrency(row.TotalCost)</td>
                                                 <td>
                                                     <SbxIconButton Icon="@Icons.Material.Filled.Delete"
                                                                    Tooltip="Quitar componente"
@@ -373,15 +373,12 @@
                                             }
                                         </td>
                                         <td>
-                                            <MudNumericField ShrinkLabel="true" T="decimal"
-                                                             Value="row.Price"
-                                                             ValueChanged="@(value => UpdatePresentationPrice(row, value))"
-                                                             Min="0m"
-                                                             Step="0.01m"
-                                                             HideSpinButtons="true"
-                                                             Variant="Variant.Outlined"
-                                                             Margin="MudBlazor.Margin.Dense"
-                                                             Style="width:128px;" />
+                                            <CurrencyTextField Value="row.Price"
+                                                               ValueChanged="@(value => UpdatePresentationPrice(row, value))"
+                                                               ShowCurrencySymbol="true"
+                                                               Max="@(99999999.99m)"
+                                                               FullWidth="false"
+                                                               Style="width: 180px;" />
                                         </td>
                                         <td class="sbx-presentation-actions">
                                             <div class="d-flex align-center" style="gap:8px; white-space:nowrap;">
@@ -1699,6 +1696,8 @@
     private static string FormatQuantity(decimal value) => value.ToString("0.####", Culture);
 
     private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private static string FormatCurrency(decimal value) => value.ToString("C2", Culture);
 
     private static string FormatPresentationOption(PresentationRow? row)
         => row is null

@@ -51,14 +51,9 @@
                 }
                 else
                 {
-                    <MudNumericField ShrinkLabel="true" T="decimal"
-                                     @bind-Value="valor"
-                                     Label="Valor fijo"
-                                     Min="0.01m"
-                                     Step="0.01m"
-                                     Variant="Variant.Outlined"
-                                     Margin="Margin.Dense"
-                                     Required="true" />
+                    <CurrencyTextField Value="valor"
+                                       ValueChanged="@(value => valor = value)"
+                                       Label="Valor fijo" />
                 }
             </MudItem>
             <MudItem xs="12" sm="6">

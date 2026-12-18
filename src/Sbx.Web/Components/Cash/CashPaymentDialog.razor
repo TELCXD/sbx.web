@@ -203,7 +203,7 @@
         busy = true;
         try
         {
-            var id = await CashPaymentService.CreateAsync(
+            var created = await CashPaymentService.CreateAsync(
                 new CreateCashPaymentCommand(
                     IdTienda,
                     model.Amount,
@@ -213,8 +213,8 @@
                     model.Reference),
                 CancellationToken.None);
 
-            Snackbar.AddSuccess($"Pago #{id} registrado correctamente.");
-            MudDialog.Close(DialogResult.Ok(id));
+            Snackbar.AddSuccess($"Pago #{created.Id} registrado correctamente.");
+            MudDialog.Close(DialogResult.Ok(created.Id));
         }
         catch (Exception exception)
         {

@@ -5,7 +5,7 @@
 @using Sbx.Application.Sales
 @using Sbx.Application.Tenancy
 @inherits SbxPageBase
-@attribute [Authorize(Policy = MenuPolicies.VentasRead)]
+@attribute [Authorize(Policy = MenuPolicies.VentasRegistradasRead)]
 @attribute [Authorize(Policy = "Tenant.Active")]
 @inject ISaleQueries SaleQueries
 @inject ISaleHistoryExcelExporter SaleHistoryExcelExporter

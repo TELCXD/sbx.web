@@ -9,6 +9,7 @@ public interface ICashSessionService
     Task<CashSessionDto> OpenAsync(OpenCashCommand command, CancellationToken cancellationToken);
     Task<CashSessionDto> CloseAsync(CloseCashCommand command, CancellationToken cancellationToken);
     Task<CashSessionDto?> GetOpenAsync(int idTienda, CancellationToken cancellationToken);
+    Task<CashTotals> GetTotalsAsync(int idTienda, int sessionId, CancellationToken cancellationToken);
     Task<IReadOnlyList<CashSessionListItem>> ListAsync(int idTienda, int take, CancellationToken cancellationToken);
     Task<CashSessionDetailDto?> GetByIdAsync(int idTienda, int sessionId, CancellationToken cancellationToken);
 }
@@ -105,6 +106,17 @@ public sealed class CashSessionService(
         _ = TenantScope.GetTenantId(currentUser);
         TenantScope.EnsureStore(idTienda, currentUser.IdTienda);
         return repository.GetOpenAsync(idTienda, GetUserId(), cancellationToken);
+    }
+
+    public Task<CashTotals> GetTotalsAsync(
+        int idTienda,
+        int sessionId,
+        CancellationToken cancellationToken)
+    {
+        PermissionGuard.Ensure(currentUser, "caja-totales", "read");
+        _ = TenantScope.GetTenantId(currentUser);
+        TenantScope.EnsureStore(idTienda, currentUser.IdTienda);
+        return repository.GetTotalsAsync(idTienda, sessionId, cancellationToken);
     }
 
     public Task<IReadOnlyList<CashSessionListItem>> ListAsync(

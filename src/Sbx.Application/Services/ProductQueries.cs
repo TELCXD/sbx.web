@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sbx.Application.Abstractions;
 using Sbx.Application.Catalog;
 using Sbx.Application.Inventory;
@@ -126,6 +127,79 @@ public sealed class ProductQueries(
             selected,
             code,
             ambiguous);
+    }
+
+    public async Task<ProductBarcodeMatchDto?> FindByScanAsync(
+        string code,
+        ProductScanField fields,
+        CancellationToken cancellationToken)
+    {
+        if (fields == ProductScanField.None || string.IsNullOrWhiteSpace(code))
+        {
+            return null;
+        }
+
+        var normalized = code.Trim();
+        if (fields.HasFlag(ProductScanField.Barcode))
+        {
+            var barcodeMatch = await FindByBarcodeAsync(normalized, cancellationToken);
+            if (barcodeMatch is not null)
+            {
+                return barcodeMatch;
+            }
+        }
+
+        if (fields.HasFlag(ProductScanField.Sku))
+        {
+            var product = await repository.GetBySkuAsync(normalized, cancellationToken);
+            if (product is not null)
+            {
+                return await BuildFallbackMatchAsync(
+                    product,
+                    ProductScanSource.Sku,
+                    cancellationToken);
+            }
+        }
+
+        if (!fields.HasFlag(ProductScanField.Id)
+            || !int.TryParse(
+                normalized,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var id)
+            || id <= 0)
+        {
+            return null;
+        }
+
+        var products = await repository.GetByIdsAsync([id], cancellationToken);
+        var productById = products.FirstOrDefault();
+        return productById is null
+            ? null
+            : await BuildFallbackMatchAsync(
+                productById,
+                ProductScanSource.Id,
+                cancellationToken);
+    }
+
+    private async Task<ProductBarcodeMatchDto> BuildFallbackMatchAsync(
+        Product product,
+        ProductScanSource source,
+        CancellationToken cancellationToken)
+    {
+        var products = await WithCurrentStoreStockAsync([product], cancellationToken);
+        var presentations = await GetPresentationsAsync(
+            product.Id,
+            includeInactive: false,
+            cancellationToken);
+        var presentation = SelectPrincipal(presentations);
+        var barcode = presentation?.CodigoBarras ?? product.Barcode ?? string.Empty;
+        return new ProductBarcodeMatchDto(
+            products[0],
+            presentation,
+            barcode,
+            IsAmbiguous: false,
+            Source: source);
     }
 
     private static ProductPresentationDto? SelectPrincipal(

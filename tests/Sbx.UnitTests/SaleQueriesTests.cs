@@ -97,11 +97,31 @@ public class SaleQueriesTests
     public async Task ListAsync_NonAdminFiltersByCurrentUser()
     {
         var repository = new FakeSaleRepository();
-        var queries = new SaleQueries(repository, new FakeCurrentUser(isAdmin: false));
+        var queries = new SaleQueries(repository, new FakeCurrentUser(isAdmin: false, ventasRegistradas: true));
 
         await queries.ListAsync(7, null, null, null, 10, CancellationToken.None);
 
         Assert.Equal(2, repository.LastIdUser);
+    }
+
+    [Fact]
+    public async Task ListAsync_WithoutVentasRegistradasPermission_ThrowsUnauthorized()
+    {
+        var repository = new FakeSaleRepository();
+        var queries = new SaleQueries(repository, new FakeCurrentUser(isAdmin: false));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            queries.ListAsync(7, null, null, null, 10, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GetDetailsByIdsAsync_WithoutVentasRegistradasPermission_ThrowsUnauthorized()
+    {
+        var repository = new FakeSaleRepository();
+        var queries = new SaleQueries(repository, new FakeCurrentUser(isAdmin: false));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            queries.GetDetailsByIdsAsync(7, [10], CancellationToken.None));
     }
 
     [Fact]
@@ -234,7 +254,7 @@ public class SaleQueriesTests
             => Task.FromResult<IReadOnlyList<SaleHistoryDetailDto>>([]);
     }
 
-    private sealed class FakeCurrentUser(bool isAdmin = true) : ICurrentUser
+    private sealed class FakeCurrentUser(bool isAdmin = true, bool ventasRegistradas = false) : ICurrentUser
     {
         public int? UserId => 2;
         public int? TenantId => 2;
@@ -242,7 +262,11 @@ public class SaleQueriesTests
         public int? IdTienda => 7;
         public bool IsAdmin => isAdmin;
 
-        public bool HasPermission(string menuUrl, string action) => isAdmin;
+        public bool HasPermission(string menuUrl, string action)
+            => isAdmin
+               || (ventasRegistradas
+                   && string.Equals(menuUrl, "ventas-registradas", StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(action, "read", StringComparison.OrdinalIgnoreCase));
 
         public void Set(int userId, int tenantId, string userName, int idTienda)
             => throw new NotSupportedException();

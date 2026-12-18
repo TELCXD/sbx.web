@@ -10,16 +10,10 @@
             {
                 <MudPaper Outlined="true" Class="pa-3 mb-3">
                     <MudText Typo="Typo.subtitle2" Class="mb-2">@row.Method.Name</MudText>
-                    <MudNumericField ShrinkLabel="true" T="decimal"
-                                     @bind-Value="row.Amount"
-                                     Label="Valor"
-                                     Min="0m"
-                                     Immediate="true"
-                                     HideSpinButtons="true"
-                                     Variant="Variant.Outlined"
-                                     Margin="Margin.Dense"
-                                     FullWidth="true"
-                                     Class="mb-2" />
+                    <CurrencyTextField Value="row.Amount"
+                                       ValueChanged="@(value => OnAmountChanged(row, value))"
+                                       Label="Valor"
+                                       Class="mb-2" />
                     @if (row.AllowsReference)
                     {
                         <MudTextField ShrinkLabel="true" @bind-Value="row.Reference"
@@ -86,13 +80,10 @@
                         <tr>
                             <td>@row.Method.Name</td>
                             <td>
-                                <MudNumericField ShrinkLabel="true" T="decimal"
-                                                 @bind-Value="row.Amount"
-                                                 Min="0m"
-                                                 Immediate="true"
-                                                 HideSpinButtons="true"
-                                                 Variant="Variant.Outlined"
-                                                 Margin="Margin.Dense" />
+                                <CurrencyTextField Value="row.Amount"
+                                                   ValueChanged="@(value => OnAmountChanged(row, value))"
+                                                   FullWidth="false"
+                                                   Style="width: 130px;" />
                             </td>
                             <td>
                                 @if (row.AllowsReference)
@@ -192,6 +183,12 @@
             rows.Add(new PaymentRow(method, GetDefaultBankId(method)));
         }
     }
+
+    private static void OnAmountChanged(PaymentRow row, decimal value)
+        => row.Amount = decimal.Round(
+            Math.Max(value, 0m),
+            2,
+            MidpointRounding.AwayFromZero);
 
     private int GetDefaultBankId(PaymentMethodListItem method)
     {

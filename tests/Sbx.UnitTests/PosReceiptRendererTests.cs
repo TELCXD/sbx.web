@@ -61,6 +61,46 @@ public class PosReceiptRendererTests
     }
 
     [Fact]
+    public void Render_WithPaymentMethodOnReceived_ShowsMethodWithoutPaymentsSection()
+    {
+        var data = CreateData(width: 48, footer: "Gracias") with
+        {
+            ShowPaymentList = false,
+            ShowPaymentMethodOnReceived = true,
+            Payments = [new PosReceiptPayment("Nequi", 200m, 200m)]
+        };
+
+        var document = new PosReceiptRenderer().Render(data);
+
+        Assert.Contains("RECIBIDO (Nequi)", document.Text);
+        Assert.Contains("200,00", document.Text);
+        Assert.DoesNotContain("PAGOS", document.Text);
+    }
+
+    [Fact]
+    public void Render_WithProductCode_PrefixesProductLine()
+    {
+        var data = CreateData(width: 48, footer: "Gracias") with
+        {
+            Lines =
+            [
+                new PosReceiptLine(
+                    "Producto",
+                    2m,
+                    100m,
+                    0m,
+                    0m,
+                    200m,
+                    ProductCode: "1934")
+            ]
+        };
+
+        var document = new PosReceiptRenderer().Render(data);
+
+        Assert.Contains("1934 - Producto", document.Text);
+    }
+
+    [Fact]
     public void Render_PrintsCurrentPaymentNumberAndPaymentDates()
     {
         var data = CreateData(width: 48, footer: "Gracias") with

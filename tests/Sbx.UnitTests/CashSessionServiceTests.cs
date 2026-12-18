@@ -43,6 +43,18 @@ public class CashSessionServiceTests
     }
 
     [Fact]
+    public async Task CloseAsync_WithSistecreditoSale_DoesNotIncludeItInExpectedCash()
+    {
+        var totals = new CashTotals(5_000m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 5_000m);
+        var repository = new FakeCashRepository(OpenSession(10_000m), totals);
+        var service = CreateService(repository);
+
+        await service.CloseAsync(new CloseCashCommand(1, 1, 10_000m), CancellationToken.None);
+
+        Assert.Equal(0m, repository.LastDifference);
+    }
+
+    [Fact]
     public async Task CloseAsync_WithShortFinalAmount_SetsNegativeDifference()
     {
         var repository = new FakeCashRepository(OpenSession(10_000m), Totals(cash: 5_000m));
@@ -75,6 +87,38 @@ public class CashSessionServiceTests
             service.OpenAsync(new OpenCashCommand(1, 1, 100m), CancellationToken.None));
 
         Assert.Null(repository.LastOpenCommand);
+    }
+
+    [Fact]
+    public async Task GetTotalsAsync_WithoutPermission_ThrowsUnauthorized()
+    {
+        var repository = new FakeCashRepository(OpenSession(10_000m), Totals(cash: 5_000m));
+        var service = CreateService(repository, new FakeCurrentUser(isAdmin: false));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.GetTotalsAsync(1, 7, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GetTotalsAsync_WithPermission_ReturnsTotals()
+    {
+        var repository = new FakeCashRepository(OpenSession(10_000m), Totals(cash: 5_000m));
+        var service = CreateService(repository, new FakeCurrentUser(isAdmin: false, cajaTotales: true));
+
+        var totals = await service.GetTotalsAsync(1, 7, CancellationToken.None);
+
+        Assert.Equal(5_000m, totals.Cash);
+    }
+
+    [Fact]
+    public async Task GetTotalsAsync_AsAdmin_ReturnsTotals()
+    {
+        var repository = new FakeCashRepository(OpenSession(10_000m), Totals(cash: 5_000m));
+        var service = CreateService(repository, new FakeCurrentUser(isAdmin: true));
+
+        var totals = await service.GetTotalsAsync(1, 7, CancellationToken.None);
+
+        Assert.Equal(5_000m, totals.Cash);
     }
 
     private static CashSessionService CreateService(
@@ -197,7 +241,7 @@ public class CashSessionServiceTests
             => Task.FromResult(new DateOnly(2026, 11, 30));
     }
 
-    private sealed class FakeCurrentUser(int userId = 1, bool isAdmin = true) : ICurrentUser
+    private sealed class FakeCurrentUser(int userId = 1, bool isAdmin = true, bool cajaTotales = false) : ICurrentUser
     {
         public int? UserId => userId;
         public int? TenantId => 1;
@@ -205,7 +249,11 @@ public class CashSessionServiceTests
         public int? IdTienda => 1;
         public bool IsAdmin => isAdmin;
 
-        public bool HasPermission(string menuUrl, string action) => isAdmin;
+        public bool HasPermission(string menuUrl, string action)
+            => isAdmin
+               || (cajaTotales
+                   && string.Equals(menuUrl, "caja-totales", StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(action, "read", StringComparison.OrdinalIgnoreCase));
 
         public void Set(int userId, int tenantId, string userName, int idTienda)
         {

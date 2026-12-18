@@ -7,6 +7,7 @@ public static class MenuPolicies
 {
     public const string VentasRead = "Menu.Ventas.Read";
     public const string VentasCreate = "Menu.Ventas.Create";
+    public const string VentasRegistradasRead = "Menu.VentasRegistradas.Read";
     public const string NotasCreditoRead = "Menu.NotasCredito.Read";
     public const string NotasCreditoCreate = "Menu.NotasCredito.Create";
     public const string CotizacionesRead = "Menu.Cotizaciones.Read";
@@ -19,6 +20,7 @@ public static class MenuPolicies
     public const string SeparadosDelete = "Menu.Separados.Delete";
     public const string CajaRead = "Menu.Caja.Read";
     public const string CajaCreate = "Menu.Caja.Create";
+    public const string CajaTotalesRead = "Menu.CajaTotales.Read";
     public const string ProductosRead = "Menu.Productos.Read";
     public const string ProductosCreate = "Menu.Productos.Create";
     public const string ProductosUpdate = "Menu.Productos.Update";
@@ -67,6 +69,7 @@ public static class MenuPolicies
 
         Add(options, VentasRead, "ventas", "read");
         Add(options, VentasCreate, "ventas", "create");
+        Add(options, VentasRegistradasRead, "ventas-registradas", "read");
         Add(options, NotasCreditoRead, "notacredito", "read");
         Add(options, NotasCreditoCreate, "notacredito", "create");
         Add(options, CotizacionesRead, "cotizacion", "read");
@@ -79,6 +82,7 @@ public static class MenuPolicies
         Add(options, SeparadosDelete, "separados", "delete");
         Add(options, CajaRead, "caja", "read");
         Add(options, CajaCreate, "caja", "create");
+        Add(options, CajaTotalesRead, "caja-totales", "read");
         Add(options, ProductosRead, "productos", "read");
         Add(options, ProductosCreate, "productos", "create");
         Add(options, ProductosUpdate, "productos", "update");

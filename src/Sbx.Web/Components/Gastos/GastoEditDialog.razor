@@ -18,14 +18,9 @@
                                Required="true" />
             </MudItem>
             <MudItem xs="12" md="6">
-                <MudNumericField ShrinkLabel="true" T="decimal"
-                                 @bind-Value="model.Amount"
-                                 Label="Valor"
-                                 Min="0m"
-                                 Step="0.01m"
-                                 Variant="Variant.Outlined"
-                                 Margin="Margin.Dense"
-                                 Required="true" />
+                <CurrencyTextField Value="model.Amount"
+                                   ValueChanged="@(value => model.Amount = value)"
+                                   Label="Valor" />
             </MudItem>
 
             <MudItem xs="12">

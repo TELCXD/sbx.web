@@ -56,14 +56,9 @@
             </MudItem>
 
             <MudItem xs="12" md="6">
-                <MudNumericField ShrinkLabel="true" T="decimal"
-                                 @bind-Value="model.Amount"
-                                 Label="Valor"
-                                 Min="0m"
-                                 Step="0.01m"
-                                 Variant="Variant.Outlined"
-                                 Margin="Margin.Dense"
-                                 Required="true" />
+                <CurrencyTextField Value="model.Amount"
+                                   ValueChanged="@(value => model.Amount = value)"
+                                   Label="Valor" />
             </MudItem>
 
             <MudItem xs="12" md="6">
@@ -208,7 +203,7 @@
         busy = true;
         try
         {
-            var id = await CashPaymentService.CreateAsync(
+            var created = await CashPaymentService.CreateAsync(
                 new CreateCashPaymentCommand(
                     IdTienda,
                     model.Amount,
@@ -218,8 +213,8 @@
                     model.Reference),
                 CancellationToken.None);
 
-            Snackbar.AddSuccess($"Pago #{id} registrado correctamente.");
-            MudDialog.Close(DialogResult.Ok(id));
+            Snackbar.AddSuccess($"Pago #{created.Id} registrado correctamente.");
+            MudDialog.Close(DialogResult.Ok(created.Id));
         }
         catch (Exception exception)
         {

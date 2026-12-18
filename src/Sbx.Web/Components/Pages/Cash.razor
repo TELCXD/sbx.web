@@ -4,7 +4,6 @@
 @attribute [Authorize(Policy = MenuPolicies.CajaRead)]
 @attribute [Authorize(Policy = "Tenant.Active")]
 @inject ICashSessionService CashSession
-@inject ICashRepository CashRepository
 @inject ICashPaymentService CashPaymentService
 @inject ICashClosureReceiptService CashClosureReceipt
 @inject IDialogService DialogService
@@ -27,12 +26,9 @@
         <MudCard Style="max-width: 480px;">
             <MudCardContent>
                 <MudText Typo="Typo.h5" Class="mb-4">Abrir caja</MudText>
-                <MudNumericField ShrinkLabel="true" T="decimal"
-                                 @bind-Value="initialAmount"
-                                 Label="Monto inicial"
-                                 Min="0m"
-                                 Step="0.01m"
-                                 Variant="Variant.Outlined" />
+                <CurrencyTextField Value="initialAmount"
+                                   ValueChanged="@(value => initialAmount = value)"
+                                   Label="Monto inicial" />
                 <SbxIconButton Icon="@Icons.Material.Filled.LockOpen"
                                Tooltip="Abrir caja"
                                Variant="Variant.Filled"
@@ -73,12 +69,9 @@ else
                 <MudCard>
                     <MudCardContent>
                         <MudText Typo="Typo.h5" Class="mb-4">Cerrar caja</MudText>
-                        <MudNumericField ShrinkLabel="true" T="decimal"
-                                         @bind-Value="finalAmount"
-                                         Label="Monto final declarado"
-                                         Min="0m"
-                                         Step="0.01m"
-                                         Variant="Variant.Outlined" />
+                        <CurrencyTextField Value="finalAmount"
+                                           ValueChanged="@(value => finalAmount = value)"
+                                           Label="Monto final declarado" />
                         <SbxIconButton Icon="@Icons.Material.Filled.Lock"
                                        Tooltip="Cerrar caja"
                                        Variant="Variant.Filled"
@@ -90,108 +83,39 @@ else
             </AuthorizeView>
         </MudItem>
 
-        @if (totals is not null)
-        {
-            <MudItem xs="12" md="6">
-                <MudCard>
-                    <MudCardContent>
-                        <MudText Typo="Typo.h5" Class="mb-4">Totales</MudText>
-                        <MudSimpleTable Dense="true" Hover="true" Striped="true">
-                            <thead>
-                                <tr>
-                                    <th>Método</th>
-                                    <th style="text-align: right;">Total</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr><th>Ventas</th><td style="text-align: right;">@Format(totals.Sales)</td></tr>
-                                <tr><th>Efectivo @BreakdownInfo(totals, "EF", "Efectivo")</th><td style="text-align: right;">@Format(totals.Cash)</td></tr>
-                                <tr><th>Nequi @BreakdownInfo(totals, "NQ", "Nequi")</th><td style="text-align: right;">@Format(totals.Nequi)</td></tr>
-                                <tr><th>DaviPlata @BreakdownInfo(totals, "DV", "DaviPlata")</th><td style="text-align: right;">@Format(totals.DaviPlata)</td></tr>
-                                <tr><th>Bancolombia QR @BreakdownInfo(totals, "BN", "Bancolombia QR")</th><td style="text-align: right;">@Format(totals.BancolombiaQr)</td></tr>
-                                <tr><th>Transferencia @BreakdownInfo(totals, "TR", "Transferencia")</th><td style="text-align: right;">@Format(totals.Transferencia)</td></tr>
-                                <tr><th>Tarjeta crédito @BreakdownInfo(totals, "TC", "Tarjeta crédito")</th><td style="text-align: right;">@Format(totals.TarjetaCredito)</td></tr>
-                                <tr><th>Tarjeta débito @BreakdownInfo(totals, "TD", "Tarjeta débito")</th><td style="text-align: right;">@Format(totals.TarjetaDebito)</td></tr>
-                                <tr><th>Salidas de efectivo</th><td style="text-align: right;">@Format(totals.CashOut)</td></tr>
-                                <tr><th>Efectivo esperado</th><td style="text-align: right;">@Format(ExpectedCash)</td></tr>
-                            </tbody>
-                        </MudSimpleTable>
-                    </MudCardContent>
-                </MudCard>
-            </MudItem>
-        }
-
-        <MudItem xs="12">
-            <MudCard>
-                <MudCardContent>
-                    <div class="d-flex flex-wrap justify-space-between align-center mb-4 gap-2">
-                        <MudText Typo="Typo.h5">Salidas de efectivo</MudText>
-                        <AuthorizeView Policy="@MenuPolicies.CajaCreate">
-                            <SbxIconButton Icon="@Icons.Material.Filled.Payments"
-                                           Tooltip="Registrar pago"
-                                           Variant="Variant.Filled"
-                                           Color="Color.Default"
-                                           OnClick="OpenPaymentDialogAsync" />
-                        </AuthorizeView>
-                    </div>
-
-                    <MudTable Items="payments ?? Array.Empty<CashPaymentDto>()"
-                              T="CashPaymentDto"
-                              Dense="true"
-                              Hover="true"
-                              Striped="true"
-                              Bordered="true"
-                              RowsPerPage="10">
-                        <HeaderContent>
-                            <MudTh>Fecha</MudTh>
-                            <MudTh>Proveedor</MudTh>
-                            <MudTh>Categoría</MudTh>
-                            <MudTh>Descripción</MudTh>
-                            <MudTh>Referencia</MudTh>
-                            <MudTh Style="text-align: right;">Valor</MudTh>
-                            <MudTh>Usuario</MudTh>
-                            <MudTh>Estado</MudTh>
-                            <MudTh>Acciones</MudTh>
-                        </HeaderContent>
-                        <RowTemplate Context="row">
-                            <MudTd DataLabel="Fecha">@row.CreatedAt.ToString("g", Culture)</MudTd>
-                            <MudTd DataLabel="Proveedor">@(row.SupplierName ?? "-")</MudTd>
-                            <MudTd DataLabel="Categoría">@CashPaymentCategories.GetLabel(row.Category)</MudTd>
-                            <MudTd DataLabel="Descripción">@row.Description</MudTd>
-                            <MudTd DataLabel="Referencia">@(row.Reference ?? "-")</MudTd>
-                            <MudTd DataLabel="Valor" Style="text-align: right;">@Format(row.Amount)</MudTd>
-                            <MudTd DataLabel="Usuario">@row.UserName</MudTd>
-                            <MudTd DataLabel="Estado">
-                                <MudChip T="string"
-                                         Size="Size.Small"
-                                         Color="@(row.State == "ANULADO" ? Color.Error : Color.Success)"
-                                         Variant="Variant.Text">
-                                    @row.State
-                                </MudChip>
-                            </MudTd>
-                            <MudTd DataLabel="Acciones">
-                                @if (row.State == "REGISTRADO" && row.SessionState == "ABIERTA")
-                                {
-                                    <AuthorizeView Policy="@MenuPolicies.CajaCreate">
-                                        <SbxIconButton Icon="@Icons.Material.Filled.Undo"
-                                                       Tooltip="Anular pago"
-                                                       Color="Color.Default"
-                                                       Size="Size.Small"
-                                                       OnClick="@(() => VoidPaymentAsync(row))" />
-                                    </AuthorizeView>
-                                }
-                            </MudTd>
-                        </RowTemplate>
-                        <NoRecordsContent>
-                            <MudText Class="pa-4">No hay salidas de efectivo registradas en esta sesión.</MudText>
-                        </NoRecordsContent>
-                        <PagerContent>
-                            <MudTablePager PageSizeOptions="new[] { 10, 25, 50 }" />
-                        </PagerContent>
-                    </MudTable>
-                </MudCardContent>
-            </MudCard>
-        </MudItem>
+        <AuthorizeView Policy="@MenuPolicies.CajaTotalesRead">
+            @if (totals is not null)
+            {
+                <MudItem xs="12" md="6">
+                    <MudCard>
+                        <MudCardContent>
+                            <MudText Typo="Typo.h5" Class="mb-4">Totales</MudText>
+                            <MudSimpleTable Dense="true" Hover="true" Striped="true">
+                                <thead>
+                                    <tr>
+                                        <th>Método</th>
+                                        <th style="text-align: right;">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><th>Ventas</th><td style="text-align: right;">@Format(totals.Sales)</td></tr>
+                                    <tr><th>Efectivo @BreakdownInfo(totals, "EF", "Efectivo")</th><td style="text-align: right;">@Format(totals.Cash)</td></tr>
+                                    <tr><th>Nequi @BreakdownInfo(totals, "NQ", "Nequi")</th><td style="text-align: right;">@Format(totals.Nequi)</td></tr>
+                                    <tr><th>Sistecredito @BreakdownInfo(totals, "SC", "Sistecredito")</th><td style="text-align: right;">@Format(totals.Sistecredito)</td></tr>
+                                    <tr><th>DaviPlata @BreakdownInfo(totals, "DV", "DaviPlata")</th><td style="text-align: right;">@Format(totals.DaviPlata)</td></tr>
+                                    <tr><th>Bancolombia QR @BreakdownInfo(totals, "BN", "Bancolombia QR")</th><td style="text-align: right;">@Format(totals.BancolombiaQr)</td></tr>
+                                    <tr><th>Transferencia @BreakdownInfo(totals, "TR", "Transferencia")</th><td style="text-align: right;">@Format(totals.Transferencia)</td></tr>
+                                    <tr><th>Tarjeta crédito @BreakdownInfo(totals, "TC", "Tarjeta crédito")</th><td style="text-align: right;">@Format(totals.TarjetaCredito)</td></tr>
+                                    <tr><th>Tarjeta débito @BreakdownInfo(totals, "TD", "Tarjeta débito")</th><td style="text-align: right;">@Format(totals.TarjetaDebito)</td></tr>
+                                    <tr><th>Salidas de efectivo</th><td style="text-align: right;">@Format(totals.CashOut)</td></tr>
+                                    <tr><th>Efectivo esperado</th><td style="text-align: right;">@Format(ExpectedCash)</td></tr>
+                                </tbody>
+                            </MudSimpleTable>
+                        </MudCardContent>
+                    </MudCard>
+                </MudItem>
+            }
+        </AuthorizeView>
     </MudGrid>
 }
 
@@ -227,8 +151,8 @@ else
         <MudTd DataLabel="Usuario">@row.UserName</MudTd>
         <MudTd DataLabel="Inicial" Style="text-align: right;">@Format(row.DeclaredOpeningAmount)</MudTd>
         <MudTd DataLabel="Final" Style="text-align: right;">@Format(row.DeclaredClosingAmount)</MudTd>
-        <MudTd DataLabel="Ventas" Style="text-align: right;">@Format(row.Sales)</MudTd>
-        <MudTd DataLabel="Salidas" Style="text-align: right;">@Format(row.CashOut)</MudTd>
+        <MudTd DataLabel="Ventas" Style="text-align: right;">@(CanViewTotals || row.State == "CERRADA" ? Format(row.Sales) : "-")</MudTd>
+        <MudTd DataLabel="Salidas" Style="text-align: right;">@(CanViewTotals || row.State == "CERRADA" ? Format(row.CashOut) : "-")</MudTd>
         <MudTd DataLabel="Diferencia" Style="text-align: right;">@Format(row.Difference)</MudTd>
         <MudTd DataLabel="Estado">
             <MudChip T="string"
@@ -270,12 +194,13 @@ else
 
     private CashSessionDto? session;
     private CashTotals? totals;
-    private IReadOnlyList<CashPaymentDto>? payments;
     private IReadOnlyList<CashSessionListItem>? history;
     private string? error;
     private decimal initialAmount;
     private decimal finalAmount;
     private bool historyLoading;
+
+    private bool CanViewTotals => CurrentUser.HasPermission("caja-totales", "read");
 
     protected override async Task OnInitializedAsync()
     {
@@ -290,18 +215,15 @@ else
         try
         {
             session = await CashSession.GetOpenAsync(IdTienda, CancellationToken.None);
-            totals = session is null
+            totals = session is null || !CanViewTotals
                 ? null
-                : await CashRepository.GetTotalsAsync(IdTienda, session.Id, CancellationToken.None);
-            payments = session is null
-                ? Array.Empty<CashPaymentDto>()
-                : await CashPaymentService.ListBySessionAsync(IdTienda, session.Id, CancellationToken.None);
+                : await CashSession.GetTotalsAsync(IdTienda, session.Id, CancellationToken.None);
             history = await CashSession.ListAsync(IdTienda, 100, CancellationToken.None);
         }
         catch (Exception exception)
         {
             error = exception.Message;
-            payments ??= Array.Empty<CashPaymentDto>();
+            totals = null;
             history ??= Array.Empty<CashSessionListItem>();
         }
         finally
@@ -352,7 +274,6 @@ else
     {
         session = null;
         totals = null;
-        payments = Array.Empty<CashPaymentDto>();
         historyLoading = true;
         try
         {
@@ -431,7 +352,8 @@ else
                 ["Payments"] = await CashPaymentService.ListBySessionAsync(
                     IdTienda,
                     detail.Id,
-                    CancellationToken.None)
+                    CancellationToken.None),
+                ["ShowTotals"] = CanViewTotals
             };
             var options = new DialogOptions
             {
@@ -474,66 +396,4 @@ else
         builder.AddAttribute(2, nameof(CashMethodBreakdownTooltip.Breakdown), breakdown);
         builder.CloseComponent();
     };
-
-    private async Task OpenPaymentDialogAsync()
-    {
-        var parameters = new DialogParameters
-        {
-            ["IdTienda"] = IdTienda
-        };
-        var options = new DialogOptions
-        {
-            CloseOnEscapeKey = true,
-            MaxWidth = MaxWidth.Small,
-            FullWidth = true
-        };
-
-        var dialog = await DialogService.ShowAsync<CashPaymentDialog>(
-            "Registrar pago en efectivo",
-            parameters,
-            options);
-        var result = await dialog.Result;
-        if (result is { Canceled: false })
-        {
-            await LoadAsync();
-        }
-    }
-
-    private async Task VoidPaymentAsync(CashPaymentDto payment)
-    {
-        var parameters = new DialogParameters
-        {
-            ["Payment"] = payment
-        };
-        var options = new DialogOptions
-        {
-            CloseOnEscapeKey = true,
-            MaxWidth = MaxWidth.Small,
-            FullWidth = true
-        };
-
-        var dialog = await DialogService.ShowAsync<CashPaymentVoidDialog>(
-            "Anular pago",
-            parameters,
-            options);
-        var result = await dialog.Result;
-        if (result is not { Canceled: false })
-        {
-            return;
-        }
-
-        try
-        {
-            var reason = result.Data as string;
-            await CashPaymentService.VoidAsync(
-                new VoidCashPaymentCommand(IdTienda, payment.Id, reason),
-                CancellationToken.None);
-            Snackbar.AddSuccess("Pago anulado correctamente.");
-            await LoadAsync();
-        }
-        catch (Exception exception)
-        {
-            Snackbar.Add(exception.Message, Severity.Error);
-        }
-    }
 }

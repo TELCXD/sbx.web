@@ -54,11 +54,29 @@ public sealed record ProductSearchPage(
     IReadOnlyList<ProductListItem> Items,
     int TotalCount);
 
+public enum ProductScanSource
+{
+    Barcode,
+    Sku,
+    Id
+}
+
+[Flags]
+public enum ProductScanField
+{
+    None = 0,
+    Barcode = 1,
+    Sku = 2,
+    Id = 4,
+    All = Barcode | Sku | Id
+}
+
 public sealed record ProductBarcodeMatchDto(
     ProductListItem Product,
     ProductPresentationDto? Presentation,
     string Barcode,
-    bool IsAmbiguous = false);
+    bool IsAmbiguous = false,
+    ProductScanSource Source = ProductScanSource.Barcode);
 
 public sealed record ProductDetailsDto(
     int Id,

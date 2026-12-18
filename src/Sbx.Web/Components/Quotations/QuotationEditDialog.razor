@@ -143,23 +143,16 @@
                                              Margin="Margin.Dense" />
                         </MudTd>
                         <MudTd DataLabel="Precio">
-                            <MudNumericField ShrinkLabel="true" T="decimal"
-                                             Value="line.UnitPrice"
-                                             ValueChanged="@(value => OnUnitPriceChanged(line, value))"
-                                             Min="0m"
-                                             Step="0.01m"
-                                             HideSpinButtons="true"
-                                             Variant="Variant.Outlined"
-                                             Margin="Margin.Dense" />
+                            <CurrencyTextField Value="line.UnitPrice"
+                                               ValueChanged="@(value => OnUnitPriceChanged(line, value))"
+                                               FullWidth="false"
+                                               Style="width: 130px;" />
                         </MudTd>
                         <MudTd DataLabel="Descuento">
-                            <MudNumericField ShrinkLabel="true" T="decimal"
-                                             @bind-Value="line.DiscountAmount"
-                                             Min="0m"
-                                             Step="0.01m"
-                                             HideSpinButtons="true"
-                                             Variant="Variant.Outlined"
-                                             Margin="Margin.Dense" />
+                            <CurrencyTextField Value="line.DiscountInput"
+                                               ValueChanged="@(value => OnDiscountInputChanged(line, value))"
+                                               FullWidth="false"
+                                               Style="width: 120px;" />
                         </MudTd>
                         <MudTd DataLabel="Impuesto" Style="text-align:right;">@Format(line.TaxAmount)</MudTd>
                         <MudTd DataLabel="Total" Style="text-align:right;">@Format(line.Total)</MudTd>
@@ -498,6 +491,12 @@
         line.PriceOverridden = true;
         line.ApplyPromotion = false;
     }
+
+    private static void OnDiscountInputChanged(EditorLine line, decimal value)
+        => line.DiscountInput = decimal.Round(
+            Math.Max(value, 0m),
+            2,
+            MidpointRounding.AwayFromZero);
 
     private void OnPresentationChanged(EditorLine line, ProductPresentationDto presentation)
     {

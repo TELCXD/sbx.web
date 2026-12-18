@@ -69,7 +69,10 @@ public sealed class PosReceiptRenderer : IPosReceiptRenderer
 
         foreach (var line in data.Lines)
         {
-            lines.Add(Truncate(line.ProductName, width));
+            var productTitle = string.IsNullOrWhiteSpace(line.ProductCode)
+                ? line.ProductName
+                : $"{line.ProductCode.Trim()} - {line.ProductName}";
+            lines.Add(Truncate(productTitle, width));
             if (!string.IsNullOrWhiteSpace(line.PromotionName))
             {
                 lines.Add(Truncate($"  Promo: {line.PromotionName}", width));
@@ -92,13 +95,32 @@ public sealed class PosReceiptRenderer : IPosReceiptRenderer
         Pair("TOTAL", Format(data.Total));
         if (data.ShowPayments)
         {
-            var received = data.Payments.Sum(payment => payment.Received);
-            if (received <= 0m)
+            var received = 0m;
+            if (data.ShowPaymentMethodOnReceived && data.Payments.Count > 0)
             {
-                received = data.Paid;
+                foreach (var payment in data.Payments)
+                {
+                    var paymentReceived = payment.Received > 0m
+                        ? payment.Received
+                        : payment.Amount;
+                    received += paymentReceived;
+                    var label = string.IsNullOrWhiteSpace(payment.MethodName)
+                        ? "RECIBIDO"
+                        : $"RECIBIDO ({payment.MethodName})";
+                    Pair(label, Format(paymentReceived));
+                }
+            }
+            else
+            {
+                received = data.Payments.Sum(payment => payment.Received);
+                if (received <= 0m)
+                {
+                    received = data.Paid;
+                }
+
+                Pair("RECIBIDO", Format(received));
             }
 
-            Pair("RECIBIDO", Format(received));
             var change = received - data.Total;
             if (change > 0m)
             {

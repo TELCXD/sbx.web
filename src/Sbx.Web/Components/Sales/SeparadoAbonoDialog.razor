@@ -11,15 +11,11 @@
         <MudText Typo="Typo.body2" Class="mb-4">Saldo pendiente: <strong>@Format(Saldo)</strong></MudText>
 
         <div class="d-flex gap-2 flex-wrap">
-            <MudNumericField T="decimal"
-                             @bind-Value="abono"
-                             Label="Valor del abono"
-                             Variant="Variant.Outlined"
-                             Margin="Margin.Dense"
-                             Min="0m"
-                             Max="@Saldo"
-                             Format="N2"
-                             Culture="@Culture" />
+            <CurrencyTextField Value="abono"
+                               ValueChanged="@(value => abono = value)"
+                               Label="Valor del abono"
+                               Max="Saldo"
+                               FullWidth="false" />
             <MudSelect T="int"
                        @bind-Value="selectedMethodId"
                        Label="Método de pago"

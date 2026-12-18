@@ -301,6 +301,7 @@ public class ConfigurationCommandsTests
             permisos ?? new FakePermisosRepository(),
             roles ?? new FakeRoleRepository(),
             rolePermissions ?? new FakeRolePermissionsRepository(),
+            null!,
             new FakePasswordHasher(),
             session ?? new FakeSession(),
             new FakeClock(),

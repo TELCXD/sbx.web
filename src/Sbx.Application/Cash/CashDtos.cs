@@ -13,7 +13,8 @@ public sealed record CashTotals(
     decimal Transferencia,
     decimal TarjetaCredito,
     decimal TarjetaDebito,
-    decimal CashOut = 0m)
+    decimal CashOut = 0m,
+    decimal Sistecredito = 0m)
 {
     public IReadOnlyDictionary<string, CashMethodBreakdown> Breakdown { get; init; } =
         new Dictionary<string, CashMethodBreakdown>();

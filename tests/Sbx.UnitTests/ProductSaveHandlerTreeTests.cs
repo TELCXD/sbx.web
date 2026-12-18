@@ -200,6 +200,70 @@ public class ProductSaveHandlerTreeTests
         Assert.True(session.Committed);
     }
 
+    [Fact]
+    public async Task UpdateAsync_AddParentAboveExistingBase_KeepsBaseIdAndSetsNewPrincipal()
+    {
+        var session = new FakeDbSession();
+        var productCommands = new FakeProductCommands();
+        var presentations = new FakePresentationRepository();
+        presentations.Seed(
+            Presentation(1, null, "Unidad", 1m, 800m, isBase: true, quantity: null, order: 0, isPrincipal: true));
+        var handler = new ProductSaveHandler(
+            session,
+            new FakeCurrentUser(),
+            new FakeClock(),
+            productCommands,
+            new NoopProductRepository(),
+            presentations,
+            new FakeInventoryMovement(),
+            new FakeStockRepository());
+
+        var request = new ProductWriteRequest(
+            "1934",
+            null,
+            "Producto 1934",
+            ProductTypes.Individual,
+            100m,
+            0m,
+            0m,
+            true,
+            null,
+            null,
+            null,
+            null,
+            "UNIDAD");
+
+        var drafts = new List<ProductPresentationNodeDraft>
+        {
+            new("caja", null, null, "Caja", null, 12000m, null, false, false, true, 0),
+            new("unidad", "caja", 1, "Unidad", 12m, 800m, null, false, true, false, 1)
+        };
+
+        await handler.UpdateAsync(
+            1,
+            request,
+            movement: null,
+            1,
+            CancellationToken.None,
+            drafts);
+
+        Assert.Equal(800m, productCommands.LastUpdateRequest?.BasePrice);
+        var caja = presentations.SingleByName("Caja");
+        var unidad = presentations.SingleByName("Unidad");
+        Assert.Equal(1, unidad.Id);
+        Assert.True(unidad.EsBase);
+        Assert.Equal(caja.Id, unidad.IdPresentacionPadre);
+        Assert.Equal(12m, unidad.CantidadEnPadre);
+        Assert.Equal(1m, unidad.FactorBase);
+        Assert.False(unidad.EsPrincipal);
+        Assert.Null(caja.IdPresentacionPadre);
+        Assert.Equal(12m, caja.FactorBase);
+        Assert.Equal(12000m, caja.PrecioVenta);
+        Assert.True(caja.EsPrincipal);
+        Assert.Equal(caja.Id, presentations.PrincipalId);
+        Assert.True(session.Committed);
+    }
+
     private static ProductPresentationDto Presentation(
         int id,
         int? parentId,

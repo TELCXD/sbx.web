@@ -47,6 +47,7 @@ public sealed class SaleQueries(
         int take,
         CancellationToken cancellationToken)
     {
+        PermissionGuard.Ensure(currentUser, "ventas-registradas", "read");
         var tenantId = TenantScope.GetTenantId(currentUser);
         TenantScope.EnsureStore(idTienda, currentUser.IdTienda);
         return repository.ListAsync(
@@ -72,6 +73,7 @@ public sealed class SaleQueries(
         IReadOnlyList<int> ids,
         CancellationToken cancellationToken)
     {
+        PermissionGuard.Ensure(currentUser, "ventas-registradas", "read");
         var tenantId = TenantScope.GetTenantId(currentUser);
         TenantScope.EnsureStore(idTienda, currentUser.IdTienda);
         return repository.GetDetailsByIdsAsync(tenantId, idTienda, ids, UserFilter, cancellationToken);

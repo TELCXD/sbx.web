@@ -38,7 +38,90 @@ public class PosReceiptServiceTests
         Assert.Contains("250,00", writer.Content);
         Assert.Contains("CAMBIO", writer.Content);
         Assert.Contains("50,00", writer.Content);
+        Assert.Contains("RECIBIDO (Efectivo)", writer.Content);
+        Assert.DoesNotContain("PAGOS", writer.Content);
+        Assert.DoesNotContain("Pago #", writer.Content);
+        Assert.Contains("SKU - Producto", writer.Content);
         Assert.Equal("Generic", result.PrinterName);
+    }
+
+    [Fact]
+    public async Task GenerateAndPrintAsync_WithoutSku_PrintsProductId()
+    {
+        var writer = new FakeInvoiceTxtWriter([]);
+        var printer = new FakeThermalPrinter([]);
+        var saleQueries = new FakeSaleQueries(
+            lines:
+            [
+                new SaleDetailLineDto(
+                    7,
+                    "",
+                    "",
+                    "Producto sin SKU",
+                    1m,
+                    200m,
+                    100m,
+                    0m,
+                    0m,
+                    "No aplica",
+                    null,
+                    "N/A")
+            ]);
+        var service = CreateService(writer, printer, new Dictionary<string, string>
+        {
+            ["Impresora"] = "Generic",
+            ["Ancho tirilla"] = "80"
+        }, saleQueries: saleQueries);
+
+        await service.GenerateAndPrintAsync(10, null, CancellationToken.None);
+
+        Assert.Contains("7 - Producto sin SKU", writer.Content);
+    }
+
+    [Fact]
+    public async Task GenerateAndPrintAsync_WithMixedPayments_PrintsEachPaymentMethod()
+    {
+        var writer = new FakeInvoiceTxtWriter([]);
+        var printer = new FakeThermalPrinter([]);
+        var saleQueries = new FakeSaleQueries(
+            [
+                new SaleDetailPaymentDto(1, "Efectivo", 1, "N/A", 120m, 150m, null, "EF"),
+                new SaleDetailPaymentDto(2, "Nequi", 1, "Nequi", 80m, 80m, "REF-1", "TR")
+            ]);
+        var service = CreateService(writer, printer, new Dictionary<string, string>
+        {
+            ["Impresora"] = "Generic",
+            ["Ancho tirilla"] = "80"
+        }, saleQueries: saleQueries);
+
+        await service.GenerateAndPrintAsync(10, null, CancellationToken.None);
+
+        Assert.Contains("RECIBIDO (Efectivo)", writer.Content);
+        Assert.Contains("150,00", writer.Content);
+        Assert.Contains("RECIBIDO (Nequi)", writer.Content);
+        Assert.Contains("80,00", writer.Content);
+        Assert.Contains("CAMBIO", writer.Content);
+        Assert.Contains("30,00", writer.Content);
+        Assert.DoesNotContain("PAGOS", writer.Content);
+        Assert.DoesNotContain("Pago #", writer.Content);
+    }
+
+    [Fact]
+    public async Task GenerateAndPrintAsync_WithoutPaymentRows_UsesSalePaymentMethodName()
+    {
+        var writer = new FakeInvoiceTxtWriter([]);
+        var printer = new FakeThermalPrinter([]);
+        var saleQueries = new FakeSaleQueries([], paymentMethodName: "Nequi");
+        var service = CreateService(writer, printer, new Dictionary<string, string>
+        {
+            ["Impresora"] = "Generic",
+            ["Ancho tirilla"] = "80"
+        }, saleQueries: saleQueries);
+
+        await service.GenerateAndPrintAsync(10, null, CancellationToken.None);
+
+        Assert.Contains("RECIBIDO (Nequi)", writer.Content);
+        Assert.DoesNotContain("PAGOS", writer.Content);
     }
 
     [Fact]
@@ -182,6 +265,7 @@ public class PosReceiptServiceTests
         Assert.Contains("Cotización", writer.Content);
         Assert.Contains("Vence", writer.Content);
         Assert.Contains("Documento no válido como factura", writer.Content);
+        Assert.Contains("SKU - Producto", writer.Content);
         Assert.DoesNotContain("PAGOS", writer.Content);
         Assert.Equal(new[] { "txt", "print" }, events);
         Assert.False(ContainsSequence(
@@ -303,7 +387,8 @@ public class PosReceiptServiceTests
 
     private sealed class FakeSaleQueries(
         IReadOnlyList<SaleDetailPaymentDto>? payments = null,
-        IReadOnlyList<SaleDetailLineDto>? lines = null) : ISaleQueries
+        IReadOnlyList<SaleDetailLineDto>? lines = null,
+        string paymentMethodName = "Efectivo") : ISaleQueries
     {
         public Task<SaleDetailDto?> GetByIdAsync(
             int idTienda,
@@ -316,7 +401,7 @@ public class PosReceiptServiceTests
                     new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc),
                     "Juan",
                     "Ana",
-                    "Efectivo",
+                    paymentMethodName,
                     "FACTURADA",
                     200m,
                     200m,

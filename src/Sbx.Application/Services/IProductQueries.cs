@@ -24,6 +24,10 @@ public interface IProductQueries
         bool includeInactive = false);
     Task<IReadOnlyList<ProductListItem>> GetByIdsAsync(IReadOnlyList<int> ids, CancellationToken cancellationToken);
     Task<ProductBarcodeMatchDto?> FindByBarcodeAsync(string barcode, CancellationToken cancellationToken);
+    Task<ProductBarcodeMatchDto?> FindByScanAsync(
+        string code,
+        ProductScanField fields,
+        CancellationToken cancellationToken);
     Task<IReadOnlyList<ProductListItem>> GetFavoriteProductsAsync(int take, CancellationToken cancellationToken);
     Task<ProductDetailsDto?> GetByIdAsync(int id, CancellationToken cancellationToken);
     Task<ProductListItem?> GetByIdIncludingInactiveAsync(int id, CancellationToken cancellationToken);

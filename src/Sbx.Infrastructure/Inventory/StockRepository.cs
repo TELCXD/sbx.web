@@ -203,7 +203,7 @@ public sealed class StockRepository(IDbSession session, IClock clock) : IStockRe
                 UPDATE SET
                     Cantidad = target.Cantidad + source.Cantidad,
                     CostoUnitario = CASE
-                        WHEN target.Cantidad + source.Cantidad = 0 THEN source.CostoUnitario
+                        WHEN target.Cantidad <= 0 THEN source.CostoUnitario
                         ELSE (target.CostoUnitario * target.Cantidad + source.CostoUnitario * source.Cantidad)
                              / (target.Cantidad + source.Cantidad)
                     END

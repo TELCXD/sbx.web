@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sbx.Application.Configuration;
 using Sbx.Application.Printing;
 using Sbx.Application.Quotations;
@@ -269,6 +270,21 @@ public sealed class PosReceiptService(
                     ?? throw new InvalidOperationException($"No se encontró la venta {idVenta}.");
 
         var (width, footer, bottomLines) = await ReadFormatAsync(cancellationToken);
+        var receiptPayments = venta.Payments
+            .Select(payment => new PosReceiptPayment(
+                payment.MethodName,
+                payment.Amount,
+                payment.Received,
+                payment.CreatedAt))
+            .ToList();
+        if (receiptPayments.Count == 0
+            && !string.IsNullOrWhiteSpace(venta.PaymentMethodName))
+        {
+            receiptPayments.Add(new PosReceiptPayment(
+                venta.PaymentMethodName,
+                venta.Paid > 0m ? venta.Paid : venta.Total));
+        }
+
         var data = new PosReceiptData(
             tienda.NombreRazonSocial ?? string.Empty,
             tienda.NumeroDocumento,
@@ -315,16 +331,11 @@ public sealed class PosReceiptService(
                         discount,
                         tax,
                         total,
-                        first.NombrePromocion);
+                        first.NombrePromocion,
+                        ResolveProductCode(first.IdProducto, first.Sku));
                 })
                 .ToList(),
-            venta.Payments
-                .Select(payment => new PosReceiptPayment(
-                    payment.MethodName,
-                    payment.Amount,
-                    payment.Received,
-                    payment.CreatedAt))
-                .ToList(),
+            receiptPayments,
             venta.Total,
             venta.Paid,
             width,
@@ -335,7 +346,8 @@ public sealed class PosReceiptService(
                 string.Equals(payment.MethodCode, "EF", StringComparison.OrdinalIgnoreCase)
                 && payment.Amount > 0m),
             UserName: string.IsNullOrWhiteSpace(venta.UserActionName) ? null : venta.UserActionName,
-            ShowPaymentList: false);
+            ShowPaymentList: false,
+            ShowPaymentMethodOnReceived: true);
 
         return renderer.Render(data);
     }
@@ -391,7 +403,8 @@ public sealed class PosReceiptService(
                         line.UnitPrice * line.Quantity - line.DiscountAmount + line.TaxAmount,
                         2,
                         MidpointRounding.AwayFromZero),
-                    line.NombrePromocion))
+                    line.NombrePromocion,
+                    ResolveProductCode(line.IdProducto, line.Sku)))
                 .ToList(),
             separado.Abonos
                 .Select(item => new PosReceiptPayment(
@@ -449,7 +462,8 @@ public sealed class PosReceiptService(
                     line.DiscountAmount,
                     line.TaxAmount,
                     line.Total,
-                    line.NombrePromocion))
+                    line.NombrePromocion,
+                    ResolveProductCode(line.IdProducto, line.Sku)))
                 .ToList(),
             [],
             quotation.Total,
@@ -495,6 +509,11 @@ public sealed class PosReceiptService(
 
     private static string? NormalizeName(string? value)
         => string.IsNullOrWhiteSpace(value) || value == "-" ? null : value;
+
+    private static string ResolveProductCode(int idProducto, string? sku)
+        => string.IsNullOrWhiteSpace(sku)
+            ? idProducto.ToString(CultureInfo.InvariantCulture)
+            : sku.Trim();
 
     private static string Sanitize(string value)
     {

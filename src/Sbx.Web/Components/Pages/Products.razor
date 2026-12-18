@@ -85,6 +85,17 @@ else
                                    OnClick="OpenImportAsync"
                                    Disabled="busy" />
                 </AuthorizeView>
+
+                <AuthorizeView Policy="@MenuPolicies.ProductosCreate" Context="stockProductPermission">
+                    <AuthorizeView Policy="@MenuPolicies.InventarioCreate" Context="stockInventoryPermission">
+                        <SbxIconButton Icon="@Icons.Material.Filled.Inventory"
+                                       Tooltip="Actualizar stocks (Excel)"
+                                       Variant="Variant.Outlined"
+                                       Color="Color.Default"
+                                       OnClick="OpenStockImportAsync"
+                                       Disabled="busy" />
+                    </AuthorizeView>
+                </AuthorizeView>
             </div>
         </ToolBarContent>
         <HeaderContent>
@@ -406,6 +417,34 @@ else
 
         var dialog = await DialogService.ShowAsync<ProductImportDialog>(
             "Importar productos",
+            new DialogParameters
+            {
+                ["IdTienda"] = IdTienda
+            },
+            new DialogOptions
+            {
+                CloseOnEscapeKey = true,
+                MaxWidth = MaxWidth.Large,
+                FullWidth = true
+            });
+        var result = await dialog.Result;
+        if (result is not null && !result.Canceled)
+        {
+            await SearchAsyncCore();
+        }
+    }
+
+    private async Task OpenStockImportAsync()
+    {
+        if (!await CanAsync(MenuPolicies.ProductosCreate)
+            || !await CanAsync(MenuPolicies.InventarioCreate))
+        {
+            Snackbar.Add("No tiene permiso para actualizar stocks.", Severity.Warning);
+            return;
+        }
+
+        var dialog = await DialogService.ShowAsync<ProductStockImportDialog>(
+            "Actualizar stocks",
             new DialogParameters
             {
                 ["IdTienda"] = IdTienda

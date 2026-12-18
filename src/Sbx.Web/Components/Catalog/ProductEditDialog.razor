@@ -48,21 +48,6 @@
                                    Variant="Variant.Outlined"
                                    Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
-                <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect ShrinkLabel="true" T="string"
-                               For="() => model.TipoProducto"
-                               Value="model.TipoProducto"
-                               ValueChanged="OnTipoProductoChanged"
-                                Label="Tipo de producto"
-                                Variant="Variant.Outlined"
-                                Margin="MudBlazor.Margin.Dense"
-                                Required="true"
-                               RequiredError="El tipo de producto es obligatorio.">
-                        <MudSelectItem T="string" Value="@ProductTypes.Individual">Individual</MudSelectItem>
-                        <MudSelectItem T="string" Value="@ProductTypes.Grupo">Grupo</MudSelectItem>
-                        <MudSelectItem T="string" Value="@ProductTypes.Paquete">Paquete</MudSelectItem>
-                    </MudSelect>
-                </MudItem>
                 @if (IsPackageModel)
                 {
                     <MudItem xs="12" sm="6" lg="4">
@@ -96,48 +81,22 @@
                 else
                 {
                     <MudItem xs="12" sm="6" lg="4">
-                        <MudSelect ShrinkLabel="true" T="string"
-                                   Value="model.SaleType"
-                                   ValueChanged="OnSaleTypeChanged"
-                                   Label="Forma de venta"
-                                   Variant="Variant.Outlined"
-                                   Margin="MudBlazor.Margin.Dense"
-                                   Required="true">
-                            <MudSelectItem T="string" Value="@("UNIDAD")">Por unidad / paquete</MudSelectItem>
-                            <MudSelectItem T="string" Value="@("PESO")">Por peso</MudSelectItem>
-                        </MudSelect>
-                    </MudItem>
-                    <MudItem xs="12" sm="6" lg="4">
                         <CurrencyTextField Value="rootCost"
                                            ValueChanged="OnRootCostChanged"
                                            Label="Costo presentación principal"
                                            ShowCurrencySymbol="true"
                                            Max="@(99999999.99m)" />
                     </MudItem>
-                    <MudItem xs="12" sm="6" lg="4">
-                        <MudNumericField ShrinkLabel="true" T="decimal"
-                                         Value="model.BaseCost"
-                                         Label="Costo unidad base (calculado)"
-                                         Format="C2"
-                                         Culture="@Culture"
-                                         ReadOnly="true"
-                                         Min="0"
-                                         Max="@(99999999.99m)"
-                                         Variant="Variant.Outlined"
-                                         Margin="MudBlazor.Margin.Dense" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" lg="4">
-                        <MudNumericField ShrinkLabel="true" T="decimal"
-                                         Value="model.BasePrice"
-                                         Label="Precio unidad base"
-                                         Format="C2"
-                                         Culture="@Culture"
-                                         ReadOnly="true"
-                                         Min="0"
-                                         Max="@(99999999.99m)"
-                                         Variant="Variant.Outlined"
-                                         Margin="MudBlazor.Margin.Dense" />
-                    </MudItem>
+                    @if (!presentationsExpanded)
+                    {
+                        <MudItem xs="12" sm="6" lg="4">
+                            <CurrencyTextField Value="@(PrincipalPresentation?.Price ?? 0m)"
+                                               ValueChanged="OnPrincipalPriceChanged"
+                                               Label="Precio"
+                                               ShowCurrencySymbol="true"
+                                               Max="@(99999999.99m)" />
+                        </MudItem>
+                    }
                     <MudItem xs="12" sm="6" lg="4">
                         <MudTextField ShrinkLabel="true" T="string"
                                       Value="@MarginText"
@@ -147,15 +106,81 @@
                                       Margin="MudBlazor.Margin.Dense" />
                     </MudItem>
                 }
-                <MudItem xs="12" sm="6" lg="4">
-                    <MudNumericField ShrinkLabel="true" T="decimal"
-                                     For="() => model.TaxRate"
-                                     @bind-Value="model.TaxRate"
-                                     Label="Impuesto (%)"
-                                     Min="0"
-                                     Max="100"
-                                     Variant="Variant.Outlined"
-                                     Margin="MudBlazor.Margin.Dense" />
+                <MudItem xs="12">
+                    <MudButton Variant="Variant.Text"
+                               Color="Color.Default"
+                               StartIcon="@(saleConfigExpanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                               OnClick="@(() => saleConfigExpanded = !saleConfigExpanded)">
+                        Tipo de producto, venta e impuesto
+                    </MudButton>
+                    <MudCollapse Expanded="saleConfigExpanded">
+                        <MudGrid>
+                            <MudItem xs="12" sm="6" lg="4">
+                                <MudSelect ShrinkLabel="true" T="string"
+                                           For="() => model.TipoProducto"
+                                           Value="model.TipoProducto"
+                                           ValueChanged="OnTipoProductoChanged"
+                                            Label="Tipo de producto"
+                                            Variant="Variant.Outlined"
+                                            Margin="MudBlazor.Margin.Dense"
+                                            Required="true"
+                                           RequiredError="El tipo de producto es obligatorio.">
+                                    <MudSelectItem T="string" Value="@ProductTypes.Individual">Individual</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@ProductTypes.Grupo">Grupo</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@ProductTypes.Paquete">Paquete</MudSelectItem>
+                                </MudSelect>
+                            </MudItem>
+                            @if (!IsPackageModel)
+                            {
+                                <MudItem xs="12" sm="6" lg="4">
+                                    <MudSelect ShrinkLabel="true" T="string"
+                                               Value="model.SaleType"
+                                               ValueChanged="OnSaleTypeChanged"
+                                               Label="Forma de venta"
+                                               Variant="Variant.Outlined"
+                                               Margin="MudBlazor.Margin.Dense"
+                                               Required="true">
+                                        <MudSelectItem T="string" Value="@("UNIDAD")">Por unidad / paquete</MudSelectItem>
+                                        <MudSelectItem T="string" Value="@("PESO")">Por peso</MudSelectItem>
+                                    </MudSelect>
+                                </MudItem>
+                                <MudItem xs="12" sm="6" lg="4">
+                                    <MudNumericField ShrinkLabel="true" T="decimal"
+                                                     Value="model.BaseCost"
+                                                     Label="Costo unidad base (calculado)"
+                                                     Format="C2"
+                                                     Culture="@Culture"
+                                                     ReadOnly="true"
+                                                     Min="0"
+                                                     Max="@(99999999.99m)"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="MudBlazor.Margin.Dense" />
+                                </MudItem>
+                                <MudItem xs="12" sm="6" lg="4">
+                                    <MudNumericField ShrinkLabel="true" T="decimal"
+                                                     Value="model.BasePrice"
+                                                     Label="Precio unidad base"
+                                                     Format="C2"
+                                                     Culture="@Culture"
+                                                     ReadOnly="true"
+                                                     Min="0"
+                                                     Max="@(99999999.99m)"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="MudBlazor.Margin.Dense" />
+                                </MudItem>
+                            }
+                            <MudItem xs="12" sm="6" lg="4">
+                                <MudNumericField ShrinkLabel="true" T="decimal"
+                                                 For="() => model.TaxRate"
+                                                 @bind-Value="model.TaxRate"
+                                                 Label="Impuesto (%)"
+                                                 Min="0"
+                                                 Max="100"
+                                                 Variant="Variant.Outlined"
+                                                 Margin="MudBlazor.Margin.Dense" />
+                            </MudItem>
+                        </MudGrid>
+                    </MudCollapse>
                 </MudItem>
                 @if (IsPackageModel)
                 {
@@ -281,21 +306,20 @@
                 @if (!IsPackageModel)
                 {
                 <MudItem xs="12">
-                    <div>
-                        <MudText Typo="Typo.subtitle2">Presentaciones jerárquicas</MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            La primera fila es la presentación principal. Agregue niveles inferiores con el botón +.
-                            La unidad base es la hoja más pequeña.
-                            @if (isEdit)
-                            {
-                                <text>
-                                    En un producto existente, el botón + sobre la unidad base agrega una
-                                    presentación que la contiene.
-                                </text>
-                            }
-                        </MudText>
+                    <div class="d-flex align-center gap-1">
+                        <MudButton Variant="Variant.Text"
+                                   Color="Color.Default"
+                                   StartIcon="@(presentationsExpanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                   OnClick="@(() => presentationsExpanded = !presentationsExpanded)">
+                            Presentaciones jerárquicas
+                        </MudButton>
+                        <SbxIconButton Icon="@Icons.Material.Filled.Info"
+                                       Tooltip="@PresentationsHelpText"
+                                       Size="Size.Small"
+                                       Color="Color.Info"
+                                       Placement="Placement.Bottom" />
                     </div>
-
+                    <MudCollapse Expanded="presentationsExpanded">
                     @if (treeError is not null)
                     {
                         <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-2">
@@ -424,9 +448,20 @@
                             </tbody>
                         </MudSimpleTable>
                     </div>
+                    </MudCollapse>
                 </MudItem>
                 <MudItem xs="12">
-                    <MudText Typo="Typo.subtitle2" Class="mb-2">Movimiento de inventario</MudText>
+                    <div class="d-flex align-center gap-1 mb-2">
+                        <MudText Typo="Typo.subtitle2">Movimiento de inventario</MudText>
+                        @if (!isEdit)
+                        {
+                            <SbxIconButton Icon="@Icons.Material.Filled.Info"
+                                           Tooltip="@MovementHelpText"
+                                           Size="Size.Small"
+                                           Color="Color.Info"
+                                           Placement="Placement.Bottom" />
+                        }
+                    </div>
                     <MudRadioGroup T="StockMovementType"
                                    Value="model.MovementType"
                                    ValueChanged="OnMovementTypeChanged">
@@ -452,69 +487,6 @@
                         </MudSelect>
                     </MudItem>
                 }
-                else
-                {
-                    <MudItem xs="12">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            La cantidad se registrará en @PrincipalPresentation?.Name (presentación principal)
-                            y se convertirá a @BasePresentation?.Name.
-                        </MudText>
-                    </MudItem>
-                }
-                @if (productLots.Count > 0)
-                {
-                    <MudItem xs="12" sm="6" lg="4">
-                        <MudSelect ShrinkLabel="true" T="LotSelection"
-                                   Value="movementLotSelection"
-                                   ValueChanged="OnMovementLotChanged"
-                                   ToStringFunc="@(option => option.Label)"
-                                   Label="@(model.MovementType == StockMovementType.Entrada ? "Lote" : "Lote de salida")"
-                                   Variant="Variant.Outlined"
-                                   Margin="MudBlazor.Margin.Dense"
-                                   FullWidth="true">
-                            @foreach (var option in movementLotOptions)
-                            {
-                                <MudSelectItem T="LotSelection" Value="@option">@option.Label</MudSelectItem>
-                            }
-                        </MudSelect>
-                    </MudItem>
-                }
-                @if (model.MovementType == StockMovementType.Entrada && movementLot is null)
-                {
-                    <MudItem xs="12" sm="6" lg="4">
-                        <MudTextField ShrinkLabel="true" T="string"
-                                      @bind-Value="model.MovementLot"
-                                      Label="Lote nuevo"
-                                      MaxLength="40"
-                                      Variant="Variant.Outlined"
-                                      Margin="MudBlazor.Margin.Dense" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" lg="4">
-                        <MudDatePicker ShrinkLabel="true" @bind-Date="movementExpirationDate"
-                                       Label="Vencimiento"
-                                       Variant="Variant.Outlined"
-                                       Margin="MudBlazor.Margin.Dense"
-                                       DateFormat="dd/MM/yyyy"
-                                       Clearable="true" />
-                    </MudItem>
-                }
-                @if (movementLot is not null)
-                {
-                    <MudItem xs="12">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            Lote @movementLot.Lot · @FormatLotExpiration(movementLot.Expiration) ·
-                            disponible @movementLot.Quantity.ToString("N2", Culture)
-                        </MudText>
-                    </MudItem>
-                }
-                else if (model.MovementType == StockMovementType.Salida && productLots.Count > 0)
-                {
-                    <MudItem xs="12">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            Automático (FEFO): descuenta primero el lote que vence antes.
-                        </MudText>
-                    </MudItem>
-                }
                 <MudItem xs="12" sm="6" lg="4">
                     <MudNumericField ShrinkLabel="true" T="decimal"
                                      @bind-Value="model.MovementQuantity"
@@ -536,106 +508,181 @@
                                      Margin="MudBlazor.Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">
-                        @MovementEquivalenceText()
-                    </MudText>
+                    <MudButton Variant="Variant.Text"
+                               Color="Color.Default"
+                               StartIcon="@(movementLotsExpanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                               OnClick="@(() => movementLotsExpanded = !movementLotsExpanded)">
+                        Lotes y vencimiento
+                    </MudButton>
+                    <MudCollapse Expanded="movementLotsExpanded">
+                        <div class="pt-1 pb-2">
+                        <MudGrid>
+                            @if (productLots.Count > 0)
+                            {
+                                <MudItem xs="12" sm="6" lg="4">
+                                    <MudSelect ShrinkLabel="true" T="LotSelection"
+                                               Value="movementLotSelection"
+                                               ValueChanged="OnMovementLotChanged"
+                                               ToStringFunc="@(option => option.Label)"
+                                               Label="@(model.MovementType == StockMovementType.Entrada ? "Lote" : "Lote de salida")"
+                                               Variant="Variant.Outlined"
+                                               Margin="MudBlazor.Margin.Dense"
+                                               FullWidth="true">
+                                        @foreach (var option in movementLotOptions)
+                                        {
+                                            <MudSelectItem T="LotSelection" Value="@option">@option.Label</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudItem>
+                            }
+                            @if (model.MovementType == StockMovementType.Entrada && movementLot is null)
+                            {
+                                <MudItem xs="12" sm="6" lg="4">
+                                    <MudTextField ShrinkLabel="true" T="string"
+                                                  @bind-Value="model.MovementLot"
+                                                  Label="Lote nuevo"
+                                                  MaxLength="40"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="MudBlazor.Margin.Dense" />
+                                </MudItem>
+                                <MudItem xs="12" sm="6" lg="4">
+                                    <MudDatePicker ShrinkLabel="true" @bind-Date="movementExpirationDate"
+                                                   Label="Vencimiento"
+                                                   Variant="Variant.Outlined"
+                                                   Margin="MudBlazor.Margin.Dense"
+                                                   DateFormat="dd/MM/yyyy"
+                                                   Clearable="true" />
+                                </MudItem>
+                            }
+                            @if (movementLot is not null)
+                            {
+                                <MudItem xs="12">
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                        Lote @movementLot.Lot · @FormatLotExpiration(movementLot.Expiration) ·
+                                        disponible @movementLot.Quantity.ToString("N2", Culture)
+                                    </MudText>
+                                </MudItem>
+                            }
+                            else if (model.MovementType == StockMovementType.Salida && productLots.Count > 0)
+                            {
+                                <MudItem xs="12">
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                        Automático (FEFO): descuenta primero el lote que vence antes.
+                                    </MudText>
+                                </MudItem>
+                            }
+                        </MudGrid>
+                        </div>
+                    </MudCollapse>
                 </MudItem>
                 }
-                <MudItem xs="12" sm="6" lg="4">
-                    <MudNumericField ShrinkLabel="true" T="decimal"
-                                     For="() => model.StockMinimo"
-                                     @bind-Value="model.StockMinimo"
-                                     Label="Stock mínimo (unidad base)"
-                                     Min="0"
-                                     Step="1"
-                                     Format="0.####"
-                                     Variant="Variant.Outlined"
-                                     Margin="MudBlazor.Margin.Dense" />
+                <MudItem xs="12">
+                    <MudButton Variant="Variant.Text"
+                               Color="Color.Default"
+                               StartIcon="@(stockConfigExpanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                               OnClick="@(() => stockConfigExpanded = !stockConfigExpanded)">
+                        Stock y clasificación
+                    </MudButton>
+                    <MudCollapse Expanded="stockConfigExpanded">
+                        <MudGrid>
+                            <MudItem xs="12" sm="6" lg="4">
+                                <MudNumericField ShrinkLabel="true" T="decimal"
+                                                 For="() => model.StockMinimo"
+                                                 @bind-Value="model.StockMinimo"
+                                                 Label="Stock mínimo (unidad base)"
+                                                 Min="0"
+                                                 Step="1"
+                                                 Format="0.####"
+                                                 Variant="Variant.Outlined"
+                                                 Margin="MudBlazor.Margin.Dense" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6" lg="4">
+                                <MudNumericField ShrinkLabel="true" T="decimal"
+                                                 For="() => model.StockMaximo"
+                                                 @bind-Value="model.StockMaximo"
+                                                 Label="Stock máximo (unidad base)"
+                                                 Min="0"
+                                                 Step="1"
+                                                 Format="0.####"
+                                                 Variant="Variant.Outlined"
+                                                 Margin="MudBlazor.Margin.Dense" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6" lg="4">
+                                <MudSelect ShrinkLabel="true" T="int?"
+                                           For="() => model.IdCategory"
+                                           @bind-Value="model.IdCategory"
+                                            Label="Categoría"
+                                            Variant="Variant.Outlined"
+                                            Margin="MudBlazor.Margin.Dense"
+                                            Clearable="true">
+                                    @foreach (var option in Categories)
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            <MudItem xs="12" sm="6" lg="4">
+                                <MudSelect ShrinkLabel="true" T="int?"
+                                           For="() => model.IdBrand"
+                                           @bind-Value="model.IdBrand"
+                                            Label="Marca"
+                                            Variant="Variant.Outlined"
+                                            Margin="MudBlazor.Margin.Dense"
+                                            Clearable="true">
+                                    @foreach (var option in Brands)
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            <MudItem xs="12" sm="6" lg="4">
+                                <MudSelect ShrinkLabel="true" T="int?"
+                                           For="() => model.IdUnit"
+                                           @bind-Value="model.IdUnit"
+                                            Label="Unidad de medida"
+                                            Variant="Variant.Outlined"
+                                            Margin="MudBlazor.Margin.Dense"
+                                            Clearable="true">
+                                    @foreach (var option in Units)
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            <MudItem xs="12" sm="6" lg="4">
+                                <MudSelect ShrinkLabel="true" T="int?"
+                                           For="() => model.IdTribute"
+                                           @bind-Value="model.IdTribute"
+                                            Label="Tributo"
+                                            Variant="Variant.Outlined"
+                                            Margin="MudBlazor.Margin.Dense"
+                                            Clearable="true">
+                                    @foreach (var option in Tributes)
+                                    {
+                                        <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            @if (IsPackageModel)
+                            {
+                                <MudItem xs="12">
+                                    <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true">
+                                        Los paquetes son inventariables. Su stock se crea al armar el paquete.
+                                    </MudAlert>
+                                </MudItem>
+                            }
+                            else
+                            {
+                                <MudItem xs="12">
+                                    <MudCheckBox T="bool"
+                                                 For="() => model.IsInventoryTracked"
+                                                 @bind-Value="model.IsInventoryTracked"
+                                                 Label="Producto inventariable" />
+                                </MudItem>
+                            }
+                        </MudGrid>
+                    </MudCollapse>
                 </MudItem>
-                <MudItem xs="12" sm="6" lg="4">
-                    <MudNumericField ShrinkLabel="true" T="decimal"
-                                     For="() => model.StockMaximo"
-                                     @bind-Value="model.StockMaximo"
-                                     Label="Stock máximo (unidad base)"
-                                     Min="0"
-                                     Step="1"
-                                     Format="0.####"
-                                     Variant="Variant.Outlined"
-                                     Margin="MudBlazor.Margin.Dense" />
-                </MudItem>
-                <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect ShrinkLabel="true" T="int?"
-                               For="() => model.IdCategory"
-                               @bind-Value="model.IdCategory"
-                                Label="Categoría"
-                                Variant="Variant.Outlined"
-                                Margin="MudBlazor.Margin.Dense"
-                                Clearable="true">
-                        @foreach (var option in Categories)
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect ShrinkLabel="true" T="int?"
-                               For="() => model.IdBrand"
-                               @bind-Value="model.IdBrand"
-                                Label="Marca"
-                                Variant="Variant.Outlined"
-                                Margin="MudBlazor.Margin.Dense"
-                                Clearable="true">
-                        @foreach (var option in Brands)
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect ShrinkLabel="true" T="int?"
-                               For="() => model.IdUnit"
-                               @bind-Value="model.IdUnit"
-                                Label="Unidad de medida"
-                                Variant="Variant.Outlined"
-                                Margin="MudBlazor.Margin.Dense"
-                                Clearable="true">
-                        @foreach (var option in Units)
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                <MudItem xs="12" sm="6" lg="4">
-                    <MudSelect ShrinkLabel="true" T="int?"
-                               For="() => model.IdTribute"
-                               @bind-Value="model.IdTribute"
-                                Label="Tributo"
-                                Variant="Variant.Outlined"
-                                Margin="MudBlazor.Margin.Dense"
-                                Clearable="true">
-                        @foreach (var option in Tributes)
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)option.Id)">@option.Name</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                @if (IsPackageModel)
-                {
-                    <MudItem xs="12">
-                        <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true">
-                            Los paquetes son inventariables. Su stock se crea al armar el paquete.
-                        </MudAlert>
-                    </MudItem>
-                }
-                else
-                {
-                    <MudItem xs="12">
-                        <MudCheckBox T="bool"
-                                     For="() => model.IsInventoryTracked"
-                                     @bind-Value="model.IsInventoryTracked"
-                                     Label="Producto inventariable" />
-                    </MudItem>
-                }
             </MudGrid>
         </MudForm>
     </DialogContent>
@@ -684,8 +731,23 @@
     private int? existingBaseId;
     private string? treeError;
     private decimal rootCost;
+    private bool saleConfigExpanded;
+    private bool presentationsExpanded;
+    private bool movementLotsExpanded;
+    private bool stockConfigExpanded;
     private readonly List<PackageComponentRow> packageComponentRows = [];
     private string? packageComponentError;
+
+    private string PresentationsHelpText => isEdit
+        ? "La primera fila es la presentación principal. Agregue niveles inferiores con el botón +. "
+          + "La unidad base es la hoja más pequeña. En un producto existente, el botón + sobre la unidad base "
+          + "agrega una presentación que la contiene."
+        : "La primera fila es la presentación principal. Agregue niveles inferiores con el botón +. "
+          + "La unidad base es la hoja más pequeña.";
+
+    private string MovementHelpText
+        => $"La cantidad se registrará en {PrincipalPresentation?.Name} (presentación principal) "
+           + $"y se convertirá a {BasePresentation?.Name}.";
 
     private DateTime? movementExpirationDate
     {
@@ -1415,6 +1477,18 @@
         }
     }
 
+    private void OnPrincipalPriceChanged(decimal value)
+    {
+        if (PrincipalPresentation is not null)
+        {
+            UpdatePresentationPrice(PrincipalPresentation, value);
+        }
+        else
+        {
+            model.BasePrice = decimal.Clamp(value, 0m, 99999999.99m);
+        }
+    }
+
     private void OnPresentationNameChanged(PresentationRow row, string? value)
         => row.Name = value ?? string.Empty;
 
@@ -1642,24 +1716,6 @@
                 : $"1 {row.Name} = {FormatFactor(row.FactorBase)} {baseRow.Name}")
             .ToList();
         return parts.Count == 0 ? string.Empty : $"Equivalencias: {string.Join(" · ", parts)}";
-    }
-
-    private string MovementEquivalenceText()
-    {
-        var selected = isEdit ? movementPresentation : PrincipalPresentation;
-        var baseRow = BasePresentation;
-        if (selected is null || baseRow is null)
-        {
-            return string.Empty;
-        }
-
-        var available = selected.FactorBase > 0m
-            ? model.CurrentStock / selected.FactorBase
-            : model.CurrentStock;
-        var movementBase = model.MovementQuantity * selected.FactorBase;
-        return $"Stock actual: {FormatQuantity(available)} {selected.Name} "
-               + $"({FormatQuantity(model.CurrentStock)} {baseRow.Name}). "
-               + $"Movimiento: {FormatQuantity(movementBase)} {baseRow.Name}.";
     }
 
     private IReadOnlyList<ProductPresentationNodeDraft> BuildPresentationDrafts()

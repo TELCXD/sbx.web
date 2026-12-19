@@ -1,5 +1,6 @@
 using System.Data;
 using Sbx.Application.Abstractions;
+using Sbx.Application.Cash;
 using Sbx.Application.CreditNotes;
 using Sbx.Application.Integrations;
 using Sbx.Application.Inventory;
@@ -20,12 +21,13 @@ public class CreateCreditNoteHandlerTests
         var handler = CreateHandler(repository, stock, session);
 
         var result = await handler.ExecuteAsync(
-            new CreateCreditNoteCommand(1, sale.IdVenta, "Devolución completa"),
+            FullCommand(sale, "Devolución completa"),
             CancellationToken.None);
 
         Assert.Equal(5, result.IdNotaCredito);
         Assert.Equal("N1", result.Number);
         Assert.Equal(500m, result.Total);
+        Assert.True(result.SaleAnnuled);
         Assert.NotNull(repository.Created);
         Assert.Equal(2, repository.Created.Lines.Count);
         Assert.True(repository.Annuled);
@@ -43,6 +45,172 @@ public class CreateCreditNoteHandlerTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_PartialLine_CreatesOnlySelectedLineAndKeepsSaleFacturada()
+    {
+        var sale = CreateSale();
+        var repository = new FakeCreditNoteRepository(sale);
+        var stock = new FakeStockRepository();
+        var session = new FakeSession();
+        var handler = CreateHandler(repository, stock, session);
+
+        var result = await handler.ExecuteAsync(
+            new CreateCreditNoteCommand(
+                1,
+                sale.IdVenta,
+                "Devolución parcial",
+                [new CreateCreditNoteLineCommand(1, 1m)],
+                2),
+            CancellationToken.None);
+
+        Assert.False(result.SaleAnnuled);
+        Assert.Equal(100m, result.Total);
+        Assert.NotNull(repository.Created);
+        Assert.False(repository.Annuled);
+        Assert.Equal(2, repository.Created.IdMetodoPago);
+        var noteLine = Assert.Single(repository.Created.Lines);
+        Assert.Equal(1, noteLine.IdDetalleVenta);
+        Assert.Equal(1m, noteLine.Quantity);
+        Assert.Equal(1m, noteLine.BaseQuantity);
+        Assert.True(session.Committed);
+        Assert.NotNull(stock.LastReceipt);
+        var stockLine = Assert.Single(stock.LastReceipt.Lines);
+        Assert.Equal(1, stockLine.IdProducto);
+        Assert.Equal(1m, stockLine.Quantity);
+        Assert.Equal(1m, stockLine.CantidadBase);
+        Assert.Equal(1m, stockLine.CantidadPresentacion);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_PartialQuantity_ProratesDiscountAndTaxAndCompletesExactlyAcrossNotes()
+    {
+        var sale = new CreditNoteSaleDto(
+            10,
+            "FV25",
+            new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc),
+            "Cliente",
+            "Vendedor",
+            "FACTURADA",
+            285m,
+            [
+                new CreditNoteSaleLineDto(
+                    1,
+                    1,
+                    "SKU-1",
+                    "BAR-1",
+                    "Producto",
+                    3m,
+                    "UND",
+                    100m,
+                    30m,
+                    15m,
+                    "IVA",
+                    100m,
+                    null,
+                    true,
+                    BaseQuantity: 3m,
+                    Lot: "LOTE-1",
+                    RemainingQuantity: 3m)
+            ],
+            "admin",
+            2);
+
+        var firstRepository = new FakeCreditNoteRepository(sale);
+        var firstHandler = CreateHandler(firstRepository, new FakeStockRepository(), new FakeSession());
+        var firstResult = await firstHandler.ExecuteAsync(
+            new CreateCreditNoteCommand(
+                1,
+                sale.IdVenta,
+                "Devolución parcial",
+                [new CreateCreditNoteLineCommand(1, 1m)]),
+            CancellationToken.None);
+
+        Assert.False(firstResult.SaleAnnuled);
+        Assert.Equal(95m, firstResult.Total);
+        var firstLine = Assert.Single(firstRepository.Created!.Lines);
+        Assert.Equal(1m, firstLine.Quantity);
+        Assert.Equal(1m, firstLine.BaseQuantity);
+        Assert.Equal(10m, firstLine.DiscountAmount);
+        Assert.Equal(5m, firstLine.TaxAmount);
+
+        var partiallyCreditedSale = sale with
+        {
+            Lines =
+            [
+                sale.Lines[0] with
+                {
+                    CreditedQuantity = 1m,
+                    RemainingQuantity = 2m,
+                    CreditedBaseQuantity = 1m,
+                    CreditedDiscountAmount = 10m,
+                    CreditedTaxAmount = 5m
+                }
+            ]
+        };
+        var secondRepository = new FakeCreditNoteRepository(partiallyCreditedSale);
+        var secondHandler = CreateHandler(secondRepository, new FakeStockRepository(), new FakeSession());
+        var secondResult = await secondHandler.ExecuteAsync(
+            new CreateCreditNoteCommand(
+                1,
+                sale.IdVenta,
+                "Devolución parcial restante",
+                [new CreateCreditNoteLineCommand(1, 2m)]),
+            CancellationToken.None);
+
+        Assert.True(secondResult.SaleAnnuled);
+        Assert.Equal(190m, secondResult.Total);
+        var secondLine = Assert.Single(secondRepository.Created!.Lines);
+        Assert.Equal(2m, secondLine.Quantity);
+        Assert.Equal(2m, secondLine.BaseQuantity);
+        Assert.Equal(20m, secondLine.DiscountAmount);
+        Assert.Equal(10m, secondLine.TaxAmount);
+        Assert.Equal(30m, firstLine.DiscountAmount + secondLine.DiscountAmount);
+        Assert.Equal(15m, firstLine.TaxAmount + secondLine.TaxAmount);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AfterPartialCreditOfOneLine_CanCreditRemainingLine()
+    {
+        var sale = CreateSale();
+        var firstCredit = new CreditNoteSaleDto(
+            sale.IdVenta,
+            sale.Number,
+            sale.CreationDate,
+            sale.ClientName,
+            sale.SellerName,
+            sale.Estado,
+            sale.Total,
+            [
+                sale.Lines[0] with
+                {
+                    CreditedQuantity = 1m,
+                    RemainingQuantity = 1m,
+                    CreditedBaseQuantity = 1m
+                },
+                sale.Lines[1] with
+                {
+                    CreditedQuantity = 3m,
+                    RemainingQuantity = 0m,
+                    CreditedBaseQuantity = 3m
+                }
+            ],
+            sale.UserActionName);
+        var repository = new FakeCreditNoteRepository(firstCredit);
+        var handler = CreateHandler(repository, new FakeStockRepository(), new FakeSession());
+
+        var result = await handler.ExecuteAsync(
+            new CreateCreditNoteCommand(
+                1,
+                sale.IdVenta,
+                "Devolución restante",
+                [new CreateCreditNoteLineCommand(1, 1m)]),
+            CancellationToken.None);
+
+        Assert.True(result.SaleAnnuled);
+        Assert.True(repository.Annuled);
+        Assert.Equal(1, Assert.Single(repository.Created!.Lines).IdDetalleVenta);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_UsesNoExpirationWhenLineHasNoExpiration()
     {
         var sale = CreateSale(noExpiration: true);
@@ -51,7 +219,7 @@ public class CreateCreditNoteHandlerTests
         var handler = CreateHandler(repository, stock, new FakeSession());
 
         await handler.ExecuteAsync(
-            new CreateCreditNoteCommand(1, sale.IdVenta, "Devolución"),
+            FullCommand(sale, "Devolución"),
             CancellationToken.None);
 
         Assert.NotNull(stock.LastReceipt);
@@ -67,7 +235,7 @@ public class CreateCreditNoteHandlerTests
         var handler = CreateHandler(repository, stock, new FakeSession());
 
         await handler.ExecuteAsync(
-            new CreateCreditNoteCommand(1, sale.IdVenta, "Devolución"),
+            FullCommand(sale, "Devolución"),
             CancellationToken.None);
 
         Assert.NotNull(stock.LastReceipt);
@@ -84,7 +252,7 @@ public class CreateCreditNoteHandlerTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.ExecuteAsync(
-                new CreateCreditNoteCommand(1, sale.IdVenta, "Devolución"),
+                FullCommand(sale, "Devolución"),
                 CancellationToken.None));
 
         Assert.Null(repository.Created);
@@ -92,20 +260,85 @@ public class CreateCreditNoteHandlerTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_RejectsExistingCreditNote()
+    public async Task ExecuteAsync_RejectsQuantityGreaterThanRemaining()
     {
         var sale = CreateSale();
-        var repository = new FakeCreditNoteRepository(sale) { Exists = true };
+        var partiallyCreditedSale = sale with
+        {
+            Lines =
+            [
+                sale.Lines[0] with
+                {
+                    CreditedQuantity = 1m,
+                    RemainingQuantity = 1m,
+                    CreditedBaseQuantity = 1m
+                },
+                sale.Lines[1]
+            ]
+        };
+        var repository = new FakeCreditNoteRepository(partiallyCreditedSale);
         var session = new FakeSession();
         var handler = CreateHandler(repository, new FakeStockRepository(), session);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.ExecuteAsync(
-                new CreateCreditNoteCommand(1, sale.IdVenta, "Devolución"),
+                new CreateCreditNoteCommand(
+                    1,
+                    sale.IdVenta,
+                    "Devolución",
+                    [new CreateCreditNoteLineCommand(1, 2m)]),
                 CancellationToken.None));
 
         Assert.Null(repository.Created);
         Assert.True(session.RolledBack);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RejectsLineThatDoesNotBelongToSale()
+    {
+        var sale = CreateSale();
+        var repository = new FakeCreditNoteRepository(sale);
+        var session = new FakeSession();
+        var handler = CreateHandler(repository, new FakeStockRepository(), session);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.ExecuteAsync(
+                new CreateCreditNoteCommand(
+                    1,
+                    sale.IdVenta,
+                    "Devolución",
+                    [new CreateCreditNoteLineCommand(999, 1m)]),
+                CancellationToken.None));
+
+        Assert.Null(repository.Created);
+        Assert.True(session.RolledBack);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RejectsDuplicateLineSelectionAndEmptySelection()
+    {
+        var sale = CreateSale();
+        var repository = new FakeCreditNoteRepository(sale);
+        var handler = CreateHandler(repository, new FakeStockRepository(), new FakeSession());
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            handler.ExecuteAsync(
+                new CreateCreditNoteCommand(
+                    1,
+                    sale.IdVenta,
+                    "Devolución",
+                    [
+                        new CreateCreditNoteLineCommand(1, 1m),
+                        new CreateCreditNoteLineCommand(1, 1m)
+                    ]),
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            handler.ExecuteAsync(
+                new CreateCreditNoteCommand(1, sale.IdVenta, "Devolución", []),
+                CancellationToken.None));
+
+        Assert.Null(repository.Created);
     }
 
     [Fact]
@@ -117,7 +350,7 @@ public class CreateCreditNoteHandlerTests
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
             handler.ExecuteAsync(
-                new CreateCreditNoteCommand(1, sale.IdVenta, "   "),
+                FullCommand(sale, "   "),
                 CancellationToken.None));
 
         Assert.Null(repository.Created);
@@ -136,7 +369,7 @@ public class CreateCreditNoteHandlerTests
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             handler.ExecuteAsync(
-                new CreateCreditNoteCommand(1, sale.IdVenta, "Devolución"),
+                FullCommand(sale, "Devolución"),
                 CancellationToken.None));
 
         Assert.Null(repository.Created);
@@ -154,7 +387,7 @@ public class CreateCreditNoteHandlerTests
             new FakeCurrentUser { IsAdmin = false, UserId = 9, CanCreate = true });
 
         await handler.ExecuteAsync(
-            new CreateCreditNoteCommand(1, sale.IdVenta, "Devolución"),
+            FullCommand(sale, "Devolución"),
             CancellationToken.None);
 
         Assert.Equal(9, repository.LastIdUser);
@@ -168,7 +401,7 @@ public class CreateCreditNoteHandlerTests
         var handler = CreateHandler(repository, new FakeStockRepository(), new FakeSession());
 
         await handler.ExecuteAsync(
-            new CreateCreditNoteCommand(1, sale.IdVenta, "Devolución"),
+            FullCommand(sale, "Devolución"),
             CancellationToken.None);
 
         Assert.Null(repository.LastIdUser);
@@ -178,14 +411,203 @@ public class CreateCreditNoteHandlerTests
     [Fact]
     public async Task ExecuteAsync_PackageSale_RestoresComponentsInsteadOfPackage()
     {
-        var sale = new CreditNoteSaleDto(
+        var sale = CreatePackageSale(quantity: 2m);
+        var repository = new FakeCreditNoteRepository(sale);
+        var stock = new FakeStockRepository();
+        var assemblyRepository = CreateAssemblyRepository();
+        var handler = CreateHandler(
+            repository,
+            stock,
+            new FakeSession(),
+            assemblyRepository: assemblyRepository);
+
+        await handler.ExecuteAsync(
+            FullCommand(sale, "Devolución"),
+            CancellationToken.None);
+
+        Assert.True(repository.Annuled);
+        Assert.NotNull(stock.LastReceipt);
+        Assert.Equal(2, stock.LastReceipt.Lines.Count);
+        Assert.DoesNotContain(stock.LastReceipt.Lines, line => line.IdProducto == 10);
+        Assert.Contains(stock.LastReceipt.Lines, line =>
+            line.IdProducto == 1 && line.Quantity == 4m && line.Lot == "L1");
+        Assert.Contains(stock.LastReceipt.Lines, line =>
+            line.IdProducto == 2 && line.Quantity == 6m && line.Lot == "L2");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_PartialPackageSale_RestoresProportionalComponents()
+    {
+        var sale = CreatePackageSale(quantity: 2m);
+        var repository = new FakeCreditNoteRepository(sale);
+        var stock = new FakeStockRepository();
+        var handler = CreateHandler(
+            repository,
+            stock,
+            new FakeSession(),
+            assemblyRepository: CreateAssemblyRepository());
+
+        var result = await handler.ExecuteAsync(
+            new CreateCreditNoteCommand(
+                1,
+                sale.IdVenta,
+                "Devolución parcial",
+                [new CreateCreditNoteLineCommand(1, 1m)]),
+            CancellationToken.None);
+
+        Assert.False(result.SaleAnnuled);
+        Assert.False(repository.Annuled);
+        Assert.NotNull(stock.LastReceipt);
+        Assert.Equal(2, stock.LastReceipt.Lines.Count);
+        Assert.Contains(stock.LastReceipt.Lines, line =>
+            line.IdProducto == 1 && line.Quantity == 2m && line.Lot == "L1");
+        Assert.Contains(stock.LastReceipt.Lines, line =>
+            line.IdProducto == 2 && line.Quantity == 3m && line.Lot == "L2");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CashRefundGreaterThanAvailableCash_RejectsAndRollsBack()
+    {
+        var sale = CreateSale();
+        var repository = new FakeCreditNoteRepository(sale) { IsCashMethod = true };
+        var stock = new FakeStockRepository();
+        var session = new FakeSession();
+        var cashRepository = new FakeCashRepository(
+            OpenCashSession(openingAmount: 100m),
+            CreateCashTotals(cash: 50m));
+        var handler = CreateHandler(repository, stock, session, cashRepository: cashRepository);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.ExecuteAsync(
+                new CreateCreditNoteCommand(
+                    1,
+                    sale.IdVenta,
+                    "Devolución en efectivo",
+                    [
+                        new CreateCreditNoteLineCommand(1, 2m),
+                        new CreateCreditNoteLineCommand(2, 3m)
+                    ],
+                    1),
+                CancellationToken.None));
+
+        Assert.Null(repository.Created);
+        Assert.False(repository.Annuled);
+        Assert.Null(stock.LastReceipt);
+        Assert.True(session.RolledBack);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CashRefundEqualAvailableCash_AllowsCreditNote()
+    {
+        var sale = CreateSale();
+        var repository = new FakeCreditNoteRepository(sale) { IsCashMethod = true };
+        var cashRepository = new FakeCashRepository(
+            OpenCashSession(openingAmount: 100m),
+            CreateCashTotals());
+        var handler = CreateHandler(
+            repository,
+            new FakeStockRepository(),
+            new FakeSession(),
+            cashRepository: cashRepository);
+
+        var result = await handler.ExecuteAsync(
+            new CreateCreditNoteCommand(
+                1,
+                sale.IdVenta,
+                "Devolución en efectivo",
+                [new CreateCreditNoteLineCommand(1, 1m)],
+                1),
+            CancellationToken.None);
+
+        Assert.Equal(100m, result.Total);
+        Assert.NotNull(repository.Created);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_NonCashRefundGreaterThanAvailableCash_AllowsCreditNote()
+    {
+        var sale = CreateSale();
+        var repository = new FakeCreditNoteRepository(sale);
+        var cashRepository = new FakeCashRepository(
+            OpenCashSession(openingAmount: 0m),
+            CreateCashTotals(cash: -200m));
+        var handler = CreateHandler(
+            repository,
+            new FakeStockRepository(),
+            new FakeSession(),
+            cashRepository: cashRepository);
+
+        var result = await handler.ExecuteAsync(
+            new CreateCreditNoteCommand(
+                1,
+                sale.IdVenta,
+                "Devolución por transferencia",
+                [new CreateCreditNoteLineCommand(1, 1m)],
+                2),
+            CancellationToken.None);
+
+        Assert.Equal(100m, result.Total);
+        Assert.NotNull(repository.Created);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CashRefundWithoutOpenCashSession_RejectsCreditNote()
+    {
+        var sale = CreateSale();
+        var repository = new FakeCreditNoteRepository(sale) { IsCashMethod = true };
+        var session = new FakeSession();
+        var cashRepository = new FakeCashRepository(null, CreateCashTotals());
+        var handler = CreateHandler(repository, new FakeStockRepository(), session, cashRepository: cashRepository);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            handler.ExecuteAsync(
+                new CreateCreditNoteCommand(
+                    1,
+                    sale.IdVenta,
+                    "Devolución en efectivo",
+                    [new CreateCreditNoteLineCommand(1, 1m)],
+                    1),
+                CancellationToken.None));
+
+        Assert.Null(repository.Created);
+        Assert.True(session.RolledBack);
+    }
+
+    private static CashSessionDto OpenCashSession(decimal openingAmount)
+        => new(
+            10,
+            1,
+            2,
+            new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc),
+            openingAmount,
+            null,
+            null,
+            "ABIERTA");
+
+    private static CashTotals CreateCashTotals(
+        decimal cash = 0m,
+        decimal cashOut = 0m,
+        decimal sales = 0m)
+        => new(
+            Sales: sales,
+            Cash: cash,
+            Nequi: 0m,
+            DaviPlata: 0m,
+            BancolombiaQr: 0m,
+            Transferencia: 0m,
+            TarjetaCredito: 0m,
+            TarjetaDebito: 0m,
+            CashOut: cashOut);
+
+    private static CreditNoteSaleDto CreatePackageSale(decimal quantity)
+        => new(
             10,
             "FV25",
             new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc),
             "Cliente",
             "Vendedor",
             "FACTURADA",
-            2000m,
+            1000m * quantity,
             [
                 new CreditNoteSaleLineDto(
                     1,
@@ -193,7 +615,7 @@ public class CreateCreditNoteHandlerTests
                     "PKG-1",
                     "ARM-000001",
                     "Ancheta",
-                    2m,
+                    quantity,
                     "UND",
                     1000m,
                     0m,
@@ -202,14 +624,15 @@ public class CreateCreditNoteHandlerTests
                     800m,
                     null,
                     true,
-                    BaseQuantity: 2m,
+                    BaseQuantity: quantity,
                     Lot: "ARM-000001",
-                    TipoProducto: "Paquete")
+                    TipoProducto: "Paquete",
+                    RemainingQuantity: quantity)
             ],
             "admin");
-        var repository = new FakeCreditNoteRepository(sale);
-        var stock = new FakeStockRepository();
-        var assemblyRepository = new FakePackageAssemblyRepository
+
+    private static FakePackageAssemblyRepository CreateAssemblyRepository()
+        => new()
         {
             Assembly = new PackageAssemblyDto(
                 1,
@@ -228,23 +651,19 @@ public class CreateCreditNoteHandlerTests
                         2, null, null, 1m, 6m, 3m, 200m, "L2", new DateOnly(2027, 2, 1))
                 ])
         };
-        var handler = CreateHandler(
-            repository,
-            stock,
-            new FakeSession(),
-            assemblyRepository: assemblyRepository);
 
-        await handler.ExecuteAsync(
-            new CreateCreditNoteCommand(1, sale.IdVenta, "Devolución"),
-            CancellationToken.None);
-
-        Assert.NotNull(stock.LastReceipt);
-        Assert.Equal(2, stock.LastReceipt.Lines.Count);
-        Assert.DoesNotContain(stock.LastReceipt.Lines, line => line.IdProducto == 10);
-        Assert.Contains(stock.LastReceipt.Lines, line =>
-            line.IdProducto == 1 && line.Quantity == 4m && line.Lot == "L1");
-        Assert.Contains(stock.LastReceipt.Lines, line =>
-            line.IdProducto == 2 && line.Quantity == 6m && line.Lot == "L2");
+    private static CreateCreditNoteCommand FullCommand(
+        CreditNoteSaleDto sale,
+        string motivo)
+    {
+        var lines = sale.Lines
+            .Select(line =>
+            {
+                var remaining = line.Quantity - line.CreditedQuantity;
+                return new CreateCreditNoteLineCommand(line.IdDetalleVenta, remaining);
+            })
+            .ToList();
+        return new CreateCreditNoteCommand(1, sale.IdVenta, motivo, lines);
     }
 
     private static CreateCreditNoteHandler CreateHandler(
@@ -252,7 +671,8 @@ public class CreateCreditNoteHandlerTests
         FakeStockRepository stock,
         FakeSession session,
         FakeCurrentUser? currentUser = null,
-        IPackageAssemblyRepository? assemblyRepository = null)
+        IPackageAssemblyRepository? assemblyRepository = null,
+        ICashRepository? cashRepository = null)
         => new(
             session,
             new FakeClock(),
@@ -260,7 +680,8 @@ public class CreateCreditNoteHandlerTests
             repository,
             new FakeNumberingRepository(),
             stock,
-            assemblyRepository);
+            assemblyRepository,
+            cashRepository);
 
     private static CreditNoteSaleDto CreateSale(
         string estado = "FACTURADA",
@@ -291,7 +712,9 @@ public class CreateCreditNoteHandlerTests
                     100m,
                     noExpiration ? null : expiration ?? new DateOnly(2027, 1, 15),
                     true,
-                    Lot: lot ?? ""),
+                    BaseQuantity: 2m,
+                    Lot: lot ?? "",
+                    RemainingQuantity: 2m),
                 new CreditNoteSaleLineDto(
                     2,
                     2,
@@ -306,15 +729,17 @@ public class CreateCreditNoteHandlerTests
                     "No aplica",
                     0m,
                     null,
-                    false)
+                    false,
+                    BaseQuantity: 3m,
+                    RemainingQuantity: 3m)
             ],
             "admin");
 
     private sealed class FakeCreditNoteRepository(CreditNoteSaleDto sale) : ICreditNoteRepository
     {
-        public bool Exists { get; init; }
         public CreditNote? Created { get; private set; }
         public bool Annuled { get; private set; }
+        public bool IsCashMethod { get; init; }
         public int? LastIdUser { get; private set; }
         public bool LastForUpdate { get; private set; }
 
@@ -340,12 +765,10 @@ public class CreateCreditNoteHandlerTests
             return Task.FromResult<CreditNoteSaleDto?>(sale);
         }
 
-        public Task<bool> ExistsForSaleAsync(
-            int tenantId,
-            int idTienda,
-            int idVenta,
+        public Task<bool> IsCashPaymentMethodAsync(
+            int idMetodoPago,
             CancellationToken cancellationToken)
-            => Task.FromResult(Exists);
+            => Task.FromResult(IsCashMethod);
 
         public Task<int> CreateAsync(
             CreditNote creditNote,
@@ -382,6 +805,46 @@ public class CreateCreditNoteHandlerTests
             int tenantId,
             int idTienda,
             int idNotaCredito,
+            int? idUser,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }
+
+    private sealed class FakeCashRepository(CashSessionDto? open, CashTotals totals) : ICashRepository
+    {
+        public Task<CashSessionDto?> GetOpenAsync(
+            int idTienda,
+            int idUser,
+            CancellationToken cancellationToken)
+            => Task.FromResult(open);
+
+        public Task<int> OpenAsync(OpenCashCommand command, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task CloseAsync(
+            CloseCashCommand command,
+            int sessionId,
+            CashTotals totals,
+            decimal difference,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<CashTotals> GetTotalsAsync(
+            int idTienda,
+            int sessionId,
+            CancellationToken cancellationToken)
+            => Task.FromResult(totals);
+
+        public Task<IReadOnlyList<CashSessionListItem>> ListAsync(
+            int idTienda,
+            int? idUser,
+            int take,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<CashSessionDetailDto?> GetByIdAsync(
+            int idTienda,
+            int sessionId,
             int? idUser,
             CancellationToken cancellationToken)
             => throw new NotSupportedException();

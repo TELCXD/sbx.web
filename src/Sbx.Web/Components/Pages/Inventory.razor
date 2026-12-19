@@ -42,7 +42,7 @@
                                  Margin="Margin.Dense"
                                  Clearable="true"
                                  MinCharacters="0"
-                                 MaxItems="20"
+                                 MaxItems="50"
                                  DebounceInterval="150"
                                  ShowProgressIndicator="true"
                                  FullWidth="true" />
@@ -208,7 +208,7 @@
                              Margin="Margin.Dense"
                              Clearable="true"
                              MinCharacters="0"
-                             MaxItems="20"
+                             MaxItems="50"
                              DebounceInterval="150"
                              ShowProgressIndicator="true"
                              Style="min-width: 300px; max-width: 420px;" />
@@ -395,12 +395,12 @@
                                  SearchFunc="@SearchKardexProductsAsync"
                                  ToStringFunc="@FormatKardexProduct"
                                  Label="Producto"
-                                 Placeholder="Nombre, SKU, código o IdProducto..."
+                                 Placeholder="Nombre, SKU, código o #ID..."
                                  Variant="Variant.Outlined"
                                  Margin="Margin.Dense"
                                  Clearable="true"
                                  MinCharacters="0"
-                                 MaxItems="20"
+                                 MaxItems="50"
                                  DebounceInterval="150"
                                  ShowProgressIndicator="true"
                                  FullWidth="true" />
@@ -918,7 +918,7 @@
             var term = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
             return await ProductQueries.SearchAsync(
                 term,
-                20,
+                50,
                 cancellationToken,
                 includeInactive: true);
         }
@@ -1011,7 +1011,7 @@
     {
         try
         {
-            return await ProductQueries.SearchAsync(value, 20, cancellationToken);
+            return await ProductQueries.SearchAsync(value, 50, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

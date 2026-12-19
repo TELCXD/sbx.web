@@ -2,7 +2,8 @@ namespace Sbx.Application.Cash;
 
 public sealed record CashMethodBreakdown(
     decimal Sales,
-    decimal Separated);
+    decimal Separated,
+    decimal Credited = 0m);
 
 public sealed record CashTotals(
     decimal Sales,

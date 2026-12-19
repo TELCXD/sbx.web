@@ -61,7 +61,26 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
         CancellationToken cancellationToken)
     {
         const string sql = """
-            ;WITH Movements AS
+            ;WITH CreditNotes AS
+            (
+                SELECT
+                    nc.IdMetodoPago,
+                    SUM(d.PrecioUnitario * d.Cantidad - ISNULL(d.Descuento, 0) + ISNULL(d.Impuesto, 0)) AS Total
+                FROM dbo.T_NotaCredito nc
+                INNER JOIN dbo.T_NotaCreditoDetalle d
+                    ON d.TenantId = nc.TenantId
+                   AND d.IdNotaCredito = nc.IdNotaCredito
+                INNER JOIN dbo.T_Ventas nv
+                    ON nv.IdVenta = nc.IdVenta
+                   AND nv.TenantId = nc.TenantId
+                WHERE nc.TenantId = @TenantId
+                  AND nc.IdTienda = @idTienda
+                  AND nc.IdAperturaCierreCaja = @sessionId
+                  AND ISNULL(nc.Estado, N'') <> N'ANULADA'
+                  AND (ISNULL(nv.Estado, N'') <> N'ANULADA' OR ISNULL(nv.IdAperturaCierreCaja, -1) <> @sessionId)
+                GROUP BY nc.IdMetodoPago
+            ),
+            Movements AS
             (
                 SELECT mp.Codigo, pv.Monto
                 FROM dbo.T_PagosVenta pv
@@ -72,6 +91,11 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                   AND v.IdAperturaCierreCaja = @sessionId
                   AND v.Estado <> N'ANULADA'
                   AND pv.IdSeparadoAbono IS NULL
+                UNION ALL
+                SELECT mp.Codigo, -cn.Total
+                FROM CreditNotes cn
+                INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = cn.IdMetodoPago
+                WHERE cn.IdMetodoPago IS NOT NULL
                 UNION ALL
                 SELECT mp.Codigo, sa.Monto
                 FROM dbo.T_SeparadoAbonos sa
@@ -87,7 +111,8 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                   WHERE v.TenantId = @TenantId
                     AND v.IdTienda = @idTienda
                     AND v.IdAperturaCierreCaja = @sessionId
-                   AND v.Estado <> N'ANULADA') AS Sales,
+                   AND v.Estado <> N'ANULADA')
+                 - ISNULL((SELECT SUM(Total) FROM CreditNotes), 0) AS Sales,
                 ISNULL((SELECT SUM(CASE WHEN Codigo = N'EF' THEN Monto ELSE 0 END) FROM Movements), 0) AS Cash,
                 ISNULL((SELECT SUM(CASE WHEN Codigo = N'NQ' THEN Monto ELSE 0 END) FROM Movements), 0) AS Nequi,
                 ISNULL((SELECT SUM(CASE WHEN Codigo = N'DV' THEN Monto ELSE 0 END) FROM Movements), 0) AS DaviPlata,
@@ -115,9 +140,28 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
         CancellationToken cancellationToken)
     {
         const string sql = """
-            ;WITH Items AS
+            ;WITH CreditNotes AS
             (
-                SELECT mp.Codigo, pv.Monto, CAST(0 AS BIT) AS IsSeparated
+                SELECT
+                    nc.IdMetodoPago,
+                    SUM(d.PrecioUnitario * d.Cantidad - ISNULL(d.Descuento, 0) + ISNULL(d.Impuesto, 0)) AS Total
+                FROM dbo.T_NotaCredito nc
+                INNER JOIN dbo.T_NotaCreditoDetalle d
+                    ON d.TenantId = nc.TenantId
+                   AND d.IdNotaCredito = nc.IdNotaCredito
+                INNER JOIN dbo.T_Ventas nv
+                    ON nv.IdVenta = nc.IdVenta
+                   AND nv.TenantId = nc.TenantId
+                WHERE nc.TenantId = @TenantId
+                  AND nc.IdTienda = @idTienda
+                  AND nc.IdAperturaCierreCaja = @sessionId
+                  AND ISNULL(nc.Estado, N'') <> N'ANULADA'
+                  AND (ISNULL(nv.Estado, N'') <> N'ANULADA' OR ISNULL(nv.IdAperturaCierreCaja, -1) <> @sessionId)
+                GROUP BY nc.IdMetodoPago
+            ),
+            Items AS
+            (
+                SELECT mp.Codigo, pv.Monto, CAST(0 AS BIT) AS IsSeparated, CAST(0 AS BIT) AS IsCreditNote
                 FROM dbo.T_PagosVenta pv
                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = pv.IdMetodoPago
                 INNER JOIN dbo.T_Ventas v ON v.IdVenta = pv.IdVenta
@@ -127,7 +171,12 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
                   AND v.Estado <> N'ANULADA'
                   AND pv.IdSeparadoAbono IS NULL
                 UNION ALL
-                SELECT mp.Codigo, sa.Monto, CAST(1 AS BIT) AS IsSeparated
+                SELECT mp.Codigo, -cn.Total, CAST(0 AS BIT), CAST(1 AS BIT) AS IsCreditNote
+                FROM CreditNotes cn
+                INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = cn.IdMetodoPago
+                WHERE cn.IdMetodoPago IS NOT NULL
+                UNION ALL
+                SELECT mp.Codigo, sa.Monto, CAST(1 AS BIT) AS IsSeparated, CAST(0 AS BIT) AS IsCreditNote
                 FROM dbo.T_SeparadoAbonos sa
                 INNER JOIN dbo.T_MetodoPago mp ON mp.IdMetodoPago = sa.IdMetodoPago
                 WHERE sa.TenantId = @TenantId
@@ -137,7 +186,8 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
             SELECT
                 Codigo AS Code,
                 ISNULL(SUM(CASE WHEN IsSeparated = 0 THEN Monto ELSE 0 END), 0) AS Sales,
-                ISNULL(SUM(CASE WHEN IsSeparated = 1 THEN Monto ELSE 0 END), 0) AS Separated
+                ISNULL(SUM(CASE WHEN IsSeparated = 1 THEN Monto ELSE 0 END), 0) AS Separated,
+                ISNULL(SUM(CASE WHEN IsCreditNote = 1 THEN -Monto ELSE 0 END), 0) AS Credited
             FROM Items
             GROUP BY Codigo;
             """;
@@ -145,7 +195,7 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
             session.Command(sql, new { idTienda, sessionId }, cancellationToken));
         return rows.ToDictionary(
             row => row.Code,
-            row => new CashMethodBreakdown(row.Sales, row.Separated),
+            row => new CashMethodBreakdown(row.Sales, row.Separated, row.Credited),
             StringComparer.OrdinalIgnoreCase);
     }
 
@@ -154,6 +204,7 @@ public sealed class CashRepository(IDbSession session, IClock clock) : ICashRepo
         public string Code { get; init; } = string.Empty;
         public decimal Sales { get; init; }
         public decimal Separated { get; init; }
+        public decimal Credited { get; init; }
     }
 
     public async Task<IReadOnlyList<CashSessionListItem>> ListAsync(

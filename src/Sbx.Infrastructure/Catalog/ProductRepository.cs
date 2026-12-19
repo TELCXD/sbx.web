@@ -34,58 +34,132 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
         p.DeletedAt
         """;
 
-    private const string ProductSearchFilter = """
+    private const string ProductSearchDefaultFilter = """
+        p.TenantId = @TenantId
+          AND (@includeInactive = 1 OR p.Activo = 1)
+          AND (
+                @term IS NULL
+                OR @term = N''
+                OR p.Nombre LIKE @term + N'%'
+                OR p.Sku LIKE @term + N'%'
+                OR p.CodigoBarras LIKE @term + N'%'
+                OR EXISTS (
+                    SELECT 1
+                    FROM dbo.T_ProductoPresentaciones pp
+                    WHERE pp.TenantId = p.TenantId
+                      AND pp.IdProducto = p.IdProducto
+                      AND pp.Activo = 1
+                      AND pp.CodigoBarras LIKE @term + N'%')
+                OR (
+                    @explicitId = 0
+                    AND @idTerm IS NOT NULL
+                    AND p.IdProducto = @idTerm
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM dbo.T_Productos codeProduct
+                        WHERE codeProduct.TenantId = p.TenantId
+                          AND (@includeInactive = 1 OR codeProduct.Activo = 1)
+                          AND (codeProduct.Sku = @term OR codeProduct.CodigoBarras = @term))
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM dbo.T_ProductoPresentaciones codePresentation
+                        INNER JOIN dbo.T_Productos codeProduct
+                            ON codeProduct.IdProducto = codePresentation.IdProducto
+                           AND codeProduct.TenantId = codePresentation.TenantId
+                        WHERE codePresentation.TenantId = p.TenantId
+                          AND codePresentation.Activo = 1
+                          AND (@includeInactive = 1 OR codeProduct.Activo = 1)
+                          AND codePresentation.CodigoBarras = @term)))
+          AND (@explicitId = 0 OR p.IdProducto = @idTerm)
+        """;
+
+    private const string ProductSearchBarcodeFilter = """
+        p.TenantId = @TenantId
+          AND (@includeInactive = 1 OR p.Activo = 1)
+          AND (
+                @term IS NULL
+                OR @term = N''
+                OR p.CodigoBarras = @term
+                OR EXISTS (
+                    SELECT 1
+                    FROM dbo.T_ProductoPresentaciones pp
+                    WHERE pp.TenantId = p.TenantId
+                      AND pp.IdProducto = p.IdProducto
+                      AND pp.Activo = 1
+                      AND pp.CodigoBarras = @term))
+        """;
+
+    private const string ProductSearchSkuFilter = """
         p.TenantId = @TenantId
           AND (@includeInactive = 1 OR p.Activo = 1)
           AND (@term IS NULL
                OR @term = N''
-               OR p.Nombre LIKE N'%' + @term + N'%'
-               OR p.Sku LIKE N'%' + @term + N'%'
-               OR p.CodigoBarras LIKE N'%' + @term + N'%'
-               OR EXISTS (
-                   SELECT 1
-                   FROM dbo.T_ProductoPresentaciones pp
-                   WHERE pp.TenantId = p.TenantId
-                     AND pp.IdProducto = p.IdProducto
-                     AND pp.Activo = 1
-                     AND pp.CodigoBarras LIKE N'%' + @term + N'%')
-               OR (@idTerm IS NOT NULL AND p.IdProducto = @idTerm))
+               OR p.Sku = @term)
+        """;
+
+    private const string ProductSearchIdFilter = """
+        p.TenantId = @TenantId
+          AND (@includeInactive = 1 OR p.Activo = 1)
+          AND (@idTerm IS NULL OR p.IdProducto = @idTerm)
         """;
 
     private const string ProductSearchRelevanceOrder = """
         CASE
-            WHEN p.Sku = @term THEN 0
+            WHEN @term IS NOT NULL AND (p.Sku = @term OR p.CodigoBarras = @term) THEN 0
             WHEN @idTerm IS NOT NULL AND p.IdProducto = @idTerm THEN 1
-            WHEN p.Sku LIKE N'%' + @term + N'%' THEN 2
-            WHEN p.Nombre LIKE N'%' + @term + N'%'
-              OR p.CodigoBarras LIKE N'%' + @term + N'%' THEN 3
+            WHEN @term IS NOT NULL AND p.Sku LIKE @term + N'%' THEN 2
+            WHEN @term IS NOT NULL
+                 AND (p.Nombre LIKE @term + N'%' OR p.CodigoBarras LIKE @term + N'%') THEN 3
             ELSE 4
         END
         """;
 
-    private static string BuildSearchOrder(string? term, string tieBreakerOrder)
-        => string.IsNullOrWhiteSpace(term)
-            ? tieBreakerOrder
-            : $"{ProductSearchRelevanceOrder}, {tieBreakerOrder}";
+    private static string GetSearchFilter(ProductSearchMode searchMode)
+        => searchMode switch
+        {
+            ProductSearchMode.Barcode => ProductSearchBarcodeFilter,
+            ProductSearchMode.Sku => ProductSearchSkuFilter,
+            ProductSearchMode.Id => ProductSearchIdFilter,
+            _ => ProductSearchDefaultFilter
+        };
+
+    private static string BuildSearchOrder(ProductSearchCriteria criteria, string tieBreakerOrder)
+        => criteria.HasTerm
+            ? $"{ProductSearchRelevanceOrder}, {tieBreakerOrder}"
+            : tieBreakerOrder;
 
     public async Task<IReadOnlyList<Product>> SearchAsync(
         string? term,
         int take,
         CancellationToken cancellationToken,
-        bool includeInactive = false)
+        bool includeInactive = false,
+        ProductSearchMode searchMode = ProductSearchMode.Default)
     {
-        var idTerm = int.TryParse(term, out var parsedId) ? parsedId : (int?)null;
-        var orderBy = BuildSearchOrder(term, "p.IdProducto DESC");
+        var criteria = ProductSearchCriteriaParser.Parse(term, searchMode);
+        if (criteria.IsInvalid)
+        {
+            return [];
+        }
+
+        var orderBy = BuildSearchOrder(criteria, "p.IdProducto DESC");
+        var filter = GetSearchFilter(searchMode);
         var sql = $"""
             SELECT TOP (@take)
             {ProductProjection}
             FROM dbo.T_Productos p
-            WHERE {ProductSearchFilter}
+            WHERE {filter}
             ORDER BY {orderBy}
             """;
 
         var products = await session.Connection.QueryAsync<Product>(
-            session.Command(sql, new { term, idTerm, take, includeInactive }, cancellationToken));
+            session.Command(sql, new
+            {
+                term = criteria.TextTerm,
+                idTerm = criteria.IdTerm,
+                explicitId = criteria.IsExplicitId ? 1 : 0,
+                take,
+                includeInactive
+            }, cancellationToken));
         return products.ToList();
     }
 
@@ -95,24 +169,47 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
         CancellationToken cancellationToken,
         bool includeInactive = false)
     {
-        var idTerm = int.TryParse(term, out var parsedId) ? parsedId : (int?)null;
-        var orderBy = BuildSearchOrder(term, "p.IdProducto DESC");
+        var criteria = ProductSearchCriteriaParser.Parse(term);
+        if (criteria.IsInvalid)
+        {
+            return [];
+        }
+
+        var orderBy = BuildSearchOrder(criteria, "p.IdProducto DESC");
         var sql = $"""
             SELECT TOP (@take)
             {ProductProjection}
             FROM dbo.T_Productos p
             WHERE p.TenantId = @TenantId
               AND (@includeInactive = 1 OR p.Activo = 1)
-              AND (@term IS NULL
-                   OR @term = N''
-                   OR p.Nombre LIKE N'%' + @term + N'%'
-                   OR p.Sku LIKE N'%' + @term + N'%'
-                   OR (@idTerm IS NOT NULL AND p.IdProducto = @idTerm))
+              AND (
+                    @term IS NULL
+                    OR @term = N''
+                    OR p.Nombre LIKE @term + N'%'
+                    OR p.Sku LIKE @term + N'%'
+                    OR (
+                        @explicitId = 0
+                        AND @idTerm IS NOT NULL
+                        AND p.IdProducto = @idTerm
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM dbo.T_Productos codeProduct
+                            WHERE codeProduct.TenantId = p.TenantId
+                              AND (@includeInactive = 1 OR codeProduct.Activo = 1)
+                              AND (codeProduct.Sku = @term OR codeProduct.CodigoBarras = @term))))
+              AND (@explicitId = 0 OR p.IdProducto = @idTerm)
             ORDER BY {orderBy}
             """;
 
         var products = await session.Connection.QueryAsync<Product>(
-            session.Command(sql, new { term, idTerm, take, includeInactive }, cancellationToken));
+            session.Command(sql, new
+            {
+                term = criteria.TextTerm,
+                idTerm = criteria.IdTerm,
+                explicitId = criteria.IsExplicitId ? 1 : 0,
+                take,
+                includeInactive
+            }, cancellationToken));
         return products.ToList();
     }
 
@@ -124,9 +221,15 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
         bool descending,
         int idTienda,
         CancellationToken cancellationToken,
-        bool includeInactive = false)
+        bool includeInactive = false,
+        ProductSearchMode searchMode = ProductSearchMode.Default)
     {
-        var idTerm = int.TryParse(term, out var parsedId) ? parsedId : (int?)null;
+        var criteria = ProductSearchCriteriaParser.Parse(term, searchMode);
+        if (criteria.IsInvalid)
+        {
+            return new ProductPage([], 0);
+        }
+
         var normalizedSort = sortBy?.Trim().ToLowerInvariant();
         var orderBy = normalizedSort switch
         {
@@ -175,28 +278,30 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
                 """;
         }
 
-        var relevancePrefix = string.IsNullOrWhiteSpace(term)
-            ? string.Empty
-            : $"{ProductSearchRelevanceOrder}, ";
+        var relevancePrefix = criteria.HasTerm
+            ? $"{ProductSearchRelevanceOrder}, "
+            : string.Empty;
+        var filter = GetSearchFilter(searchMode);
         var countSql = $"""
             SELECT COUNT(*)
             FROM dbo.T_Productos p
-            WHERE {ProductSearchFilter}
+            WHERE {filter}
             """;
 
         var pageSql = $"""
             SELECT
             {ProductProjection}{sortColumns}
             FROM dbo.T_Productos p{sortApplies}
-            WHERE {ProductSearchFilter}
+            WHERE {filter}
             ORDER BY {relevancePrefix}{orderBy} {direction}{tieBreaker}
             OFFSET @skip ROWS FETCH NEXT @take ROWS ONLY
             """;
 
         var parameters = new
         {
-            term,
-            idTerm,
+            term = criteria.TextTerm,
+            idTerm = criteria.IdTerm,
+            explicitId = criteria.IsExplicitId ? 1 : 0,
             includeInactive,
             idTienda,
             skip = Math.Max(skip, 0),
@@ -217,11 +322,11 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
         CancellationToken cancellationToken)
     {
         var sql = $"""
-            WITH Ranked AS
+            WITH ProductSales AS
             (
                 SELECT
                     dv.IdProducto,
-                    SUM(dv.Cantidad) AS UnitsSold
+                    dv.Cantidad AS Quantity
                 FROM dbo.T_DetalleVenta dv
                 INNER JOIN dbo.T_Ventas v
                     ON v.IdVenta = dv.IdVenta
@@ -231,7 +336,32 @@ public sealed class ProductRepository(IDbSession session, IClock clock) : IProdu
                   AND dv.IdTienda = @idTienda
                   AND v.TenantId = @TenantId
                   AND v.Estado = N'FACTURADA'
-                GROUP BY dv.IdProducto
+                UNION ALL
+                SELECT
+                    cd.IdProducto,
+                    -cd.Cantidad AS Quantity
+                FROM dbo.T_NotaCreditoDetalle cd
+                INNER JOIN dbo.T_NotaCredito nc
+                    ON nc.IdNotaCredito = cd.IdNotaCredito
+                   AND nc.TenantId = cd.TenantId
+                INNER JOIN dbo.T_Ventas v
+                    ON v.IdVenta = nc.IdVenta
+                   AND v.TenantId = nc.TenantId
+                   AND v.IdTienda = nc.IdTienda
+                WHERE cd.TenantId = @TenantId
+                  AND cd.IdTienda = @idTienda
+                  AND v.TenantId = @TenantId
+                  AND v.Estado = N'FACTURADA'
+                  AND ISNULL(nc.Estado, N'') <> N'ANULADA'
+            ),
+            Ranked AS
+            (
+                SELECT
+                    IdProducto,
+                    SUM(Quantity) AS UnitsSold
+                FROM ProductSales
+                GROUP BY IdProducto
+                HAVING SUM(Quantity) > 0
             )
             SELECT TOP (@take)
             {ProductProjection}

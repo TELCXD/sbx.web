@@ -41,7 +41,7 @@ public sealed class SalesReportRepository(IDbSession session) : ISalesReportRepo
 
     private const string DetailTotalsCte = """
         ,
-        DetailTotals AS
+        SaleDetailTotals AS
         (
             SELECT
                 v.IdVenta,
@@ -55,6 +55,42 @@ public sealed class SalesReportRepository(IDbSession session) : ISalesReportRepo
                 ON d.TenantId = @TenantId
                AND d.IdVenta = v.IdVenta
             GROUP BY v.IdVenta
+        )
+        ,
+        CreditTotals AS
+        (
+            SELECT
+                v.IdVenta,
+                SUM(d.PrecioUnitario * d.Cantidad - ISNULL(d.Descuento, 0) + ISNULL(d.Impuesto, 0)) AS Total,
+                SUM(d.PrecioUnitario * d.Cantidad - ISNULL(d.Descuento, 0)) AS Subtotal,
+                SUM(ISNULL(d.Impuesto, 0)) AS Tax,
+                SUM(ISNULL(dv.CostoUnitario, 0) * ISNULL(d.CantidadBase, d.Cantidad)) AS Cost,
+                SUM(ISNULL(d.CantidadBase, d.Cantidad)) AS Items
+            FROM FilteredSales v
+            INNER JOIN dbo.T_NotaCredito nc
+                ON nc.TenantId = @TenantId
+               AND nc.IdVenta = v.IdVenta
+               AND ISNULL(nc.Estado, N'') <> N'ANULADA'
+            INNER JOIN dbo.T_NotaCreditoDetalle d
+                ON d.TenantId = nc.TenantId
+               AND d.IdNotaCredito = nc.IdNotaCredito
+            LEFT JOIN dbo.T_DetalleVenta dv
+                ON dv.TenantId = d.TenantId
+               AND dv.IdDetalleVenta = d.IdDetalleVenta
+            GROUP BY v.IdVenta
+        )
+        ,
+        DetailTotals AS
+        (
+            SELECT
+                s.IdVenta,
+                s.Total - ISNULL(c.Total, 0) AS Total,
+                s.Subtotal - ISNULL(c.Subtotal, 0) AS Subtotal,
+                s.Tax - ISNULL(c.Tax, 0) AS Tax,
+                s.Cost - ISNULL(c.Cost, 0) AS Cost,
+                s.Items - ISNULL(c.Items, 0) AS Items
+            FROM SaleDetailTotals s
+            LEFT JOIN CreditTotals c ON c.IdVenta = s.IdVenta
         )
         """;
 
@@ -100,11 +136,12 @@ public sealed class SalesReportRepository(IDbSession session) : ISalesReportRepo
                 ISNULL(SUM(dt.Total), 0) AS Total,
                 ISNULL(SUM(dt.Subtotal), 0) AS Subtotal,
                 ISNULL(SUM(dt.Tax), 0) AS Tax,
-                ISNULL(SUM(pt.Paid), 0) AS Paid,
+                ISNULL(SUM(ISNULL(pt.Paid, 0) - ISNULL(ct.Total, 0)), 0) AS Paid,
                 ISNULL(SUM(dt.Items), 0) AS Items,
                 ISNULL(SUM(dt.Cost), 0) AS Cost
             FROM FilteredSales v
             LEFT JOIN DetailTotals dt ON dt.IdVenta = v.IdVenta
+            LEFT JOIN CreditTotals ct ON ct.IdVenta = v.IdVenta
             LEFT JOIN PaymentTotals pt ON pt.IdVenta = v.IdVenta;
             """;
 
@@ -167,35 +204,85 @@ public sealed class SalesReportRepository(IDbSession session) : ISalesReportRepo
 
         var paymentsSql = $"""
             {FilteredSalesCte}
+            ,
+            PaymentMovements AS
+            (
+                SELECT
+                    p.IdMetodoPago,
+                    p.Monto AS Amount,
+                    v.IdVenta
+                FROM FilteredSales v
+                INNER JOIN dbo.T_PagosVenta p
+                    ON p.TenantId = @TenantId
+                   AND p.IdVenta = v.IdVenta
+                UNION ALL
+                SELECT
+                    nc.IdMetodoPago,
+                    -(d.PrecioUnitario * d.Cantidad - ISNULL(d.Descuento, 0) + ISNULL(d.Impuesto, 0)) AS Amount,
+                    v.IdVenta
+                FROM FilteredSales v
+                INNER JOIN dbo.T_NotaCredito nc
+                    ON nc.TenantId = @TenantId
+                   AND nc.IdVenta = v.IdVenta
+                   AND ISNULL(nc.Estado, N'') <> N'ANULADA'
+                INNER JOIN dbo.T_NotaCreditoDetalle d
+                    ON d.TenantId = nc.TenantId
+                   AND d.IdNotaCredito = nc.IdNotaCredito
+                WHERE nc.IdMetodoPago IS NOT NULL
+            )
             SELECT
-                COALESCE(CAST(p.IdMetodoPago AS NVARCHAR(20)), N'') AS [Key],
+                COALESCE(CAST(pm.IdMetodoPago AS NVARCHAR(20)), N'') AS [Key],
                 COALESCE(mp.Nombre, N'-') AS Label,
-                SUM(ISNULL(p.Monto, 0)) AS Total,
-                COUNT(DISTINCT v.IdVenta) AS SaleCount,
+                SUM(pm.Amount) AS Total,
+                COUNT(DISTINCT pm.IdVenta) AS SaleCount,
                 CAST(0 AS DECIMAL(18, 4)) AS Quantity
-            FROM FilteredSales v
-            INNER JOIN dbo.T_PagosVenta p
-                ON p.TenantId = @TenantId
-               AND p.IdVenta = v.IdVenta
+            FROM PaymentMovements pm
             LEFT JOIN dbo.T_MetodoPago mp
-                ON mp.IdMetodoPago = p.IdMetodoPago
-            GROUP BY p.IdMetodoPago, mp.Nombre
+                ON mp.IdMetodoPago = pm.IdMetodoPago
+            GROUP BY pm.IdMetodoPago, mp.Nombre
             ORDER BY Total DESC;
             """;
 
         var productsSql = $"""
             {FilteredSalesCte}
+            ,
+            ProductMovements AS
+            (
+                SELECT
+                    d.IdProducto,
+                    COALESCE(NULLIF(LTRIM(RTRIM(d.NombreProducto)), N''), N'-') AS Label,
+                    d.PrecioUnitario * d.Cantidad - ISNULL(d.Descuento, 0) + ISNULL(d.Impuesto, 0) AS Amount,
+                    ISNULL(d.CantidadBase, d.Cantidad) AS Quantity,
+                    v.IdVenta
+                FROM FilteredSales v
+                INNER JOIN dbo.T_DetalleVenta d
+                    ON d.TenantId = @TenantId
+                   AND d.IdVenta = v.IdVenta
+                UNION ALL
+                SELECT
+                    d.IdProducto,
+                    COALESCE(NULLIF(LTRIM(RTRIM(d.NombreProducto)), N''), N'-') AS Label,
+                    -(d.PrecioUnitario * d.Cantidad - ISNULL(d.Descuento, 0) + ISNULL(d.Impuesto, 0)) AS Amount,
+                    -ISNULL(d.CantidadBase, d.Cantidad) AS Quantity,
+                    v.IdVenta
+                FROM FilteredSales v
+                INNER JOIN dbo.T_NotaCredito nc
+                    ON nc.TenantId = @TenantId
+                   AND nc.IdVenta = v.IdVenta
+                   AND ISNULL(nc.Estado, N'') <> N'ANULADA'
+                INNER JOIN dbo.T_NotaCreditoDetalle d
+                    ON d.TenantId = nc.TenantId
+                   AND d.IdNotaCredito = nc.IdNotaCredito
+            )
             SELECT TOP (10)
-                CAST(d.IdProducto AS NVARCHAR(20)) AS [Key],
-                COALESCE(NULLIF(LTRIM(RTRIM(d.NombreProducto)), N''), N'-') AS Label,
-                SUM(d.PrecioUnitario * d.Cantidad - ISNULL(d.Descuento, 0) + ISNULL(d.Impuesto, 0)) AS Total,
-                COUNT(DISTINCT v.IdVenta) AS SaleCount,
-                SUM(ISNULL(d.CantidadBase, d.Cantidad)) AS Quantity
-            FROM FilteredSales v
-            INNER JOIN dbo.T_DetalleVenta d
-                ON d.TenantId = @TenantId
-               AND d.IdVenta = v.IdVenta
-            GROUP BY d.IdProducto, d.NombreProducto
+                CAST(pm.IdProducto AS NVARCHAR(20)) AS [Key],
+                pm.Label,
+                SUM(pm.Amount) AS Total,
+                COUNT(DISTINCT pm.IdVenta) AS SaleCount,
+                SUM(pm.Quantity) AS Quantity
+            FROM ProductMovements pm
+            GROUP BY pm.IdProducto, pm.Label
+            HAVING SUM(pm.Amount) <> 0 OR SUM(pm.Quantity) <> 0
             ORDER BY Total DESC;
             """;
 

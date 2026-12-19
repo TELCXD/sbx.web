@@ -422,7 +422,8 @@ public class ProductSaveHandlerTests
             string? term,
             int take,
             CancellationToken cancellationToken,
-            bool includeInactive = false)
+            bool includeInactive = false,
+            ProductSearchMode searchMode = ProductSearchMode.Default)
             => Task.FromResult<IReadOnlyList<Product>>([]);
 
         public Task<IReadOnlyList<Product>> GetTopSellingAsync(

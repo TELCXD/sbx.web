@@ -112,9 +112,26 @@
         <MudTd DataLabel="Total" Style="text-align:right;">@Format(row.Total)</MudTd>
         <MudTd DataLabel="Pagado" Style="text-align:right;">@Format(row.Paid)</MudTd>
         <MudTd DataLabel="Estado">
-            <MudChip T="string" Size="Size.Small" Color="@(row.Estado == "ANULADA" ? Color.Error : Color.Success)" Variant="Variant.Text">
-                @row.Estado
-            </MudChip>
+            @if (row.Estado == "ANULADA")
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Text">ANULADA</MudChip>
+            }
+            else if (row.CreditedTotal > 0m)
+            {
+                <div class="d-flex align-center gap-1">
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">
+                        FACTURADA · PARCIAL
+                    </MudChip>
+                    <SbxIconButton Icon="@Icons.Material.Filled.Info"
+                                   Tooltip="@($"Acreditado: {Format(row.CreditedTotal)}")"
+                                   Color="Color.Info"
+                                   Size="Size.Small" />
+                </div>
+            }
+            else
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Text">@row.Estado</MudChip>
+            }
         </MudTd>
         <MudTd DataLabel="Acciones">
             <div class="d-flex">
@@ -398,7 +415,7 @@
         var options = new DialogOptions
         {
             CloseOnEscapeKey = true,
-            MaxWidth = MaxWidth.Medium,
+            MaxWidth = MaxWidth.Large,
             FullWidth = true
         };
 

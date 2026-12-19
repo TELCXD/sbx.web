@@ -87,7 +87,7 @@
                                          SearchFunc="@SearchProductsAsync"
                                          ToStringFunc="@FormatProduct"
                                          Label="Buscar producto"
-                                         Placeholder="Id, SKU o nombre..."
+                                         Placeholder="Nombre, SKU o #ID..."
                                          Adornment="Adornment.Start"
                                          AdornmentIcon="@Icons.Material.Filled.Search"
                                          Variant="Variant.Outlined"
@@ -96,7 +96,7 @@
                                          ResetValueOnEmptyText="true"
                                          Strict="false"
                                          MinCharacters="0"
-                                         MaxItems="20"
+                                         MaxItems="50"
                                          DebounceInterval="150"
                                          ShowProgressIndicator="true"
                                          Disabled="busy || !CashOpen"
@@ -686,7 +686,7 @@
 
 @code {
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("es-CO");
-    private const int ProductSearchLimit = 20;
+    private const int ProductSearchLimit = 50;
     private const int QuickProductLimit = 14;
     private const int ClientSearchLimit = 50;
     private const string NoCashMessage = "No hay una caja abierta para registrar ventas.";

@@ -248,7 +248,8 @@ public class ProductStockImportServiceTests
             string? term,
             int take,
             CancellationToken cancellationToken,
-            bool includeInactive = false)
+            bool includeInactive = false,
+            ProductSearchMode searchMode = ProductSearchMode.Default)
             => Task.FromResult<IReadOnlyList<ProductListItem>>(
                 products.Where(product => includeInactive || product.Activo).ToList());
 
@@ -259,7 +260,8 @@ public class ProductStockImportServiceTests
             string? sortBy,
             bool descending,
             CancellationToken cancellationToken,
-            bool includeInactive = false)
+            bool includeInactive = false,
+            ProductSearchMode searchMode = ProductSearchMode.Default)
             => throw new NotSupportedException();
 
         public Task<IReadOnlyList<ProductListItem>> SearchByNameSkuIdAsync(

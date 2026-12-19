@@ -48,19 +48,31 @@
 
     private string EffectivePlaceholder => Placeholder ?? ScanFields switch
     {
-        ProductScanField.Sku => "Escriba el SKU exacto y presione Enter",
-        ProductScanField.Id => "Escriba el ID exacto y presione Enter",
-        ProductScanField.All => "Escanee código de barras, o escriba SKU o ID y presione Enter",
-        _ => "Escanee o escriba el código de barras y presione Enter"
+        ProductScanField.Sku => "Escriba el SKU exacto o #ID y presione Enter",
+        ProductScanField.Id => "Escriba el ID exacto (o #ID) y presione Enter",
+        ProductScanField.All => "Escanee código de barras, o escriba SKU, ID o #ID y presione Enter",
+        _ => "Escanee o escriba el código de barras (o #ID) y presione Enter"
     };
 
-    private string MissingMessage(string scanned) => ScanFields switch
+    private string MissingMessage(string scanned)
     {
-        ProductScanField.Sku => $"No se encontró un producto con el SKU {scanned}.",
-        ProductScanField.Id => $"No se encontró un producto con el ID {scanned}.",
-        ProductScanField.All => $"No se encontró un producto con código de barras, SKU o ID {scanned}.",
-        _ => $"No se encontró un producto con el código de barras {scanned}."
-    };
+        if (scanned.StartsWith('#'))
+        {
+            return $"No se encontró un producto con el ID {scanned[1..]}.";
+        }
+
+        return ScanFields switch
+        {
+            ProductScanField.Sku => $"No se encontró un producto con el SKU {scanned}.",
+            ProductScanField.Id => $"No se encontró un producto con el ID {scanned}.",
+            ProductScanField.All => $"No se encontró un producto con código de barras, SKU o ID {scanned}.",
+            _ => $"No se encontró un producto con el código de barras {scanned}."
+        };
+    }
+
+    private static bool IsInvalidExplicitId(string scanned)
+        => scanned.StartsWith('#')
+           && (!int.TryParse(scanned[1..], NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -86,7 +98,15 @@
                 CancellationToken.None);
             if (match is null)
             {
-                Snackbar.Add(MissingMessage(scanned), Severity.Warning);
+                if (IsInvalidExplicitId(scanned))
+                {
+                    Snackbar.Add("Escriba # seguido de un ID válido.", Severity.Warning);
+                }
+                else
+                {
+                    Snackbar.Add(MissingMessage(scanned), Severity.Warning);
+                }
+
                 return;
             }
 

@@ -595,6 +595,16 @@ div.mud-input-slot.mud-input-root-outlined.mud-input-root-margin-dense {
     padding-bottom: 8px !important;
 }
 
+.sbx-credit-note-reason textarea.mud-input-slot,
+.sbx-credit-note-reason .mud-input-root-outlined,
+.sbx-credit-note-reason div.mud-input-slot.mud-input-root-outlined,
+.sbx-credit-note-reason .mud-input-root-outlined.mud-input-root-margin-dense,
+.sbx-credit-note-reason div.mud-input-slot.mud-input-root-outlined.mud-input-root-margin-dense {
+    box-sizing: border-box;
+    padding-top: 14px !important;
+    padding-bottom: 10px !important;
+}
+
 .mud-table-cell {
     padding: 4px 8px !important;
     font-size: 12px;

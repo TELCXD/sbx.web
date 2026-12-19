@@ -8,7 +8,8 @@ public interface IProductQueries
         string? term,
         int take,
         CancellationToken cancellationToken,
-        bool includeInactive = false);
+        bool includeInactive = false,
+        ProductSearchMode searchMode = ProductSearchMode.Default);
     Task<ProductSearchPage> SearchPageAsync(
         string? term,
         int skip,
@@ -16,7 +17,8 @@ public interface IProductQueries
         string? sortBy,
         bool descending,
         CancellationToken cancellationToken,
-        bool includeInactive = false);
+        bool includeInactive = false,
+        ProductSearchMode searchMode = ProductSearchMode.Default);
     Task<IReadOnlyList<ProductListItem>> SearchByNameSkuIdAsync(
         string? term,
         int take,

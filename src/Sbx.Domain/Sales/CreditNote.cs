@@ -13,6 +13,8 @@ public sealed class CreditNote
     public string? EstadoDIAN { get; init; } = "PENDIENTE EMITIR";
     public DateTime CreationDate { get; init; }
     public int IdUserAction { get; init; }
+    public int? IdAperturaCierreCaja { get; init; }
+    public int? IdMetodoPago { get; init; }
     public IReadOnlyList<CreditNoteLine> Lines { get; init; } = Array.Empty<CreditNoteLine>();
 
     public string Number => $"{Prefijo}{Consecutivo}";

@@ -1,4 +1,5 @@
 using Sbx.Application.Abstractions;
+using Sbx.Application.Cash;
 using Sbx.Application.Integrations;
 using Sbx.Application.Inventory;
 using Sbx.Application.Tenancy;
@@ -21,11 +22,14 @@ public sealed class CreateCreditNoteHandler(
     ICreditNoteRepository repository,
     INumberingRepository numberingRepository,
     IStockRepository stockRepository,
-    IPackageAssemblyRepository? packageAssemblyRepository = null) : ICreateCreditNoteUseCase
+    IPackageAssemblyRepository? packageAssemblyRepository = null,
+    ICashRepository? cashRepository = null) : ICreateCreditNoteUseCase
 {
     public const int CreditNoteDocumentType = 22;
     public const string InventoryEntryType = "Nota crédito";
     public const string ReturnLot = "DEVOLUCION";
+
+    private const decimal QuantityTolerance = 0.00005m;
 
     public async Task<CreateCreditNoteResult> ExecuteAsync(
         CreateCreditNoteCommand command,
@@ -48,10 +52,47 @@ public sealed class CreateCreditNoteHandler(
             throw new ArgumentException("El motivo no puede superar 255 caracteres.", nameof(command));
         }
 
+        if (command.Lines is null || command.Lines.Count == 0)
+        {
+            throw new ArgumentException(
+                "Debe seleccionar al menos un producto o cantidad a acreditar.",
+                nameof(command));
+        }
+
+        var requestedLines = new Dictionary<int, decimal>();
+        foreach (var line in command.Lines)
+        {
+            if (line.IdDetalleVenta <= 0)
+            {
+                throw new ArgumentException(
+                    "La línea de venta a acreditar no es válida.",
+                    nameof(command));
+            }
+
+            var quantity = decimal.Round(line.Quantity, 4, MidpointRounding.AwayFromZero);
+            if (quantity <= 0m)
+            {
+                throw new ArgumentException(
+                    "La cantidad a acreditar debe ser mayor que cero.",
+                    nameof(command));
+            }
+
+            if (!requestedLines.TryAdd(line.IdDetalleVenta, quantity))
+            {
+                throw new ArgumentException(
+                    "No se puede seleccionar dos veces la misma línea de venta.",
+                    nameof(command));
+            }
+        }
+
         if (session.HasActiveTransaction)
         {
             throw new InvalidOperationException("Ya existe una transacción activa en la sesión.");
         }
+
+        var openCashSession = cashRepository is null
+            ? null
+            : await cashRepository.GetOpenAsync(command.IdTienda, userId, cancellationToken);
 
         await session.BeginTransactionAsync(cancellationToken);
         try
@@ -75,9 +116,107 @@ public sealed class CreateCreditNoteHandler(
                 throw new InvalidOperationException("La venta no tiene líneas para anular.");
             }
 
-            if (await repository.ExistsForSaleAsync(tenantId, command.IdTienda, command.IdVenta, cancellationToken))
+            var saleLinesById = sale.Lines.ToDictionary(line => line.IdDetalleVenta);
+            var selections = new List<(CreditNoteSaleLineDto SaleLine, CreditNoteLine NoteLine)>();
+            var selectedQuantities = new Dictionary<int, decimal>();
+
+            foreach (var (idDetalleVenta, requestedQuantity) in requestedLines)
             {
-                throw new InvalidOperationException("La venta ya tiene una nota crédito registrada.");
+                if (!saleLinesById.TryGetValue(idDetalleVenta, out var saleLine))
+                {
+                    throw new InvalidOperationException(
+                        "La línea seleccionada no pertenece a la venta.");
+                }
+
+                var remaining = CreditNoteCalculator.GetRemainingQuantity(saleLine);
+                if (remaining <= 0m)
+                {
+                    throw new InvalidOperationException(
+                        $"El producto {saleLine.ProductName} ya fue acreditado en su totalidad.");
+                }
+
+                if (requestedQuantity > remaining + QuantityTolerance)
+                {
+                    throw new InvalidOperationException(
+                        $"La cantidad a acreditar de {saleLine.ProductName} supera la cantidad disponible ({remaining:0.####}).");
+                }
+
+                var quantity = requestedQuantity > remaining ? remaining : requestedQuantity;
+                var amounts = CreditNoteCalculator.Calculate(saleLine, quantity);
+
+                selections.Add((saleLine, new CreditNoteLine
+                {
+                    IdDetalleVenta = saleLine.IdDetalleVenta,
+                    IdProducto = saleLine.IdProducto,
+                    Sku = saleLine.Sku,
+                    Barcode = saleLine.Barcode,
+                    ProductName = saleLine.ProductName,
+                    Quantity = amounts.Quantity,
+                    BaseQuantity = amounts.BaseQuantity,
+                    IdPresentacion = saleLine.IdPresentacion,
+                    PresentationName = saleLine.PresentationName,
+                    FactorBase = saleLine.FactorBase,
+                    UnitOfMeasure = saleLine.UnitOfMeasure,
+                    UnitPrice = saleLine.UnitPrice,
+                    DiscountAmount = amounts.DiscountAmount,
+                    TaxName = saleLine.TaxName,
+                    TaxAmount = amounts.TaxAmount,
+                    Expiration = saleLine.Expiration,
+                    Cost = saleLine.Cost,
+                    IdPromocion = saleLine.IdPromocion,
+                    NombrePromocion = saleLine.NombrePromocion,
+                    TipoPromocion = saleLine.TipoPromocion,
+                    ValorPromocion = saleLine.ValorPromocion,
+                    FinPromocion = saleLine.FinPromocion
+                }));
+                selectedQuantities[idDetalleVenta] = amounts.Quantity;
+            }
+
+            var saleFullyCredited = sale.Lines.All(line =>
+            {
+                var selected = selectedQuantities.TryGetValue(line.IdDetalleVenta, out var quantity)
+                    ? quantity
+                    : 0m;
+                return line.CreditedQuantity + selected >= line.Quantity - QuantityTolerance;
+            });
+
+            var paymentMethodId = command.IdMetodoPago ?? sale.PaymentMethodId;
+            if (paymentMethodId is <= 0)
+            {
+                paymentMethodId = null;
+            }
+
+            var noteLines = selections
+                .Select(selection => selection.NoteLine)
+                .ToList();
+            var noteTotal = decimal.Round(
+                noteLines.Sum(line => line.Total),
+                2,
+                MidpointRounding.AwayFromZero);
+
+            var isCashRefund = paymentMethodId is int refundMethodId
+                && await repository.IsCashPaymentMethodAsync(refundMethodId, cancellationToken);
+            if (isCashRefund)
+            {
+                if (cashRepository is null || openCashSession is null)
+                {
+                    throw new InvalidOperationException(
+                        "No hay una caja abierta para registrar un reembolso en efectivo.");
+                }
+
+                var totals = await cashRepository.GetTotalsAsync(
+                    command.IdTienda,
+                    openCashSession.Id,
+                    cancellationToken);
+                var availableCash = decimal.Round(
+                    openCashSession.DeclaredOpeningAmount + totals.Cash - totals.CashOut,
+                    2,
+                    MidpointRounding.AwayFromZero);
+                if (noteTotal > availableCash)
+                {
+                    throw new InvalidOperationException(
+                        $"No hay suficiente efectivo en caja para el reembolso. Disponible: {availableCash:N2}. Reembolso solicitado: {noteTotal:N2}. Seleccione otro método de reembolso o revise la caja.");
+                }
             }
 
             var number = await numberingRepository.ReserveAsync(
@@ -98,31 +237,9 @@ public sealed class CreateCreditNoteHandler(
                 EstadoDIAN = "PENDIENTE EMITIR",
                 CreationDate = now,
                 IdUserAction = userId,
-                Lines = sale.Lines.Select(line => new CreditNoteLine
-                {
-                    IdDetalleVenta = line.IdDetalleVenta,
-                    IdProducto = line.IdProducto,
-                    Sku = line.Sku,
-                    Barcode = line.Barcode,
-                    ProductName = line.ProductName,
-                    Quantity = line.Quantity,
-                    BaseQuantity = line.BaseQuantity,
-                    IdPresentacion = line.IdPresentacion,
-                    PresentationName = line.PresentationName,
-                    FactorBase = line.FactorBase,
-                    UnitOfMeasure = line.UnitOfMeasure,
-                    UnitPrice = line.UnitPrice,
-                    DiscountAmount = line.DiscountAmount,
-                    TaxName = line.TaxName,
-                    TaxAmount = line.TaxAmount,
-                    Expiration = line.Expiration,
-                    Cost = line.Cost,
-                    IdPromocion = line.IdPromocion,
-                    NombrePromocion = line.NombrePromocion,
-                    TipoPromocion = line.TipoPromocion,
-                    ValorPromocion = line.ValorPromocion,
-                    FinPromocion = line.FinPromocion
-                }).ToList()
+                IdAperturaCierreCaja = openCashSession?.Id,
+                IdMetodoPago = paymentMethodId,
+                Lines = noteLines
             };
 
             var idNotaCredito = await repository.CreateAsync(creditNote, cancellationToken);
@@ -130,20 +247,29 @@ public sealed class CreateCreditNoteHandler(
                 tenantId,
                 command.IdTienda,
                 sale,
+                selections,
                 number,
                 motivo,
                 userId,
                 cancellationToken);
-            await repository.MarkSaleAnnuledAsync(
-                tenantId,
-                command.IdTienda,
-                command.IdVenta,
-                userId,
-                now,
-                cancellationToken);
+            if (saleFullyCredited)
+            {
+                await repository.MarkSaleAnnuledAsync(
+                    tenantId,
+                    command.IdTienda,
+                    command.IdVenta,
+                    userId,
+                    now,
+                    cancellationToken);
+            }
+
             await session.CommitAsync(cancellationToken);
 
-            return new CreateCreditNoteResult(idNotaCredito, number.ToString(), creditNote.Total);
+            return new CreateCreditNoteResult(
+                idNotaCredito,
+                number.ToString(),
+                creditNote.Total,
+                saleFullyCredited);
         }
         catch
         {
@@ -156,6 +282,7 @@ public sealed class CreateCreditNoteHandler(
         int tenantId,
         int idTienda,
         CreditNoteSaleDto sale,
+        IReadOnlyList<(CreditNoteSaleLineDto SaleLine, CreditNoteLine NoteLine)> lines,
         DocumentNumber number,
         string motivo,
         int userId,
@@ -163,43 +290,52 @@ public sealed class CreateCreditNoteHandler(
     {
         var receiptLines = new List<StockReceiptLine>();
 
-        foreach (var line in sale.Lines.Where(line => line.IsInventoryTracked))
+        foreach (var (saleLine, noteLine) in lines)
         {
-            if (string.Equals(line.TipoProducto, "Paquete", StringComparison.OrdinalIgnoreCase)
-                && !string.IsNullOrWhiteSpace(line.Lot)
+            if (!saleLine.IsInventoryTracked)
+            {
+                continue;
+            }
+
+            if (string.Equals(saleLine.TipoProducto, "Paquete", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(saleLine.Lot)
                 && packageAssemblyRepository is not null)
             {
                 var assembly = await packageAssemblyRepository.GetByLotAsync(
                     tenantId,
                     idTienda,
-                    line.IdProducto,
-                    line.Lot,
+                    saleLine.IdProducto,
+                    saleLine.Lot,
                     cancellationToken);
                 if (assembly is not null
                     && string.Equals(assembly.Estado, "REGISTRADO", StringComparison.OrdinalIgnoreCase))
                 {
                     AddPackageComponentReturns(
                         assembly,
-                        line.BaseQuantity > 0m ? line.BaseQuantity : line.Quantity,
+                        noteLine.Quantity,
                         receiptLines);
                     continue;
                 }
             }
 
-            var quantity = line.BaseQuantity > 0m ? line.BaseQuantity : line.Quantity;
+            var quantity = noteLine.BaseQuantity > 0m
+                ? noteLine.BaseQuantity
+                : noteLine.Quantity;
             receiptLines.Add(new StockReceiptLine(
-                line.IdProducto,
-                GetReturnLot(line.Lot),
-                line.Expiration ?? InventoryDates.NoExpiration,
+                noteLine.IdProducto,
+                GetReturnLot(saleLine.Lot),
+                saleLine.Expiration ?? InventoryDates.NoExpiration,
                 quantity,
-                line.Cost,
+                saleLine.Cost,
                 0m,
                 0m,
-                line.IdPresentacion,
-                string.IsNullOrWhiteSpace(line.PresentationName) ? null : line.PresentationName,
-                line.FactorBase > 0m ? line.FactorBase : 1m,
+                noteLine.IdPresentacion,
+                string.IsNullOrWhiteSpace(noteLine.PresentationName)
+                    ? null
+                    : noteLine.PresentationName,
+                noteLine.FactorBase > 0m ? noteLine.FactorBase : 1m,
                 quantity,
-                line.Quantity));
+                noteLine.Quantity));
         }
 
         if (receiptLines.Count == 0)

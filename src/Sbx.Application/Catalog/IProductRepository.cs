@@ -13,7 +13,8 @@ public interface IProductRepository
         string? term,
         int take,
         CancellationToken cancellationToken,
-        bool includeInactive = false);
+        bool includeInactive = false,
+        ProductSearchMode searchMode = ProductSearchMode.Default);
     Task<ProductPage> SearchPageAsync(
         string? term,
         int skip,
@@ -22,7 +23,8 @@ public interface IProductRepository
         bool descending,
         int idTienda,
         CancellationToken cancellationToken,
-        bool includeInactive = false)
+        bool includeInactive = false,
+        ProductSearchMode searchMode = ProductSearchMode.Default)
         => throw new NotSupportedException();
     Task<IReadOnlyList<Product>> SearchByNameSkuIdAsync(
         string? term,

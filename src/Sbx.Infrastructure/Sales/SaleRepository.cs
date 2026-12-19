@@ -305,7 +305,8 @@ public sealed class SaleRepository(IDbSession session) : ISaleRepository
                    ISNULL(v.Estado, N'') AS Estado,
                    ISNULL(tot.Total, 0) AS Total,
                    ISNULL(pay.Paid, 0) AS Paid,
-                   COALESCE(NULLIF(LTRIM(RTRIM(u.UserName)), N''), N'-') AS UserActionName
+                   COALESCE(NULLIF(LTRIM(RTRIM(u.UserName)), N''), N'-') AS UserActionName,
+                   ISNULL(cred.CreditedTotal, 0) AS CreditedTotal
             FROM dbo.T_Ventas v
             LEFT JOIN dbo.T_Cliente c
               ON c.IdCliente = v.IdCliente
@@ -330,6 +331,16 @@ public sealed class SaleRepository(IDbSession session) : ISaleRepository
                 WHERE pv.IdVenta = v.IdVenta
                   AND pv.TenantId = v.TenantId
             ) pay
+            OUTER APPLY (
+                SELECT SUM(nd.PrecioUnitario * nd.Cantidad - ISNULL(nd.Descuento, 0) + ISNULL(nd.Impuesto, 0)) AS CreditedTotal
+                FROM dbo.T_NotaCredito nc
+                INNER JOIN dbo.T_NotaCreditoDetalle nd
+                    ON nd.TenantId = nc.TenantId
+                   AND nd.IdNotaCredito = nc.IdNotaCredito
+                WHERE nc.TenantId = v.TenantId
+                  AND nc.IdVenta = v.IdVenta
+                  AND ISNULL(nc.Estado, N'') <> N'ANULADA'
+            ) cred
             WHERE v.TenantId = @TenantId
               AND v.IdTienda = @idTienda
               AND (@idUser IS NULL OR v.IdUserAction = @idUser)

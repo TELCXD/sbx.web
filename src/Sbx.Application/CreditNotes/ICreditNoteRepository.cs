@@ -20,10 +20,8 @@ public interface ICreditNoteRepository
         bool forUpdate,
         CancellationToken cancellationToken);
 
-    Task<bool> ExistsForSaleAsync(
-        int tenantId,
-        int idTienda,
-        int idVenta,
+    Task<bool> IsCashPaymentMethodAsync(
+        int idMetodoPago,
         CancellationToken cancellationToken);
 
     Task<int> CreateAsync(

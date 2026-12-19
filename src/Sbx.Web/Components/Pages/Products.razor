@@ -34,7 +34,7 @@ else
               FixedHeader="true"
               Height="500px"
               Class="sbx-inventory-table"
-              RowsPerPage="10">
+              RowsPerPage="50">
         <ToolBarContent>
             <div class="sbx-products-toolbar">
                 <AuthorizeView Policy="@MenuPolicies.ProductosCreate">
@@ -46,16 +46,46 @@ else
                                    Disabled="busy" />
                 </AuthorizeView>
 
-                <MudTextField ShrinkLabel="true" T="string"
-                              @bind-Value="term"
-                              Placeholder="Buscar por nombre, SKU o código de barras..."
-                              Variant="Variant.Outlined"
-                              Adornment="Adornment.Start"
-                              AdornmentIcon="@Icons.Material.Filled.Search"
-                              Immediate="true"
-                              Margin="Margin.Dense"
-                              OnKeyDown="OnKeyDownAsync"
-                              Style="max-width: 460px;" />
+                <div class="d-flex align-center gap-1"
+                     style="flex: 0 1 640px; min-width: 280px; max-width: 100%;">
+                    <MudTextField ShrinkLabel="true" T="string"
+                                  @bind-Value="term"
+                                  Placeholder="@SearchPlaceholder"
+                                  Variant="Variant.Outlined"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  Immediate="true"
+                                  Margin="Margin.Dense"
+                                  OnKeyDown="OnKeyDownAsync"
+                                  Style="flex: 1 1 auto; min-width: 0; max-width: 588px;" />
+                    <MudMenu AnchorOrigin="Origin.BottomLeft"
+                             TransformOrigin="Origin.TopLeft"
+                             Dense="true">
+                        <ActivatorContent Context="menuContext">
+                            <MudTooltip Text="@SearchModeTooltip">
+                                <span class="d-inline-flex">
+                                    <MudIconButton Icon="@Icons.Material.Filled.MoreVert"
+                                                   Color="@(searchMode == ProductSearchMode.Default ? Color.Default : Color.Primary)"
+                                                   Variant="Variant.Outlined"
+                                                   OnClick="@(() => menuContext.ToggleAsync())"
+                                                   aria-label="@SearchModeTooltip" />
+                                </span>
+                            </MudTooltip>
+                        </ActivatorContent>
+                        <ChildContent>
+                            @foreach (var option in SearchModeOptions)
+                            {
+                                <MudMenuItem OnClick="@(() => SetSearchModeAsync(option.Mode))">
+                                    <div class="d-flex align-center gap-2">
+                                        <MudIcon Icon="@(searchMode == option.Mode ? Icons.Material.Filled.Check : option.Icon)"
+                                                 Size="Size.Small" />
+                                        <span>@option.Label</span>
+                                    </div>
+                                </MudMenuItem>
+                            }
+                        </ChildContent>
+                    </MudMenu>
+                </div>
 
                 <MudSwitch T="bool"
                            Value="includeDeleted"
@@ -255,11 +285,43 @@ else
     private MudTable<ProductListItem>? table;
     private string? term;
     private bool includeDeleted;
+    private ProductSearchMode searchMode = ProductSearchMode.Default;
     private IReadOnlyList<ProductListItem>? items;
     private string? error;
     private bool busy;
     private int loadVersion;
     private readonly SemaphoreSlim loadGate = new(1, 1);
+
+    private static readonly SearchModeOption[] SearchModeOptions =
+    [
+        new(
+            ProductSearchMode.Default,
+            "Predeterminado (nombre, SKU, código o ID)",
+            "Buscar por nombre, SKU o código de barras...",
+            Icons.Material.Filled.Search),
+        new(
+            ProductSearchMode.Barcode,
+            "Solo código de barras",
+            "Código de barras exacto...",
+            Icons.Material.Filled.QrCodeScanner),
+        new(
+            ProductSearchMode.Sku,
+            "Solo SKU",
+            "SKU exacto...",
+            Icons.Material.Filled.Label),
+        new(
+            ProductSearchMode.Id,
+            "Solo ID",
+            "ID exacto (ej. 7199)...",
+            Icons.Material.Filled.Tag)
+    ];
+
+    private SearchModeOption CurrentSearchModeOption
+        => SearchModeOptions.First(option => option.Mode == searchMode);
+
+    private string SearchPlaceholder => CurrentSearchModeOption.Placeholder;
+
+    private string SearchModeTooltip => $"Modo de búsqueda: {CurrentSearchModeOption.Label}";
 
     private async Task<TableData<ProductListItem>> LoadServerDataAsync(
         TableState state,
@@ -294,7 +356,8 @@ else
                 state.SortLabel,
                 state.SortDirection == SortDirection.Descending,
                 cancellationToken,
-                includeDeleted);
+                includeDeleted,
+                searchMode);
 
             if (version == loadVersion)
             {
@@ -354,6 +417,17 @@ else
         await ReloadAsync();
     }
 
+    private async Task SetSearchModeAsync(ProductSearchMode mode)
+    {
+        if (searchMode == mode)
+        {
+            return;
+        }
+
+        searchMode = mode;
+        await ReloadAsync();
+    }
+
     private async Task ExportExcelAsync()
         => await ExportAsync(
             "xlsx",
@@ -382,7 +456,8 @@ else
                 term,
                 ProductListLimit,
                 CancellationToken.None,
-                includeDeleted);
+                includeDeleted,
+                searchMode);
             var tienda = await TiendaQueries.GetCurrentAsync(CancellationToken.None);
             var model = new ProductExportModel(exportItems, tienda, BuildFilters());
             var bytes = generate(model);
@@ -404,6 +479,7 @@ else
         =>
         [
             new("Búsqueda", string.IsNullOrWhiteSpace(term) ? "Todos" : term!),
+            new("Modo de búsqueda", CurrentSearchModeOption.Label),
             new("Incluir eliminados", includeDeleted ? "Sí" : "No")
         ];
 
@@ -735,4 +811,10 @@ else
     private static string Format(decimal value) => value.ToString("N2", Culture);
 
     private static string FormatQuantity(decimal value) => value.ToString("0.####", Culture);
+
+    private sealed record SearchModeOption(
+        ProductSearchMode Mode,
+        string Label,
+        string Placeholder,
+        string Icon);
 }

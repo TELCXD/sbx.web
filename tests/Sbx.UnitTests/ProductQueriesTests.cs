@@ -487,6 +487,70 @@ public class ProductQueriesTests
         Assert.Null(byNonNumeric);
     }
 
+    [Fact]
+    public async Task FindByScanAsync_ExplicitIdOverridesSelectedScanField()
+    {
+        var barcodeProduct = new Product
+        {
+            Id = 1,
+            Name = "Por código",
+            Barcode = "1934",
+            Sku = "1934",
+            BasePrice = 100m
+        };
+        var idProduct = new Product
+        {
+            Id = 1934,
+            Name = "Por ID",
+            Sku = "OTRO",
+            BasePrice = 200m
+        };
+        var queries = new ProductQueries(
+            new FakeProductRepository([barcodeProduct, idProduct]),
+            new FakeProductPresentationRepository(),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal>()),
+            new FakeCurrentUser());
+
+        var match = await queries.FindByScanAsync(
+            " #1934 ",
+            ProductScanField.Barcode,
+            CancellationToken.None);
+
+        Assert.NotNull(match);
+        Assert.Equal(1934, match.Product.Id);
+        Assert.Equal(ProductScanSource.Id, match.Source);
+    }
+
+    [Theory]
+    [InlineData("#ABC")]
+    [InlineData("#0")]
+    [InlineData("#999")]
+    public async Task FindByScanAsync_InvalidOrMissingExplicitId_ReturnsNull(string code)
+    {
+        var product = new Product
+        {
+            Id = 1934,
+            Name = "Producto",
+            Sku = "#ABC",
+            Barcode = "#0",
+            BasePrice = 100m
+        };
+        var queries = new ProductQueries(
+            new FakeProductRepository([product]),
+            new FakeProductPresentationRepository(),
+            new FakePromotionPricingService(),
+            new FakeStockRepository(new Dictionary<int, decimal>()),
+            new FakeCurrentUser());
+
+        var match = await queries.FindByScanAsync(
+            code,
+            ProductScanField.All,
+            CancellationToken.None);
+
+        Assert.Null(match);
+    }
+
     private static ProductPresentationDto Presentation(
         int id,
         int idProducto,
@@ -550,7 +614,8 @@ public class ProductQueriesTests
             string? term,
             int take,
             CancellationToken cancellationToken,
-            bool includeInactive = false)
+            bool includeInactive = false,
+            ProductSearchMode searchMode = ProductSearchMode.Default)
         {
             LastIncludeInactive = includeInactive;
             return Task.FromResult<IReadOnlyList<Product>>(products.Take(take).ToList());

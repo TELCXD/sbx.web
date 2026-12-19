@@ -20,13 +20,15 @@ public sealed class ProductQueries(
         string? term,
         int take,
         CancellationToken cancellationToken,
-        bool includeInactive = false)
+        bool includeInactive = false,
+        ProductSearchMode searchMode = ProductSearchMode.Default)
     {
         var products = await repository.SearchAsync(
             term,
             Math.Clamp(take, 1, 5000),
             cancellationToken,
-            includeInactive);
+            includeInactive,
+            searchMode);
         return await WithCurrentStoreStockAsync(products, cancellationToken);
     }
 
@@ -51,7 +53,8 @@ public sealed class ProductQueries(
         string? sortBy,
         bool descending,
         CancellationToken cancellationToken,
-        bool includeInactive = false)
+        bool includeInactive = false,
+        ProductSearchMode searchMode = ProductSearchMode.Default)
     {
         var idTienda = currentUser.IdTienda
             ?? throw new InvalidOperationException("No hay tienda activa para el usuario.");
@@ -63,7 +66,8 @@ public sealed class ProductQueries(
             descending,
             idTienda,
             cancellationToken,
-            includeInactive);
+            includeInactive,
+            searchMode);
         var items = await WithCurrentStoreStockAsync(page.Items, cancellationToken);
         return new ProductSearchPage(items, page.TotalCount);
     }
@@ -140,6 +144,24 @@ public sealed class ProductQueries(
         }
 
         var normalized = code.Trim();
+        if (normalized.StartsWith('#'))
+        {
+            var criteria = ProductSearchCriteriaParser.Parse(normalized, ProductSearchMode.Id);
+            if (criteria.IsInvalid || criteria.IdTerm is not int explicitId)
+            {
+                return null;
+            }
+
+            var explicitProducts = await repository.GetByIdsAsync([explicitId], cancellationToken);
+            var explicitProduct = explicitProducts.FirstOrDefault();
+            return explicitProduct is null
+                ? null
+                : await BuildFallbackMatchAsync(
+                    explicitProduct,
+                    ProductScanSource.Id,
+                    cancellationToken);
+        }
+
         if (fields.HasFlag(ProductScanField.Barcode))
         {
             var barcodeMatch = await FindByBarcodeAsync(normalized, cancellationToken);

@@ -238,7 +238,7 @@
                                                                      Variant="Variant.Outlined"
                                                                      Margin="MudBlazor.Margin.Dense"
                                                                      MinCharacters="0"
-                                                                     MaxItems="20"
+                                                                     MaxItems="50"
                                                                      DebounceInterval="150"
                                                                      ShowProgressIndicator="true"
                                                                      Clearable="true"
@@ -1010,7 +1010,7 @@
     {
         try
         {
-            var products = await ProductQueries.SearchAsync(value, 20, cancellationToken);
+            var products = await ProductQueries.SearchAsync(value, 50, cancellationToken);
             return products
                 .Where(product => product.IsInventoryTracked
                     && !string.Equals(

@@ -37,13 +37,22 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
               AND v.IdTienda = @idTienda
               AND v.Estado = N'FACTURADA'
               AND (@idUser IS NULL OR v.IdUserAction = @idUser)
-              AND NOT EXISTS (
+              AND EXISTS (
                   SELECT 1
-                  FROM dbo.T_NotaCredito nc
-                  WHERE nc.TenantId = v.TenantId
-                    AND nc.IdTienda = v.IdTienda
-                    AND nc.IdVenta = v.IdVenta
-                    AND ISNULL(nc.Estado, N'') <> N'ANULADA'
+                  FROM dbo.T_DetalleVenta dvr
+                  OUTER APPLY (
+                      SELECT SUM(cd.Cantidad) AS CreditedQuantity
+                      FROM dbo.T_NotaCreditoDetalle cd
+                      INNER JOIN dbo.T_NotaCredito cn
+                          ON cn.IdNotaCredito = cd.IdNotaCredito
+                         AND cn.TenantId = cd.TenantId
+                      WHERE cd.TenantId = dvr.TenantId
+                        AND cd.IdDetalleVenta = dvr.IdDetalleVenta
+                        AND ISNULL(cn.Estado, N'') <> N'ANULADA'
+                  ) credited
+                  WHERE dvr.TenantId = v.TenantId
+                    AND dvr.IdVenta = v.IdVenta
+                    AND dvr.Cantidad > ISNULL(credited.CreditedQuantity, 0)
               )
               AND (
                     @term IS NULL
@@ -80,6 +89,7 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
                     vd.NumeroDocumento,
                     N'-') AS SellerName,
                 ISNULL(v.Estado, N'') AS Estado,
+                v.IdMetodoPago AS PaymentMethodId,
                 COALESCE(NULLIF(LTRIM(RTRIM(u.UserName)), N''), N'-') AS UserActionName
             FROM dbo.T_Ventas v{hint}
             LEFT JOIN dbo.T_Cliente c
@@ -130,11 +140,29 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
                 ISNULL(dv.NombrePromocion, N'') AS NombrePromocion,
                 ISNULL(dv.TipoPromocion, N'') AS TipoPromocion,
                 dv.ValorPromocion,
-                CAST(dv.FinPromocion AS DATE) AS FinPromocion
+                CAST(dv.FinPromocion AS DATE) AS FinPromocion,
+                ISNULL(cred.CreditedQuantity, 0) AS CreditedQuantity,
+                ISNULL(cred.CreditedBaseQuantity, 0) AS CreditedBaseQuantity,
+                ISNULL(cred.CreditedDiscountAmount, 0) AS CreditedDiscountAmount,
+                ISNULL(cred.CreditedTaxAmount, 0) AS CreditedTaxAmount
             FROM dbo.T_DetalleVenta dv
             LEFT JOIN dbo.T_Productos p
                 ON p.IdProducto = dv.IdProducto
                AND p.TenantId = dv.TenantId
+            OUTER APPLY (
+                SELECT
+                    SUM(cd.Cantidad) AS CreditedQuantity,
+                    SUM(ISNULL(cd.CantidadBase, cd.Cantidad)) AS CreditedBaseQuantity,
+                    SUM(ISNULL(cd.Descuento, 0)) AS CreditedDiscountAmount,
+                    SUM(ISNULL(cd.Impuesto, 0)) AS CreditedTaxAmount
+                FROM dbo.T_NotaCreditoDetalle cd
+                INNER JOIN dbo.T_NotaCredito cn
+                    ON cn.IdNotaCredito = cd.IdNotaCredito
+                   AND cn.TenantId = cd.TenantId
+                WHERE cd.TenantId = dv.TenantId
+                  AND cd.IdDetalleVenta = dv.IdDetalleVenta
+                  AND ISNULL(cn.Estado, N'') <> N'ANULADA'
+            ) cred
             WHERE dv.TenantId = @TenantId
               AND dv.IdTienda = @idTienda
               AND dv.IdVenta = @idVenta
@@ -168,7 +196,14 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
             row.TipoPromocion,
             row.ValorPromocion,
             row.FinPromocion.HasValue ? DateOnly.FromDateTime(row.FinPromocion.Value) : null,
-            row.TipoProducto)).ToList();
+            row.TipoProducto,
+            row.CreditedQuantity,
+            Math.Max(
+                0m,
+                decimal.Round(row.Quantity - row.CreditedQuantity, 4, MidpointRounding.AwayFromZero)),
+            row.CreditedBaseQuantity,
+            row.CreditedDiscountAmount,
+            row.CreditedTaxAmount)).ToList();
         var total = decimal.Round(
             lines.Sum(line => line.Total),
             2,
@@ -183,29 +218,26 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
             header.Estado,
             total,
             lines,
-            header.UserActionName);
+            header.UserActionName,
+            header.PaymentMethodId);
     }
 
-    public async Task<bool> ExistsForSaleAsync(
-        int tenantId,
-        int idTienda,
-        int idVenta,
+    public async Task<bool> IsCashPaymentMethodAsync(
+        int idMetodoPago,
         CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT CAST(CASE WHEN EXISTS
             (
                 SELECT 1
-                FROM dbo.T_NotaCredito nc
-                WHERE nc.TenantId = @TenantId
-                  AND nc.IdTienda = @idTienda
-                  AND nc.IdVenta = @idVenta
-                  AND ISNULL(nc.Estado, N'') <> N'ANULADA'
+                FROM dbo.T_MetodoPago
+                WHERE IdMetodoPago = @idMetodoPago
+                  AND UPPER(LTRIM(RTRIM(ISNULL(Codigo, N'')))) = N'EF'
             ) THEN 1 ELSE 0 END AS BIT);
             """;
 
         return await session.Connection.QuerySingleAsync<bool>(
-            session.Command(sql, new { TenantId = tenantId, idTienda, idVenta }, cancellationToken));
+            session.Command(sql, new { idMetodoPago }, cancellationToken));
     }
 
     public async Task<int> CreateAsync(
@@ -215,16 +247,17 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
         const string headerSql = """
             INSERT INTO dbo.T_NotaCredito
                 (TenantId, IdTienda, Prefijo, Consecutivo, IdVenta, Motivo, Estado,
-                 EstadoNotaCreditoDIAN, CreationDate, IdUserAction)
+                 EstadoNotaCreditoDIAN, CreationDate, IdUserAction, IdAperturaCierreCaja, IdMetodoPago)
             VALUES
                 (@TenantId, @IdTienda, @Prefijo, @Consecutivo, @IdVenta, @Motivo, @Estado,
-                 @EstadoDIAN, @CreationDate, @IdUserAction);
+                 @EstadoDIAN, @CreationDate, @IdUserAction, @IdAperturaCierreCaja, @IdMetodoPago);
             SELECT CAST(SCOPE_IDENTITY() AS INT);
             """;
 
         var idNotaCredito = await session.Connection.QuerySingleAsync<int>(
             session.Command(headerSql, new
             {
+                creditNote.TenantId,
                 creditNote.IdTienda,
                 creditNote.Prefijo,
                 creditNote.Consecutivo,
@@ -233,7 +266,9 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
                 creditNote.Estado,
                 creditNote.EstadoDIAN,
                 creditNote.CreationDate,
-                creditNote.IdUserAction
+                creditNote.IdUserAction,
+                creditNote.IdAperturaCierreCaja,
+                creditNote.IdMetodoPago
             }, cancellationToken));
 
         const string detailSql = """
@@ -518,6 +553,7 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
         string ClientName,
         string SellerName,
         string Estado,
+        int? PaymentMethodId,
         string UserActionName);
 
     private sealed record SaleLineRow(
@@ -545,7 +581,11 @@ public sealed class CreditNoteRepository(IDbSession session) : ICreditNoteReposi
         string NombrePromocion,
         string TipoPromocion,
         decimal? ValorPromocion,
-        DateTime? FinPromocion);
+        DateTime? FinPromocion,
+        decimal CreditedQuantity,
+        decimal CreditedBaseQuantity,
+        decimal CreditedDiscountAmount,
+        decimal CreditedTaxAmount);
 
     private sealed record CreditNoteHeaderRow(
         int IdNotaCredito,

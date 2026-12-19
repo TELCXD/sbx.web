@@ -95,7 +95,7 @@
                                  Clearable="true"
                                  ResetValueOnEmptyText="true"
                                  MinCharacters="0"
-                                 MaxItems="20"
+                                 MaxItems="50"
                                  DebounceInterval="150"
                                  ShowProgressIndicator="true" />
             </MudItem>
@@ -221,7 +221,7 @@
     {
         try
         {
-            return await ProductQueries.SearchAsync(value, 20, cancellationToken);
+            return await ProductQueries.SearchAsync(value, 50, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

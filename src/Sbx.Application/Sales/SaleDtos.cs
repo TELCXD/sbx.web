@@ -62,7 +62,8 @@ public sealed record SaleListItem(
     string Estado,
     decimal Total,
     decimal Paid,
-    string UserActionName = "");
+    string UserActionName = "",
+    decimal CreditedTotal = 0m);
 
 public sealed record SaleDetailLineDto(
     int IdProducto,

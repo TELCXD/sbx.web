@@ -560,7 +560,8 @@ public class CreateSaleHandlerTests
             string? term,
             int take,
             CancellationToken cancellationToken,
-            bool includeInactive = false)
+            bool includeInactive = false,
+            ProductSearchMode searchMode = ProductSearchMode.Default)
             => throw new NotSupportedException();
 
         public Task<IReadOnlyList<Product>> GetTopSellingAsync(int idTienda, int take, CancellationToken cancellationToken)

@@ -9,7 +9,7 @@
         }
 
         <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">
-            Esta operación anula la venta completa y devuelve sus productos al inventario.
+            Puede acreditar productos o cantidades parciales. El inventario se devuelve por lo seleccionado y la venta solo se anula cuando se acredita por completo.
         </MudAlert>
 
         @if (IdVenta is null)
@@ -49,68 +49,105 @@
                 </tbody>
             </MudSimpleTable>
 
-            <MudText Typo="Typo.subtitle1" Class="mb-2">Líneas a devolver</MudText>
-            <MudTable Items="sale.Lines" Dense="true" Hover="true" Striped="true" Bordered="true" Class="mb-4">
+            <MudText Typo="Typo.subtitle1" Class="mb-2">Productos y cantidades a acreditar</MudText>
+            <MudTable Items="entries" Dense="true" Hover="true" Striped="true" Bordered="true" Class="mb-4">
                 <HeaderContent>
+                    <MudTh></MudTh>
                     <MudTh>Producto</MudTh>
-                    <MudTh Style="text-align:right;">Cant.</MudTh>
+                    <MudTh Style="text-align:right;">Vendida</MudTh>
+                    <MudTh Style="text-align:right;">Acreditada</MudTh>
+                    <MudTh Style="text-align:right;">Disponible</MudTh>
+                    <MudTh Style="text-align:right;">A acreditar</MudTh>
                     <MudTh Style="text-align:right;">Precio</MudTh>
                     <MudTh Style="text-align:right;">Descuento</MudTh>
                     <MudTh Style="text-align:right;">Impuesto</MudTh>
                     <MudTh Style="text-align:right;">Total</MudTh>
-                    <MudTh>Inventario</MudTh>
                 </HeaderContent>
-                <RowTemplate Context="line">
+                <RowTemplate Context="entry">
+                    <MudTd DataLabel="Seleccionar">
+                        <MudCheckBox T="bool"
+                                     Value="entry.Selected"
+                                     ValueChanged="@(value => OnSelectionChanged(entry, value))"
+                                     Disabled="@(entry.Line.RemainingQuantity <= 0m || busy)" />
+                    </MudTd>
                     <MudTd DataLabel="Producto">
-                        @line.ProductName
-                        @if (!string.IsNullOrWhiteSpace(line.PresentationName))
+                        <div class="d-flex align-center gap-1 flex-wrap">
+                            <span>@entry.Line.ProductName</span>
+                            @if (entry.Line.RemainingQuantity <= 0m)
+                            {
+                                <SbxIconButton Icon="@Icons.Material.Filled.Info"
+                                               Tooltip="Acreditado en su totalidad"
+                                               Color="Color.Info"
+                                               Size="Size.Small" />
+                            }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(entry.Line.PresentationName))
                         {
                             <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                @QuantityFormatting.PresentationSuffix(line.PresentationName)
+                                @QuantityFormatting.PresentationSuffix(entry.Line.PresentationName)
                             </MudText>
                         }
-                        @if (!string.IsNullOrWhiteSpace(line.Barcode))
+                        @if (!string.IsNullOrWhiteSpace(entry.Line.Barcode))
                         {
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">Código: @line.Barcode</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Código: @entry.Line.Barcode</MudText>
                         }
-                        @if (!string.IsNullOrWhiteSpace(line.NombrePromocion))
+                        @if (!string.IsNullOrWhiteSpace(entry.Line.NombrePromocion))
                         {
-                            <MudText Typo="Typo.caption" Color="Color.Success">@line.NombrePromocion</MudText>
-                        }
-                    </MudTd>
-                    <MudTd DataLabel="Cant." Style="text-align:right;">
-                        @QuantityFormatting.Format(line.Quantity)
-                        @if (!string.IsNullOrWhiteSpace(line.PresentationName))
-                        {
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                @QuantityFormatting.BaseSuffix(line.BaseQuantity)
-                            </MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Success">@entry.Line.NombrePromocion</MudText>
                         }
                     </MudTd>
-                    <MudTd DataLabel="Precio" Style="text-align:right;">@Format(line.UnitPrice)</MudTd>
-                    <MudTd DataLabel="Descuento" Style="text-align:right;">@Format(line.DiscountAmount)</MudTd>
-                    <MudTd DataLabel="Impuesto" Style="text-align:right;">@Format(line.TaxAmount)</MudTd>
-                    <MudTd DataLabel="Total" Style="text-align:right;">@Format(line.Total)</MudTd>
-                    <MudTd DataLabel="Inventario">
-                        <MudChip T="string"
-                                 Size="Size.Small"
-                                 Variant="Variant.Text"
-                                 Color="@(line.IsInventoryTracked ? Color.Success : Color.Default)">
-                            @(line.IsInventoryTracked ? "Inventariable" : "No inventariable")
-                        </MudChip>
+                    <MudTd DataLabel="Vendida" Style="text-align:right;">@FormatQuantity(entry.Line.Quantity)</MudTd>
+                    <MudTd DataLabel="Acreditada" Style="text-align:right;">@FormatQuantity(entry.Line.CreditedQuantity)</MudTd>
+                    <MudTd DataLabel="Disponible" Style="text-align:right;">@FormatQuantity(entry.Line.RemainingQuantity)</MudTd>
+                    <MudTd DataLabel="A acreditar" Style="text-align:right; min-width:110px;">
+                        <MudNumericField T="decimal"
+                                         Value="entry.Quantity"
+                                         ValueChanged="@(value => OnQuantityChanged(entry, value))"
+                                         Min="0m"
+                                         Max="@entry.Line.RemainingQuantity"
+                                         Step="0.0001m"
+                                         Format="0.####"
+                                         Disabled="@(!entry.Selected || entry.Line.RemainingQuantity <= 0m || busy)"
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense"
+                                         HideSpinButtons="true" />
                     </MudTd>
+                    <MudTd DataLabel="Precio" Style="text-align:right;">@Format(entry.Line.UnitPrice)</MudTd>
+                    <MudTd DataLabel="Descuento" Style="text-align:right;">@Format(LineAmounts(entry).DiscountAmount)</MudTd>
+                    <MudTd DataLabel="Impuesto" Style="text-align:right;">@Format(LineAmounts(entry).TaxAmount)</MudTd>
+                    <MudTd DataLabel="Total" Style="text-align:right;">@Format(LineAmounts(entry).Total)</MudTd>
                 </RowTemplate>
             </MudTable>
 
-            <MudTextField ShrinkLabel="true" T="string"
-                          @bind-Value="motivo"
-                          Label="Motivo"
-                          Placeholder="Motivo de la nota crédito"
-                          Variant="Variant.Outlined"
-                          Margin="Margin.Dense"
-                          MaxLength="255"
-                          Lines="3"
-                          Required="true" />
+            <div class="d-flex justify-end mb-3">
+                <MudText Typo="Typo.subtitle1">
+                    Total nota crédito: <strong>@Format(CreditTotal)</strong>
+                </MudText>
+            </div>
+
+            <MudSelect T="int"
+                       @bind-Value="selectedMethodId"
+                       Label="Método de reembolso"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Disabled="@busy"
+                       Class="mb-3">
+                @foreach (var method in paymentMethods)
+                {
+                    <MudSelectItem T="int" Value="@method.IdMetodoPago">@method.Name</MudSelectItem>
+                }
+            </MudSelect>
+
+            <div class="sbx-credit-note-reason" style="margin-top: 1.5rem;">
+                <MudTextField ShrinkLabel="true" T="string"
+                              @bind-Value="motivo"
+                              Label="Motivo"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              MaxLength="255"
+                              Lines="3"
+                              Required="true" />
+            </div>
         }
     </DialogContent>
     <DialogActions>
@@ -119,10 +156,10 @@
                    OnClick="Cancel"
                    Disabled="busy">Cancelar</MudButton>
         <SbxIconButton Icon="@Icons.Material.Filled.AssignmentReturn"
-                       Tooltip="@(busy ? "Procesando..." : "Anular venta y generar nota")"
+                       Tooltip="@(busy ? "Procesando..." : "Generar nota crédito")"
                        Variant="Variant.Filled"
                        Color="Color.Default"
-                       Disabled="@(sale is null || string.IsNullOrWhiteSpace(motivo))"
+                       Disabled="@(!CanSubmit)"
                        OnClick="SubmitAsync"
                        Busy="busy" />
     </DialogActions>
@@ -144,6 +181,9 @@
     private ICreditNoteQueries CreditNoteQueries { get; set; } = default!;
 
     [Inject]
+    private ISaleQueries SaleData { get; set; } = default!;
+
+    [Inject]
     private ICreateCreditNoteUseCase CreditNoteUseCase { get; set; } = default!;
 
     [Inject]
@@ -151,15 +191,41 @@
 
     private CreditNoteSaleDto? sale;
     private CreditNoteSaleListItem? selected;
+    private List<LineEntry> entries = [];
+    private IReadOnlyList<PaymentMethodListItem> paymentMethods = [];
+    private int selectedMethodId;
     private string motivo = string.Empty;
     private string? error;
     private bool busy;
 
+    private decimal CreditTotal => decimal.Round(
+        entries
+            .Where(entry => entry.Selected && entry.Quantity > 0m)
+            .Sum(entry => CreditNoteCalculator.Calculate(entry.Line, entry.Quantity).Total),
+        2,
+        MidpointRounding.AwayFromZero);
+
+    private bool CanSubmit
+        => !busy
+           && sale is not null
+           && !string.IsNullOrWhiteSpace(motivo)
+           && selectedMethodId > 0
+           && entries.Any(entry => entry.Selected && entry.Quantity > 0m);
+
     protected override async Task OnInitializedAsync()
     {
-        if (IdVenta is int idVenta)
+        try
         {
-            await LoadSaleAsync(idVenta);
+            paymentMethods = await SaleData.GetPaymentMethodsAsync(CancellationToken.None);
+            SetDefaultPaymentMethod(null);
+            if (IdVenta is int idVenta)
+            {
+                await LoadSaleAsync(idVenta);
+            }
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
         }
     }
 
@@ -186,6 +252,7 @@
     {
         selected = value;
         sale = null;
+        entries = [];
         error = null;
         if (value is not null)
         {
@@ -202,6 +269,7 @@
             if (sale is null)
             {
                 error = "La venta no existe o no está disponible.";
+                entries = [];
                 return;
             }
 
@@ -209,14 +277,72 @@
             {
                 error = "Solo se pueden anular ventas en estado FACTURADA.";
                 sale = null;
+                entries = [];
+                return;
             }
+
+            if (!sale.Lines.Any(line => line.RemainingQuantity > 0m))
+            {
+                error = "La venta no tiene productos pendientes por acreditar.";
+                sale = null;
+                entries = [];
+                return;
+            }
+
+            entries = sale.Lines.Select(line => new LineEntry(line)).ToList();
+            SetDefaultPaymentMethod(sale);
         }
         catch (Exception exception)
         {
             error = exception.Message;
             sale = null;
+            entries = [];
         }
     }
+
+    private void SetDefaultPaymentMethod(CreditNoteSaleDto? currentSale)
+    {
+        if (paymentMethods.Count == 0)
+        {
+            selectedMethodId = 0;
+            return;
+        }
+
+        var preferred = currentSale?.PaymentMethodId
+            ?? paymentMethods.FirstOrDefault(method =>
+                string.Equals(method.Code, "EF", StringComparison.OrdinalIgnoreCase))?.IdMetodoPago
+            ?? paymentMethods[0].IdMetodoPago;
+        selectedMethodId = paymentMethods.Any(method => method.IdMetodoPago == preferred)
+            ? preferred
+            : paymentMethods[0].IdMetodoPago;
+    }
+
+    private void OnSelectionChanged(LineEntry entry, bool value)
+    {
+        entry.Selected = value;
+        entry.Quantity = value ? entry.Line.RemainingQuantity : 0m;
+    }
+
+    private void OnQuantityChanged(LineEntry entry, decimal value)
+    {
+        var quantity = decimal.Round(value, 4, MidpointRounding.AwayFromZero);
+        if (quantity < 0m)
+        {
+            quantity = 0m;
+        }
+
+        if (quantity > entry.Line.RemainingQuantity)
+        {
+            quantity = entry.Line.RemainingQuantity;
+        }
+
+        entry.Quantity = quantity;
+    }
+
+    private static CreditNoteLineAmounts LineAmounts(LineEntry entry)
+        => entry.Selected && entry.Quantity > 0m
+            ? CreditNoteCalculator.Calculate(entry.Line, entry.Quantity)
+            : new CreditNoteLineAmounts(0m, 0m, 0m, 0m, 0m);
 
     private async Task SubmitAsync()
     {
@@ -225,14 +351,38 @@
             return;
         }
 
+        var lines = entries
+            .Where(entry => entry.Selected && entry.Quantity > 0m)
+            .Select(entry => new CreateCreditNoteLineCommand(entry.Line.IdDetalleVenta, entry.Quantity))
+            .ToList();
+        if (lines.Count == 0)
+        {
+            error = "Debe seleccionar al menos un producto o cantidad a acreditar.";
+            return;
+        }
+
+        if (selectedMethodId <= 0)
+        {
+            error = "Debe seleccionar el método de reembolso.";
+            return;
+        }
+
         busy = true;
         error = null;
         try
         {
             var result = await CreditNoteUseCase.ExecuteAsync(
-                new CreateCreditNoteCommand(IdTienda, sale.IdVenta, motivo.Trim()),
+                new CreateCreditNoteCommand(
+                    IdTienda,
+                    sale.IdVenta,
+                    motivo.Trim(),
+                    lines,
+                    selectedMethodId),
                 CancellationToken.None);
-            Snackbar.AddSuccess($"Nota crédito {result.Number} registrada por {Format(result.Total)}.");
+            var message = result.SaleAnnuled
+                ? $"Nota crédito {result.Number} registrada por {Format(result.Total)}. La venta quedó anulada."
+                : $"Nota crédito parcial {result.Number} registrada por {Format(result.Total)}.";
+            Snackbar.AddSuccess(message);
             MudDialog.Close(DialogResult.Ok(result));
         }
         catch (Exception exception)
@@ -254,4 +404,13 @@
             : $"{value.Number} · {value.ClientName} · {value.Total.ToString("N2", Culture)}";
 
     private static string Format(decimal value) => value.ToString("N2", Culture);
+
+    private static string FormatQuantity(decimal value) => value.ToString("0.####", Culture);
+
+    private sealed class LineEntry(CreditNoteSaleLineDto line)
+    {
+        public CreditNoteSaleLineDto Line { get; } = line;
+        public bool Selected { get; set; }
+        public decimal Quantity { get; set; }
+    }
 }

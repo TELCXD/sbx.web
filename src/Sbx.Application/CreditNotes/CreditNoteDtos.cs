@@ -1,14 +1,21 @@
 namespace Sbx.Application.CreditNotes;
 
+public sealed record CreateCreditNoteLineCommand(
+    int IdDetalleVenta,
+    decimal Quantity);
+
 public sealed record CreateCreditNoteCommand(
     int IdTienda,
     int IdVenta,
-    string Motivo);
+    string Motivo,
+    IReadOnlyList<CreateCreditNoteLineCommand> Lines,
+    int? IdMetodoPago = null);
 
 public sealed record CreateCreditNoteResult(
     int IdNotaCredito,
     string Number,
-    decimal Total);
+    decimal Total,
+    bool SaleAnnuled = false);
 
 public sealed record CreditNoteSaleListItem(
     int IdVenta,
@@ -42,7 +49,12 @@ public sealed record CreditNoteSaleLineDto(
     string TipoPromocion = "",
     decimal? ValorPromocion = null,
     DateOnly? FinPromocion = null,
-    string? TipoProducto = null)
+    string? TipoProducto = null,
+    decimal CreditedQuantity = 0m,
+    decimal RemainingQuantity = 0m,
+    decimal CreditedBaseQuantity = 0m,
+    decimal CreditedDiscountAmount = 0m,
+    decimal CreditedTaxAmount = 0m)
 {
     public decimal Total => decimal.Round(
         UnitPrice * Quantity - DiscountAmount + TaxAmount,
@@ -59,7 +71,8 @@ public sealed record CreditNoteSaleDto(
     string Estado,
     decimal Total,
     IReadOnlyList<CreditNoteSaleLineDto> Lines,
-    string UserActionName = "");
+    string UserActionName = "",
+    int? PaymentMethodId = null);
 
 public sealed record CreditNoteListItem(
     int IdNotaCredito,

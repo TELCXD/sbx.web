@@ -20,6 +20,7 @@ public class SaleListItemMappingTests
         table.Columns.Add("Total", typeof(decimal));
         table.Columns.Add("Paid", typeof(decimal));
         table.Columns.Add("UserActionName", typeof(string));
+        table.Columns.Add("CreditedTotal", typeof(decimal));
         table.Rows.Add(
             1,
             "FV1",
@@ -30,7 +31,8 @@ public class SaleListItemMappingTests
             "FACTURADA",
             100m,
             100m,
-            "admin");
+            "admin",
+            25m);
 
         using var reader = table.CreateDataReader();
         var parser = reader.GetRowParser<SaleListItem>();
@@ -42,5 +44,6 @@ public class SaleListItemMappingTests
         Assert.Equal("FV1", item.Number);
         Assert.Equal("Efectivo", item.PaymentMethodName);
         Assert.Equal("admin", item.UserActionName);
+        Assert.Equal(25m, item.CreditedTotal);
     }
 }

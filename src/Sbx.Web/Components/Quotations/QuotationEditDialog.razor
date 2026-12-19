@@ -70,13 +70,13 @@
                              SearchFunc="SearchProductsAsync"
                              ToStringFunc="@FormatProduct"
                              Label="Buscar producto"
-                             Placeholder="IdProducto, nombre, SKU o código de barras..."
+                             Placeholder="Nombre, SKU, código o ID (usa #ID)..."
                              Variant="Variant.Outlined"
                              Margin="Margin.Dense"
                              Clearable="true"
                              ResetValueOnEmptyText="true"
                              MinCharacters="0"
-                             MaxItems="20"
+                             MaxItems="50"
                              DebounceInterval="150"
                              ShowProgressIndicator="true" />
         </div>
@@ -361,7 +361,7 @@
     {
         try
         {
-            return await Products.SearchAsync(value, 20, cancellationToken);
+            return await Products.SearchAsync(value, 50, cancellationToken);
         }
         catch (Exception exception)
         {
